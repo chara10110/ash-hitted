@@ -1,0 +1,53 @@
+# === Unity 生成/缓存 ===
+/Library/
+/Temp/
+/Obj/
+/Build/
+/Builds/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+
+# === IDE 和编辑器 ===
+/.vs/
+/.vscode/
+/.idea/
+/.gradle/
+/.consulo/
+*.csproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+
+# === 调试符号 ===
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# === 导出和构建产物 ===
+/ExportedObj/
+*.apk
+*.aab
+*.app
+*.unitypackage
+
+# === OS 文件 ===
+.DS_Store*
+Thumbs.db
+Desktop.ini
+
+# === Plastic SCM（准备用 Git 替代） ===
+/.plastic/
+
+# === Addressable Assets ===
+**/Assets/AddressableAssetsData/*/*.bin*
+
+# === 私密文件 ===
+*.private
+*.private.meta

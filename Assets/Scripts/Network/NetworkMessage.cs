@@ -1,0 +1,42 @@
+using System;
+
+[Serializable]
+public class NetworkMessage
+{
+    public const string TYPE_REGISTER = "register";
+    public const string TYPE_REGISTER_RESULT = "register_result";
+    public const string TYPE_LOGIN = "login";
+    public const string TYPE_LOGIN_RESULT = "login_result";
+    public const string TYPE_CHAT = "chat";
+    public const string TYPE_CHAT_BROADCAST = "chat_broadcast";
+    public const string TYPE_PLAYER_JOINED = "player_joined";
+    public const string TYPE_PLAYER_LEFT = "player_left";
+    public const string TYPE_ERROR = "error";
+
+    public const string TYPE_CREATE_ROOM = "create_room";
+    public const string TYPE_CREATE_ROOM_RESULT = "create_room_result";
+    public const string TYPE_JOIN_ROOM = "join_room";
+    public const string TYPE_JOIN_ROOM_RESULT = "join_room_result";
+    public const string TYPE_LEAVE_ROOM = "leave_room";
+    public const string TYPE_SPECTATE_ROOM = "spectate_room";
+    public const string TYPE_SPECTATE_ROOM_RESULT = "spectate_room_result";
+    public const string TYPE_ROOM_LIST_REQUEST = "room_list_request";
+    public const string TYPE_ROOM_LIST_DATA = "room_list_data";
+    public const string TYPE_ROOM_UPDATE = "room_update";
+
+    public string type;
+    public string account;
+    public string password;
+    public bool success;
+    public string msg;
+    public int playerId;
+    public string playerName;
+    public string content;
+
+    public int roomId;
+    public string roomName;
+    public string hostName;
+    public int playerCount;
+    public int maxPlayers;
+    public string data;
+}
