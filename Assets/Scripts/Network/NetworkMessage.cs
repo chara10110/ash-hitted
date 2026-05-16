@@ -24,6 +24,19 @@ public class NetworkMessage
     public const string TYPE_ROOM_LIST_DATA = "room_list_data";
     public const string TYPE_ROOM_UPDATE = "room_update";
 
+    public const string TYPE_GAME_START_REQUEST = "game_start_request";
+    public const string TYPE_GAME_INITIAL_DRAW = "game_initial_draw";
+    public const string TYPE_GAME_INITIAL_SELECT = "game_initial_select";
+    public const string TYPE_GAME_START = "game_start";
+    public const string TYPE_GAME_TURN_START = "game_turn_start";
+    public const string TYPE_GAME_PLAY_CARD = "game_play_card";
+    public const string TYPE_GAME_CONFIRM_REQUEST = "game_confirm_request";
+    public const string TYPE_GAME_CONFIRM_PLAY = "game_confirm_play";
+    public const string TYPE_GAME_RESOLVE = "game_resolve";
+    public const string TYPE_GAME_END_TURN = "game_end_turn";
+    public const string TYPE_GAME_STATE_UPDATE = "game_state_update";
+    public const string TYPE_GAME_END = "game_end";
+
     public string type;
     public string account;
     public string password;
@@ -39,4 +52,10 @@ public class NetworkMessage
     public int playerCount;
     public int maxPlayers;
     public string data;
+
+    public int gameId;
+    public int cardId;
+    public int handIndex;
+    public int targetPlayerId;
+    public int turnPlayerId;
 }

@@ -4,7 +4,7 @@ using System;
 [RequireComponent(typeof(Client))]
 public class LoginController : MonoBehaviour
 {
-    [SerializeField] private bool _startServer = true;
+    [SerializeField] private bool _startServer = false;
     [SerializeField] private string _defaultIp = "127.0.0.1";
     [SerializeField] private int _defaultPort = 8888;
 

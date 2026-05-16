@@ -66,6 +66,7 @@ public class StartPageController : MonoBehaviour
     private void Start()
     {
         ShowStartPage();
+        ActivateAllCanvases();
 
         BindSettingsButton();
         BindNetworkPopup();
@@ -92,6 +93,15 @@ public class StartPageController : MonoBehaviour
     private void ShowStartPage()
     {
         gameObject.SetActive(true);
+    }
+
+    private void ActivateAllCanvases()
+    {
+        var canvases = GetComponentsInChildren<Canvas>(true);
+        foreach (var c in canvases)
+        {
+            c.gameObject.SetActive(true);
+        }
     }
 
     private void BindSettingsButton()
@@ -365,13 +375,18 @@ public class StartPageController : MonoBehaviour
 
     private void ProceedToNextPage()
     {
-        var canvas = GetComponentInChildren<Canvas>();
-        if (canvas != null) canvas.gameObject.SetActive(false);
-
         if (_nextPage != null)
+        {
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
             _nextPage.SetActive(true);
+        }
         else
-            Debug.Log("[StartPage] 进入下一个页面（后续编辑）");
+        {
+            Debug.LogError("[StartPage] _nextPage 未赋值！请在 Inspector 中将大厅页面拖入 StartPageController 的 Next Page 字段");
+            ShowLoginStatus("系统错误：缺少大厅页面，请检查场景设置");
+            if (_hintText != null) _hintText.text = "请在Inspector设置 Next Page";
+        }
     }
 
     private void UpdateHintText()

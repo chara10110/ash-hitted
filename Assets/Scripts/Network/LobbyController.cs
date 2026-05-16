@@ -14,7 +14,11 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private Button _joinRoomButton;
     [SerializeField] private Button _createRoomButton;
     [SerializeField] private Button _spectateButton;
+    [SerializeField] private Button _startGameButton;
     [SerializeField] private Button _leaveLobbyButton;
+
+    [Header("下一页面(游戏)")]
+    [SerializeField] private GameObject _gamePage;
 
     [Header("右侧房间面板")]
     [SerializeField] private RectTransform _roomPanel;
@@ -48,6 +52,17 @@ public class LobbyController : MonoBehaviour
 
     private void OnEnable()
     {
+        var canvases = GetComponentsInChildren<Canvas>(true);
+        if (canvases == null || canvases.Length == 0)
+        {
+            Debug.LogError("[Lobby] 大厅页面缺少 Canvas 组件！请在 Inspector 中为大厅页面添加 Canvas");
+            return;
+        }
+        foreach (var c in canvases)
+        {
+            c.gameObject.SetActive(true);
+        }
+
         if (_client == null && _loginController != null)
             _client = _loginController.Client;
 
@@ -58,6 +73,7 @@ public class LobbyController : MonoBehaviour
             _client.OnCreateRoomResult += OnCreateRoomResult;
             _client.OnJoinRoomResult += OnJoinRoomResult;
             _client.OnSpectateRoomResult += OnSpectateRoomResult;
+            _client.OnGameInitialDraw += OnGameInitialDraw;
         }
 
         InitializeRoomPanel();
@@ -83,6 +99,7 @@ public class LobbyController : MonoBehaviour
             _client.OnCreateRoomResult -= OnCreateRoomResult;
             _client.OnJoinRoomResult -= OnJoinRoomResult;
             _client.OnSpectateRoomResult -= OnSpectateRoomResult;
+            _client.OnGameInitialDraw -= OnGameInitialDraw;
         }
     }
 
@@ -140,6 +157,8 @@ public class LobbyController : MonoBehaviour
             _createRoomButton.onClick.AddListener(OnCreateRoomClick);
         if (_spectateButton != null)
             _spectateButton.onClick.AddListener(OnSpectateClick);
+        if (_startGameButton != null)
+            _startGameButton.onClick.AddListener(OnStartGameClick);
         if (_leaveLobbyButton != null)
             _leaveLobbyButton.onClick.AddListener(OnLeaveLobbyClick);
         if (_settingsButton != null)
@@ -169,7 +188,7 @@ public class LobbyController : MonoBehaviour
 
     private void OnCreateRoomClick()
     {
-        _client?.CreateRoom(_loginController.PlayerName + "的房间");
+        _client?.CreateRoom((_loginController != null ? _loginController.PlayerName : "Player") + "的房间");
     }
 
     private void OnSpectateClick()
@@ -305,6 +324,27 @@ public class LobbyController : MonoBehaviour
         else
         {
             Debug.Log($"[Lobby] 观战失败: {msg}");
+        }
+    }
+
+    private void OnStartGameClick()
+    {
+        _client?.RequestGameStart();
+    }
+
+    private void OnGameInitialDraw(InitialDrawInfo info)
+    {
+        if (_gamePage != null)
+        {
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
+
+            _gamePage.SetActive(true);
+            gameObject.SetActive(false);
+        }
+        else
+        {
+            Debug.LogError("[Lobby] _gamePage 未赋值！请在 Inspector 中拖入游戏页面");
         }
     }
 }

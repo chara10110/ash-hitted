@@ -33,6 +33,14 @@ public class Client : MonoBehaviour
     public event Action<List<RoomInfo>> OnRoomListReceived;
     public event Action<RoomInfo> OnRoomUpdate;
 
+    public event Action<InitialDrawInfo> OnGameInitialDraw;
+    public event Action<ClientGameState> OnGameStart;
+    public event Action<TurnStartInfo> OnGameTurnStart;
+    public event Action<ConfirmRequestInfo> OnGameConfirmRequest;
+    public event Action<ResolveInfo> OnGameResolve;
+    public event Action<ClientGameState> OnGameStateUpdate;
+    public event Action<GameEndInfo> OnGameEnd;
+
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
     public int PlayerId { get; private set; }
@@ -179,6 +187,50 @@ public class Client : MonoBehaviour
         SendJson(msg);
     }
 
+    public void RequestGameStart()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_START_REQUEST };
+        SendJson(msg);
+    }
+
+    public void SelectInitialHand(List<int> keptIndices)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var wrapper = new InitialSelectWrapper { keptIndices = keptIndices };
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_INITIAL_SELECT,
+            data = JsonUtility.ToJson(wrapper)
+        };
+        SendJson(msg);
+    }
+
+    public void PlayCard(int handIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_PLAY_CARD,
+            handIndex = handIndex
+        };
+        SendJson(msg);
+    }
+
+    public void ConfirmPlay()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_CONFIRM_PLAY };
+        SendJson(msg);
+    }
+
+    public void EndTurn()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_END_TURN };
+        SendJson(msg);
+    }
+
     private void SendJson(NetworkMessage msg)
     {
         Send(JsonUtility.ToJson(msg));
@@ -314,6 +366,28 @@ public class Client : MonoBehaviour
             case NetworkMessage.TYPE_ROOM_UPDATE:
                 ParseRoomUpdate(message);
                 break;
+
+            case NetworkMessage.TYPE_GAME_INITIAL_DRAW:
+                ParseInitialDraw(message);
+                break;
+            case NetworkMessage.TYPE_GAME_START:
+                ParseGameStart(message);
+                break;
+            case NetworkMessage.TYPE_GAME_TURN_START:
+                ParseTurnStart(message);
+                break;
+            case NetworkMessage.TYPE_GAME_CONFIRM_REQUEST:
+                ParseConfirmRequest(message);
+                break;
+            case NetworkMessage.TYPE_GAME_RESOLVE:
+                ParseResolve(message);
+                break;
+            case NetworkMessage.TYPE_GAME_STATE_UPDATE:
+                ParseStateUpdate(message);
+                break;
+            case NetworkMessage.TYPE_GAME_END:
+                ParseGameEnd(message);
+                break;
         }
     }
 
@@ -367,6 +441,82 @@ public class Client : MonoBehaviour
     {
         public List<string> playerNames;
         public List<string> spectatorNames;
+    }
+
+    [Serializable]
+    private class InitialSelectWrapper
+    {
+        public List<int> keptIndices;
+    }
+
+    private void ParseInitialDraw(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<InitialDrawInfo>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameInitialDraw?.Invoke(info ?? new InitialDrawInfo()));
+        }
+        catch { }
+    }
+
+    private void ParseGameStart(NetworkMessage message)
+    {
+        try
+        {
+            var state = JsonUtility.FromJson<ClientGameState>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameStart?.Invoke(state ?? new ClientGameState()));
+        }
+        catch { }
+    }
+
+    private void ParseTurnStart(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<TurnStartInfo>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameTurnStart?.Invoke(info ?? new TurnStartInfo()));
+        }
+        catch { }
+    }
+
+    private void ParseConfirmRequest(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<ConfirmRequestInfo>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameConfirmRequest?.Invoke(info ?? new ConfirmRequestInfo()));
+        }
+        catch { }
+    }
+
+    private void ParseResolve(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<ResolveInfo>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameResolve?.Invoke(info ?? new ResolveInfo()));
+        }
+        catch { }
+    }
+
+    private void ParseStateUpdate(NetworkMessage message)
+    {
+        try
+        {
+            var state = JsonUtility.FromJson<ClientGameState>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameStateUpdate?.Invoke(state ?? new ClientGameState()));
+        }
+        catch { }
+    }
+
+    private void ParseGameEnd(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<GameEndInfo>(message.data);
+            _mainThreadActions.Enqueue(() => OnGameEnd?.Invoke(info ?? new GameEndInfo()));
+        }
+        catch { }
     }
 
     public void Send(string rawData)

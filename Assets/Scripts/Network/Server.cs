@@ -18,6 +18,7 @@ public class Server : MonoBehaviour
     private int _nextClientId;
 
     private AccountManager _accountManager;
+    private GameManager _gameManager;
     private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
 
     private readonly Dictionary<int, Room> _rooms = new Dictionary<int, Room>();
@@ -33,12 +34,13 @@ public class Server : MonoBehaviour
     public event Action<int, string, string> OnChatReceived;
 
     public bool IsRunning { get; private set; }
-    public int Port => _port;
+    public int Port { get => _port; set => _port = value; }
     public AccountManager AccountManager => _accountManager;
 
     private void Awake()
     {
         _accountManager = new AccountManager();
+        _gameManager = new GameManager(this);
     }
 
     private void OnDestroy()
@@ -183,6 +185,13 @@ public class Server : MonoBehaviour
                 break;
             case NetworkMessage.TYPE_ROOM_LIST_REQUEST:
                 HandleRoomListRequest(connection);
+                break;
+            case NetworkMessage.TYPE_GAME_START_REQUEST:
+            case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
+            case NetworkMessage.TYPE_GAME_PLAY_CARD:
+            case NetworkMessage.TYPE_GAME_CONFIRM_PLAY:
+            case NetworkMessage.TYPE_GAME_END_TURN:
+                _gameManager.HandleGameMessage(connection, message);
                 break;
         }
     }
@@ -371,6 +380,7 @@ public class Server : MonoBehaviour
 
                 if (room.GetPlayerCount() == 0 && room.GetSpectatorCount() == 0)
                 {
+                    _gameManager.RemoveGameByRoom(roomId);
                     _rooms.Remove(roomId);
                     Debug.Log($"[Server] Room {roomId} closed (empty)");
                 }
@@ -526,6 +536,21 @@ public class Server : MonoBehaviour
         target?.Send(jsonMessage);
     }
 
+    public void SendToClientById(int playerId, string jsonMessage)
+    {
+        var conn = _accountManager.GetConnectionById(playerId);
+        conn?.Send(jsonMessage);
+    }
+
+    public Server.Room GetRoom(int roomId)
+    {
+        lock (_roomLock)
+        {
+            _rooms.TryGetValue(roomId, out var room);
+            return room;
+        }
+    }
+
     public void Broadcast(string jsonMessage)
     {
         lock (_lock)
@@ -549,7 +574,7 @@ public class Server : MonoBehaviour
     }
 
     [Serializable]
-    private class RoomListWrapper
+    public class RoomListWrapper
     {
         public List<RoomInfo> rooms;
     }
@@ -561,7 +586,7 @@ public class Server : MonoBehaviour
         public List<string> spectatorNames;
     }
 
-    private class Room
+    public class Room
     {
         public int roomId;
         public string roomName;
@@ -604,6 +629,16 @@ public class Server : MonoBehaviour
 
         public int GetPlayerCount() => _players.Count;
         public int GetSpectatorCount() => _spectators.Count;
+
+        public List<int> GetPlayerIds()
+        {
+            var ids = new List<int>();
+            foreach (var p in _players)
+            {
+                if (p != null && p.IsLoggedIn) ids.Add(p.PlayerId);
+            }
+            return ids;
+        }
 
         public void AssignNewHost()
         {
