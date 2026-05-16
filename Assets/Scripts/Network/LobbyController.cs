@@ -43,7 +43,10 @@ public class LobbyController : MonoBehaviour
         public TMP_Text infoText;
         public Button button;
         public int roomId;
+        public Color originalColor;
     }
+
+    private static readonly Color SelectedColor = new Color(0.3f, 0.6f, 1f, 1f);
 
     private void Awake()
     {
@@ -76,8 +79,6 @@ public class LobbyController : MonoBehaviour
             _client.OnGameInitialDraw += OnGameInitialDraw;
         }
 
-        InitializeRoomPanel();
-
         if (_settingsPanel != null)
         {
             _panelDefaultHeight = _settingsPanel.sizeDelta.y;
@@ -85,9 +86,104 @@ public class LobbyController : MonoBehaviour
             _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
         }
 
+        DestroyStaleChildren();
+        SetupRoomPanelLayout();
+
         BindButtons();
 
         StartCoroutine(RequestRoomListDelayed());
+    }
+
+    private void DestroyStaleChildren()
+    {
+        if (_roomPanel == null) return;
+        for (int i = _roomPanel.childCount - 1; i >= 0; i--)
+            Destroy(_roomPanel.GetChild(i).gameObject);
+    }
+
+    private void SetupRoomPanelLayout()
+    {
+        if (_roomPanel == null) return;
+
+        var layout = _roomPanel.GetComponent<VerticalLayoutGroup>();
+        if (layout == null)
+        {
+            layout = _roomPanel.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childAlignment = TextAnchor.UpperCenter;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 4;
+            layout.padding = new RectOffset(8, 8, 8, 8);
+        }
+    }
+
+    private void CreateTableHeader()
+    {
+        if (_roomPanel == null || _roomEntryPrefab == null) return;
+
+        var rowGo = Instantiate(_roomEntryPrefab, _roomPanel);
+        rowGo.name = "HeaderRow";
+
+        var layout = rowGo.GetComponent<LayoutElement>();
+        layout.preferredHeight = 28f;
+
+        var bg = rowGo.GetComponent<Image>();
+        bg.color = new Color(0.2f, 0.2f, 0.2f, 0.6f);
+
+        Destroy(rowGo.GetComponent<Button>());
+
+        var texts = rowGo.GetComponentsInChildren<TMP_Text>();
+        if (texts.Length >= 2)
+        {
+            texts[0].text = "房间名称";
+            texts[0].alignment = TextAlignmentOptions.Left;
+            texts[0].fontSize = 14;
+            texts[0].color = new Color(0.8f, 0.8f, 0.8f, 1f);
+
+            texts[1].text = "房主 | 人数";
+            texts[1].alignment = TextAlignmentOptions.Right;
+            texts[1].fontSize = 14;
+            texts[1].color = new Color(0.8f, 0.8f, 0.8f, 1f);
+        }
+    }
+
+    private RoomEntry CreateRoomTableRow(int index, RoomInfo info)
+    {
+        if (_roomEntryPrefab == null) return null;
+
+        var rowGo = Instantiate(_roomEntryPrefab, _roomPanel);
+        rowGo.name = $"RoomRow_{index}";
+
+        var bg = rowGo.GetComponent<Image>();
+        var btn = rowGo.GetComponent<Button>();
+
+        var texts = rowGo.GetComponentsInChildren<TMP_Text>();
+        TMP_Text nameText = null, infoText = null;
+        if (texts.Length >= 2)
+        {
+            nameText = texts[0];
+            infoText = texts[1];
+        }
+
+        if (nameText != null)
+            nameText.text = info.roomName;
+        if (infoText != null)
+            infoText.text = $"{info.hostName} | {info.playerCount}/{info.maxPlayers}人";
+
+        int idx = _roomEntries.Count;
+        btn.onClick.AddListener(() => OnRoomEntryClicked(idx));
+
+        var entry = new RoomEntry
+        {
+            gameObject = rowGo,
+            nameText = nameText,
+            infoText = infoText,
+            button = btn,
+            roomId = info.roomId,
+            originalColor = bg != null ? bg.color : Color.white
+        };
+        _roomEntries.Add(entry);
+        return entry;
     }
 
     private void OnDisable()
@@ -101,6 +197,8 @@ public class LobbyController : MonoBehaviour
             _client.OnSpectateRoomResult -= OnSpectateRoomResult;
             _client.OnGameInitialDraw -= OnGameInitialDraw;
         }
+        ResetSelection();
+        ClearRoomEntries();
     }
 
     private IEnumerator RequestRoomListDelayed()
@@ -108,45 +206,6 @@ public class LobbyController : MonoBehaviour
         yield return null;
         if (_client != null && _client.IsConnected)
             _client.RequestRoomList();
-    }
-
-    private void InitializeRoomPanel()
-    {
-        if (_roomPanel == null) return;
-
-        _roomEntries.Clear();
-
-        for (int i = 0; i < _roomPanel.childCount; i++)
-        {
-            var child = _roomPanel.GetChild(i);
-            var entry = CreateEntryFromTransform(child);
-            if (entry != null)
-            {
-                _roomEntries.Add(entry);
-                child.gameObject.SetActive(false);
-            }
-        }
-    }
-
-    private RoomEntry CreateEntryFromTransform(Transform child)
-    {
-        var entry = new RoomEntry { gameObject = child.gameObject };
-
-        var texts = child.GetComponentsInChildren<TMP_Text>();
-        foreach (var t in texts)
-        {
-            if (entry.nameText == null) entry.nameText = t;
-            else if (entry.infoText == null) entry.infoText = t;
-        }
-
-        entry.button = child.GetComponent<Button>();
-        if (entry.button != null)
-        {
-            int idx = _roomEntries.Count;
-            entry.button.onClick.AddListener(() => OnRoomEntryClicked(idx));
-        }
-
-        return entry;
     }
 
     private void BindButtons()
@@ -177,13 +236,39 @@ public class LobbyController : MonoBehaviour
     }
 
     private int _selectedRoomId = -1;
+    private int _selectedEntryIndex = -1;
 
     private void OnRoomEntryClicked(int idx)
     {
         if (idx < 0 || idx >= _roomEntries.Count) return;
 
+        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
+        {
+            var prev = _roomEntries[_selectedEntryIndex];
+            if (prev.button != null && prev.button.targetGraphic != null)
+                prev.button.targetGraphic.color = prev.originalColor;
+        }
+
+        _selectedEntryIndex = idx;
         _selectedRoomId = _roomEntries[idx].roomId;
+
+        var entry = _roomEntries[idx];
+        if (entry.button != null && entry.button.targetGraphic != null)
+            entry.button.targetGraphic.color = SelectedColor;
+
         Debug.Log($"[Lobby] 选中房间 {_selectedRoomId}");
+    }
+
+    private void ResetSelection()
+    {
+        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
+        {
+            var prev = _roomEntries[_selectedEntryIndex];
+            if (prev.button != null && prev.button.targetGraphic != null)
+                prev.button.targetGraphic.color = prev.originalColor;
+        }
+        _selectedEntryIndex = -1;
+        _selectedRoomId = -1;
     }
 
     private void OnCreateRoomClick()
@@ -247,29 +332,29 @@ public class LobbyController : MonoBehaviour
         onDone?.Invoke();
     }
 
+    private void ClearRoomEntries()
+    {
+        foreach (var entry in _roomEntries)
+        {
+            if (entry.gameObject != null)
+                Destroy(entry.gameObject);
+        }
+        _roomEntries.Clear();
+    }
+
     private void OnRoomListReceived(List<RoomInfo> rooms)
     {
-        int count = Mathf.Min(rooms.Count, _roomEntries.Count);
+        ResetSelection();
+        ClearRoomEntries();
+        DestroyStaleChildren();
 
-        for (int i = 0; i < _roomEntries.Count; i++)
+        if (_roomPanel == null) return;
+
+        CreateTableHeader();
+
+        for (int i = 0; i < rooms.Count; i++)
         {
-            if (i < count)
-            {
-                var info = rooms[i];
-                var entry = _roomEntries[i];
-                entry.roomId = info.roomId;
-                entry.gameObject.SetActive(true);
-
-                if (entry.nameText != null)
-                    entry.nameText.text = info.roomName;
-
-                if (entry.infoText != null)
-                    entry.infoText.text = $"{info.hostName} | {info.playerCount}/{info.maxPlayers}人";
-            }
-            else
-            {
-                _roomEntries[i].gameObject.SetActive(false);
-            }
+            CreateRoomTableRow(i, rooms[i]);
         }
     }
 
@@ -334,17 +419,23 @@ public class LobbyController : MonoBehaviour
 
     private void OnGameInitialDraw(InitialDrawInfo info)
     {
-        if (_gamePage != null)
+        var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>() : null;
+        if (gc == null)
+            gc = FindObjectOfType<GameController>();
+
+        if (gc != null)
         {
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
 
-            _gamePage.SetActive(true);
+            gc.gameObject.SetActive(true);
             gameObject.SetActive(false);
+
+            gc.ReceiveInitialDraw(info);
         }
         else
         {
-            Debug.LogError("[Lobby] _gamePage 未赋值！请在 Inspector 中拖入游戏页面");
+            Debug.LogError("[Lobby] 未找到 GameController，请在场景中确保游戏页面存在 GameController 组件");
         }
     }
 }

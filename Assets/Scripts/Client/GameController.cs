@@ -71,23 +71,28 @@ public class GameController : MonoBehaviour
     private void Awake()
     {
         _client = _loginController != null ? _loginController.Client : null;
+
+        var canvas = GetComponentInChildren<Canvas>(true);
+        if (canvas == null)
+        {
+            canvas = gameObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            gameObject.AddComponent<UnityEngine.UI.CanvasScaler>();
+            gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        }
+        else if (!canvas.gameObject.activeSelf)
+        {
+            canvas.gameObject.SetActive(true);
+        }
     }
 
     private void OnEnable()
     {
-        var canvas = GetComponentInChildren<Canvas>();
-        if (canvas == null)
-        {
-            Debug.LogError("[GameController] 缺少 Canvas 组件！");
-            return;
-        }
-
         if (_client == null && _loginController != null)
             _client = _loginController.Client;
 
         if (_client != null)
         {
-            _client.OnGameInitialDraw += HandleInitialDraw;
             _client.OnGameStart += HandleGameStart;
             _client.OnGameTurnStart += HandleTurnStart;
             _client.OnGameConfirmRequest += HandleConfirmRequest;
@@ -106,7 +111,6 @@ public class GameController : MonoBehaviour
     {
         if (_client != null)
         {
-            _client.OnGameInitialDraw -= HandleInitialDraw;
             _client.OnGameStart -= HandleGameStart;
             _client.OnGameTurnStart -= HandleTurnStart;
             _client.OnGameConfirmRequest -= HandleConfirmRequest;
@@ -142,6 +146,11 @@ public class GameController : MonoBehaviour
     public void JoinGame()
     {
         _client?.RequestGameStart();
+    }
+
+    public void ReceiveInitialDraw(InitialDrawInfo info)
+    {
+        HandleInitialDraw(info);
     }
 
     private void HandleInitialDraw(InitialDrawInfo info)
