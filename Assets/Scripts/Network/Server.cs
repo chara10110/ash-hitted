@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -7,7 +6,7 @@ using System.Text;
 using System.Threading;
 using UnityEngine;
 
-public class Server : MonoBehaviour
+public partial class Server : MainThreadDispatcher
 {
     [SerializeField] private int _port = 8888;
 
@@ -19,7 +18,6 @@ public class Server : MonoBehaviour
 
     private AccountManager _accountManager;
     private GameManager _gameManager;
-    private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
 
     private readonly Dictionary<int, Room> _rooms = new Dictionary<int, Room>();
     private readonly object _roomLock = new object();
@@ -48,14 +46,6 @@ public class Server : MonoBehaviour
         StopServer();
     }
 
-    private void Update()
-    {
-        while (_mainThreadActions.TryDequeue(out var action))
-        {
-            action?.Invoke();
-        }
-    }
-
     public void StartServer()
     {
         if (IsRunning) return;
@@ -73,7 +63,7 @@ public class Server : MonoBehaviour
             _listenThread.Start();
 
             Debug.Log($"[Server] Started on port {_port}");
-            _mainThreadActions.Enqueue(() => OnServerStarted?.Invoke());
+            EnqueueAction(() => OnServerStarted?.Invoke());
         }
         catch (Exception e)
         {
@@ -108,7 +98,7 @@ public class Server : MonoBehaviour
         _listener = null;
 
         Debug.Log("[Server] Stopped");
-        _mainThreadActions.Enqueue(() => OnServerStopped?.Invoke());
+        EnqueueAction(() => OnServerStopped?.Invoke());
     }
 
     private void ListenLoop()
@@ -131,7 +121,7 @@ public class Server : MonoBehaviour
 
                 var clientId = connection.Id;
                 Debug.Log($"[Server] Client {clientId} connected");
-                _mainThreadActions.Enqueue(() => OnClientConnected?.Invoke(clientId));
+                EnqueueAction(() => OnClientConnected?.Invoke(clientId));
             }
             catch (SocketException)
             {
@@ -190,6 +180,8 @@ public class Server : MonoBehaviour
             case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
             case NetworkMessage.TYPE_GAME_PLAY_CARD:
             case NetworkMessage.TYPE_GAME_CONFIRM_PLAY:
+            case NetworkMessage.TYPE_GAME_CHOICE_SELECT:
+            case NetworkMessage.TYPE_GAME_RESPOND:
             case NetworkMessage.TYPE_GAME_END_TURN:
                 _gameManager.HandleGameMessage(connection, message);
                 break;
@@ -225,7 +217,7 @@ public class Server : MonoBehaviour
             };
             connection.Send(JsonUtility.ToJson(reply));
 
-            _mainThreadActions.Enqueue(() => OnPlayerLogin?.Invoke(playerAccount.playerId, playerAccount.playerName));
+            EnqueueAction(() => OnPlayerLogin?.Invoke(playerAccount.playerId, playerAccount.playerName));
             BroadcastPlayerJoined(playerAccount);
         }
         else
@@ -246,7 +238,7 @@ public class Server : MonoBehaviour
 
         var playerName = connection.AccountName;
 
-        _mainThreadActions.Enqueue(() => OnChatReceived?.Invoke(connection.PlayerId, playerName, message.content));
+        EnqueueAction(() => OnChatReceived?.Invoke(connection.PlayerId, playerName, message.content));
 
         var broadcast = new NetworkMessage
         {
@@ -281,7 +273,8 @@ public class Server : MonoBehaviour
                 roomName = roomName,
                 hostName = connection.AccountName,
                 playerCount = room.GetPlayerCount(),
-                maxPlayers = room.maxPlayers
+                maxPlayers = room.maxPlayers,
+                playerNames = room.GetPlayerNames()
             };
             connection.Send(JsonUtility.ToJson(reply));
 
@@ -319,7 +312,8 @@ public class Server : MonoBehaviour
                 roomName = room.roomName,
                 hostName = room.hostName,
                 playerCount = room.GetPlayerCount(),
-                maxPlayers = room.maxPlayers
+                maxPlayers = room.maxPlayers,
+                playerNames = room.GetPlayerNames()
             };
             connection.Send(JsonUtility.ToJson(reply));
 
@@ -502,11 +496,11 @@ public class Server : MonoBehaviour
                 };
                 Broadcast(JsonUtility.ToJson(msg));
 
-                _mainThreadActions.Enqueue(() => OnPlayerLogout?.Invoke(playerId, playerName));
+                EnqueueAction(() => OnPlayerLogout?.Invoke(playerId, playerName));
             }
 
             Debug.Log($"[Server] Client {connectionId} disconnected");
-            _mainThreadActions.Enqueue(() => OnClientDisconnected?.Invoke(connectionId));
+            EnqueueAction(() => OnClientDisconnected?.Invoke(connectionId));
 
             BroadcastRoomList();
         }
@@ -542,7 +536,7 @@ public class Server : MonoBehaviour
         conn?.Send(jsonMessage);
     }
 
-    public Server.Room GetRoom(int roomId)
+    public Room GetRoom(int roomId)
     {
         lock (_roomLock)
         {
@@ -573,225 +567,7 @@ public class Server : MonoBehaviour
         }
     }
 
-    [Serializable]
-    public class RoomListWrapper
-    {
-        public List<RoomInfo> rooms;
-    }
 
-    [Serializable]
-    private class RoomUpdateData
-    {
-        public List<string> playerNames;
-        public List<string> spectatorNames;
-    }
-
-    public class Room
-    {
-        public int roomId;
-        public string roomName;
-        public string hostName;
-        public int maxPlayers = 4;
-        private readonly List<ClientConnection> _players = new List<ClientConnection>();
-        private readonly List<ClientConnection> _spectators = new List<ClientConnection>();
-
-        public Room(int roomId, string roomName, ClientConnection host)
-        {
-            this.roomId = roomId;
-            this.roomName = roomName;
-            this.hostName = host.AccountName;
-            _players.Add(host);
-        }
-
-        public bool AddPlayer(ClientConnection connection)
-        {
-            if (_players.Count >= maxPlayers) return false;
-            _players.RemoveAll(p => p == null || p.AccountName == connection.AccountName);
-            _players.Add(connection);
-            return true;
-        }
-
-        public void RemovePlayer(ClientConnection connection)
-        {
-            _players.RemoveAll(p => p.AccountName == connection.AccountName);
-        }
-
-        public void AddSpectator(ClientConnection connection)
-        {
-            _spectators.RemoveAll(s => s == null || s.AccountName == connection.AccountName);
-            _spectators.Add(connection);
-        }
-
-        public void RemoveSpectator(ClientConnection connection)
-        {
-            _spectators.RemoveAll(s => s.AccountName == connection.AccountName);
-        }
-
-        public int GetPlayerCount() => _players.Count;
-        public int GetSpectatorCount() => _spectators.Count;
-
-        public List<int> GetPlayerIds()
-        {
-            var ids = new List<int>();
-            foreach (var p in _players)
-            {
-                if (p != null && p.IsLoggedIn) ids.Add(p.PlayerId);
-            }
-            return ids;
-        }
-
-        public void AssignNewHost()
-        {
-            if (_players.Count > 0)
-            {
-                hostName = _players[0].AccountName;
-            }
-        }
-
-        public RoomInfo ToInfo()
-        {
-            var playerNames = new List<string>();
-            foreach (var p in _players)
-            {
-                if (p != null) playerNames.Add(p.AccountName);
-            }
-
-            var spectatorNames = new List<string>();
-            foreach (var s in _spectators)
-            {
-                if (s != null) spectatorNames.Add(s.AccountName);
-            }
-
-            return new RoomInfo
-            {
-                roomId = roomId,
-                roomName = roomName,
-                hostName = hostName,
-                playerCount = _players.Count,
-                maxPlayers = maxPlayers,
-                playerNames = playerNames,
-                spectatorNames = spectatorNames
-            };
-        }
-    }
-
-    public class ClientConnection
-    {
-        public int Id { get; }
-        public string AccountName { get; private set; }
-        public int PlayerId { get; private set; }
-        public bool IsLoggedIn { get; private set; }
-        public int RoomId { get; private set; }
-        public bool HasRoomId { get; private set; }
-
-        private readonly TcpClient _tcpClient;
-        private NetworkStream _stream;
-        private Thread _receiveThread;
-        private bool _running;
-
-        public event Action<int, string> OnMessageReceived;
-        public event Action<int> OnDisconnected;
-
-        public ClientConnection(int id, TcpClient tcpClient)
-        {
-            Id = id;
-            _tcpClient = tcpClient;
-            _stream = tcpClient.GetStream();
-        }
-
-        public void BindAccount(string accountName, int playerId)
-        {
-            AccountName = accountName;
-            PlayerId = playerId;
-            IsLoggedIn = true;
-        }
-
-        public void UnbindAccount()
-        {
-            AccountName = null;
-            PlayerId = 0;
-            IsLoggedIn = false;
-        }
-
-        public void SetRoomId(int roomId)
-        {
-            RoomId = roomId;
-            HasRoomId = true;
-        }
-
-        public void ClearRoomId()
-        {
-            RoomId = 0;
-            HasRoomId = false;
-        }
-
-        public void StartReceive()
-        {
-            _running = true;
-            _receiveThread = new Thread(ReceiveLoop)
-            {
-                IsBackground = true
-            };
-            _receiveThread.Start();
-        }
-
-        private void ReceiveLoop()
-        {
-            var buffer = new byte[4096];
-
-            while (_running)
-            {
-                try
-                {
-                    var bytesRead = _stream.Read(buffer, 0, buffer.Length);
-                    if (bytesRead == 0)
-                    {
-                        break;
-                    }
-
-                    var message = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-                    OnMessageReceived?.Invoke(Id, message);
-                }
-                catch
-                {
-                    break;
-                }
-            }
-
-            Disconnect();
-        }
-
-        public void Send(string message)
-        {
-            try
-            {
-                if (!_tcpClient.Connected) return;
-                var data = Encoding.UTF8.GetBytes(message);
-                _stream.Write(data, 0, data.Length);
-                _stream.Flush();
-            }
-            catch
-            {
-                Disconnect();
-            }
-        }
-
-        public void Disconnect()
-        {
-            if (!_running) return;
-            _running = false;
-
-            try
-            {
-                _stream?.Close();
-                _tcpClient?.Close();
-            }
-            catch { }
-
-            _receiveThread?.Join(500);
-            OnDisconnected?.Invoke(Id);
-        }
-    }
 }
 
 [Serializable]

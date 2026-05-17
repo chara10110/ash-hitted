@@ -1,12 +1,11 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using UnityEngine;
 
-public class Client : MonoBehaviour
+public class Client : MainThreadDispatcher
 {
     [SerializeField] private string _serverIp = "127.0.0.1";
     [SerializeField] private int _port = 8888;
@@ -15,8 +14,6 @@ public class Client : MonoBehaviour
     private NetworkStream _stream;
     private Thread _receiveThread;
     private bool _running;
-
-    private readonly ConcurrentQueue<Action> _mainThreadActions = new ConcurrentQueue<Action>();
 
     public event Action OnConnected;
     public event Action OnDisconnected;
@@ -40,23 +37,19 @@ public class Client : MonoBehaviour
     public event Action<ResolveInfo> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
+    public event Action<ChoiceRequestInfo> OnChoiceRequest;
+    public event Action<string> OnGameError;
 
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
     public int PlayerId { get; private set; }
     public string PlayerName { get; private set; }
 
+    private Dictionary<string, Action<NetworkMessage>> _messageHandlers;
+
     private void OnDestroy()
     {
         Disconnect();
-    }
-
-    private void Update()
-    {
-        while (_mainThreadActions.TryDequeue(out var action))
-        {
-            action?.Invoke();
-        }
     }
 
     public void Connect()
@@ -86,6 +79,29 @@ public class Client : MonoBehaviour
             IsConnected = true;
             _running = true;
 
+            _messageHandlers = new Dictionary<string, Action<NetworkMessage>>
+            {
+                { NetworkMessage.TYPE_REGISTER_RESULT, HandleRegisterResult },
+                { NetworkMessage.TYPE_LOGIN_RESULT, HandleLoginResult },
+                { NetworkMessage.TYPE_CHAT_BROADCAST, HandleChatBroadcast },
+                { NetworkMessage.TYPE_PLAYER_JOINED, HandlePlayerJoined },
+                { NetworkMessage.TYPE_PLAYER_LEFT, HandlePlayerLeft },
+                { NetworkMessage.TYPE_CREATE_ROOM_RESULT, HandleCreateRoomResult },
+                { NetworkMessage.TYPE_JOIN_ROOM_RESULT, HandleJoinRoomResult },
+                { NetworkMessage.TYPE_SPECTATE_ROOM_RESULT, HandleSpectateRoomResult },
+                { NetworkMessage.TYPE_ROOM_LIST_DATA, HandleRoomListData },
+                { NetworkMessage.TYPE_ROOM_UPDATE, HandleRoomUpdate },
+                { NetworkMessage.TYPE_GAME_INITIAL_DRAW, HandleGameInitialDraw },
+                { NetworkMessage.TYPE_GAME_START, HandleGameStart },
+                { NetworkMessage.TYPE_GAME_TURN_START, HandleGameTurnStart },
+                { NetworkMessage.TYPE_GAME_CONFIRM_REQUEST, HandleGameConfirmRequest },
+                { NetworkMessage.TYPE_GAME_RESOLVE, HandleGameResolve },
+                { NetworkMessage.TYPE_GAME_STATE_UPDATE, HandleGameStateUpdate },
+                { NetworkMessage.TYPE_GAME_END, HandleGameEnd },
+                { NetworkMessage.TYPE_GAME_CHOICE_REQUEST, HandleGameChoiceRequest },
+                { NetworkMessage.TYPE_ERROR, HandleGameError },
+            };
+
             _receiveThread = new Thread(ReceiveLoop)
             {
                 IsBackground = true
@@ -93,7 +109,7 @@ public class Client : MonoBehaviour
             _receiveThread.Start();
 
             Debug.Log($"[Client] Connected to {ip}:{port}");
-            _mainThreadActions.Enqueue(() => OnConnected?.Invoke());
+            EnqueueAction(() => OnConnected?.Invoke());
         }
         catch (Exception e)
         {
@@ -236,6 +252,8 @@ public class Client : MonoBehaviour
         Send(JsonUtility.ToJson(msg));
     }
 
+    private string _receiveBuffer = "";
+
     private void ReceiveLoop()
     {
         var buffer = new byte[4096];
@@ -250,8 +268,18 @@ public class Client : MonoBehaviour
                     break;
                 }
 
-                var rawJson = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-                ProcessMessage(rawJson);
+                _receiveBuffer += Encoding.UTF8.GetString(buffer, 0, bytesRead);
+
+                int newlineIndex;
+                while ((newlineIndex = _receiveBuffer.IndexOf('\n')) >= 0)
+                {
+                    var rawJson = _receiveBuffer.Substring(0, newlineIndex).TrimEnd('\r');
+                    _receiveBuffer = _receiveBuffer.Substring(newlineIndex + 1);
+                    if (!string.IsNullOrEmpty(rawJson))
+                    {
+                        ProcessMessage(rawJson);
+                    }
+                }
             }
             catch
             {
@@ -264,7 +292,7 @@ public class Client : MonoBehaviour
 
     private void ProcessMessage(string rawJson)
     {
-        _mainThreadActions.Enqueue(() => OnMessageReceived?.Invoke(rawJson));
+        EnqueueAction(() => OnMessageReceived?.Invoke(rawJson));
 
         NetworkMessage message;
         try
@@ -277,118 +305,155 @@ public class Client : MonoBehaviour
             return;
         }
 
-        switch (message.type)
+        if (_messageHandlers.TryGetValue(message.type, out var handler))
         {
-            case NetworkMessage.TYPE_REGISTER_RESULT:
-                _mainThreadActions.Enqueue(() => OnRegisterResult?.Invoke(message.success, message.msg));
-                break;
-
-            case NetworkMessage.TYPE_LOGIN_RESULT:
-                if (message.success)
-                {
-                    PlayerId = message.playerId;
-                    PlayerName = message.playerName;
-                    IsLoggedIn = true;
-                }
-                _mainThreadActions.Enqueue(() => OnLoginResult?.Invoke(message.success, message.playerId, message.playerName, message.msg));
-                break;
-
-            case NetworkMessage.TYPE_CHAT_BROADCAST:
-                _mainThreadActions.Enqueue(() => OnChatBroadcast?.Invoke(message.playerId, message.playerName, message.content));
-                break;
-
-            case NetworkMessage.TYPE_PLAYER_JOINED:
-                _mainThreadActions.Enqueue(() => OnPlayerJoined?.Invoke(message.playerId, message.playerName));
-                break;
-
-            case NetworkMessage.TYPE_PLAYER_LEFT:
-                _mainThreadActions.Enqueue(() => OnPlayerLeft?.Invoke(message.playerId, message.playerName));
-                break;
-
-            case NetworkMessage.TYPE_CREATE_ROOM_RESULT:
-                if (message.success)
-                {
-                    var roomInfo = new RoomInfo
-                    {
-                        roomId = message.roomId,
-                        roomName = message.roomName,
-                        hostName = message.hostName,
-                        playerCount = message.playerCount,
-                        maxPlayers = message.maxPlayers
-                    };
-                    _mainThreadActions.Enqueue(() => OnCreateRoomResult?.Invoke(roomInfo));
-                }
-                else
-                {
-                    _mainThreadActions.Enqueue(() => OnCreateRoomResult?.Invoke(null));
-                }
-                break;
-
-            case NetworkMessage.TYPE_JOIN_ROOM_RESULT:
-                if (message.success)
-                {
-                    var ri = new RoomInfo
-                    {
-                        roomId = message.roomId,
-                        roomName = message.roomName,
-                        hostName = message.hostName,
-                        playerCount = message.playerCount,
-                        maxPlayers = message.maxPlayers
-                    };
-                    _mainThreadActions.Enqueue(() => OnJoinRoomResult?.Invoke(true, message.msg, ri));
-                }
-                else
-                {
-                    _mainThreadActions.Enqueue(() => OnJoinRoomResult?.Invoke(false, message.msg, null));
-                }
-                break;
-
-            case NetworkMessage.TYPE_SPECTATE_ROOM_RESULT:
-                if (message.success)
-                {
-                    var sri = new RoomInfo
-                    {
-                        roomId = message.roomId,
-                        roomName = message.roomName
-                    };
-                    _mainThreadActions.Enqueue(() => OnSpectateRoomResult?.Invoke(true, message.msg, sri));
-                }
-                else
-                {
-                    _mainThreadActions.Enqueue(() => OnSpectateRoomResult?.Invoke(false, message.msg, null));
-                }
-                break;
-
-            case NetworkMessage.TYPE_ROOM_LIST_DATA:
-                ParseRoomList(message.data);
-                break;
-
-            case NetworkMessage.TYPE_ROOM_UPDATE:
-                ParseRoomUpdate(message);
-                break;
-
-            case NetworkMessage.TYPE_GAME_INITIAL_DRAW:
-                ParseInitialDraw(message);
-                break;
-            case NetworkMessage.TYPE_GAME_START:
-                ParseGameStart(message);
-                break;
-            case NetworkMessage.TYPE_GAME_TURN_START:
-                ParseTurnStart(message);
-                break;
-            case NetworkMessage.TYPE_GAME_CONFIRM_REQUEST:
-                ParseConfirmRequest(message);
-                break;
-            case NetworkMessage.TYPE_GAME_RESOLVE:
-                ParseResolve(message);
-                break;
-            case NetworkMessage.TYPE_GAME_STATE_UPDATE:
-                ParseStateUpdate(message);
-                break;
-            case NetworkMessage.TYPE_GAME_END:
-                ParseGameEnd(message);
-                break;
+            handler(message);
         }
+    }
+
+    private void HandleRegisterResult(NetworkMessage message)
+    {
+        EnqueueAction(() => OnRegisterResult?.Invoke(message.success, message.msg));
+    }
+
+    private void HandleLoginResult(NetworkMessage message)
+    {
+        if (message.success)
+        {
+            PlayerId = message.playerId;
+            PlayerName = message.playerName;
+            IsLoggedIn = true;
+        }
+        EnqueueAction(() => OnLoginResult?.Invoke(message.success, message.playerId, message.playerName, message.msg));
+    }
+
+    private void HandleChatBroadcast(NetworkMessage message)
+    {
+        EnqueueAction(() => OnChatBroadcast?.Invoke(message.playerId, message.playerName, message.content));
+    }
+
+    private void HandlePlayerJoined(NetworkMessage message)
+    {
+        EnqueueAction(() => OnPlayerJoined?.Invoke(message.playerId, message.playerName));
+    }
+
+    private void HandlePlayerLeft(NetworkMessage message)
+    {
+        EnqueueAction(() => OnPlayerLeft?.Invoke(message.playerId, message.playerName));
+    }
+
+    private void HandleCreateRoomResult(NetworkMessage message)
+    {
+        if (message.success)
+        {
+            var roomInfo = new RoomInfo
+            {
+                roomId = message.roomId,
+                roomName = message.roomName,
+                hostName = message.hostName,
+                playerCount = message.playerCount,
+                maxPlayers = message.maxPlayers,
+                playerNames = message.playerNames
+            };
+            EnqueueAction(() => OnCreateRoomResult?.Invoke(roomInfo));
+        }
+        else
+        {
+            EnqueueAction(() => OnCreateRoomResult?.Invoke(null));
+        }
+    }
+
+    private void HandleJoinRoomResult(NetworkMessage message)
+    {
+        if (message.success)
+        {
+            var ri = new RoomInfo
+            {
+                roomId = message.roomId,
+                roomName = message.roomName,
+                hostName = message.hostName,
+                playerCount = message.playerCount,
+                maxPlayers = message.maxPlayers,
+                playerNames = message.playerNames
+            };
+            EnqueueAction(() => OnJoinRoomResult?.Invoke(true, message.msg, ri));
+        }
+        else
+        {
+            EnqueueAction(() => OnJoinRoomResult?.Invoke(false, message.msg, null));
+        }
+    }
+
+    private void HandleSpectateRoomResult(NetworkMessage message)
+    {
+        if (message.success)
+        {
+            var sri = new RoomInfo
+            {
+                roomId = message.roomId,
+                roomName = message.roomName
+            };
+            EnqueueAction(() => OnSpectateRoomResult?.Invoke(true, message.msg, sri));
+        }
+        else
+        {
+            EnqueueAction(() => OnSpectateRoomResult?.Invoke(false, message.msg, null));
+        }
+    }
+
+    private void HandleRoomListData(NetworkMessage message)
+    {
+        ParseRoomList(message.data);
+    }
+
+    private void HandleRoomUpdate(NetworkMessage message)
+    {
+        ParseRoomUpdate(message);
+    }
+
+    private void HandleGameInitialDraw(NetworkMessage message)
+    {
+        ParseInitialDraw(message);
+    }
+
+    private void HandleGameStart(NetworkMessage message)
+    {
+        ParseGameStart(message);
+    }
+
+    private void HandleGameTurnStart(NetworkMessage message)
+    {
+        ParseTurnStart(message);
+    }
+
+    private void HandleGameConfirmRequest(NetworkMessage message)
+    {
+        ParseConfirmRequest(message);
+    }
+
+    private void HandleGameResolve(NetworkMessage message)
+    {
+        ParseResolve(message);
+    }
+
+    private void HandleGameStateUpdate(NetworkMessage message)
+    {
+        ParseStateUpdate(message);
+    }
+
+    private void HandleGameEnd(NetworkMessage message)
+    {
+        ParseGameEnd(message);
+    }
+
+    private void HandleGameChoiceRequest(NetworkMessage message)
+    {
+        ParseChoiceRequest(message);
+    }
+
+    private void HandleGameError(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGameError?.Invoke(message.msg ?? "游戏错误"));
     }
 
     private void ParseRoomList(string data)
@@ -397,7 +462,7 @@ public class Client : MonoBehaviour
         try
         {
             var wrapper = JsonUtility.FromJson<RoomListWrapper>(data);
-            _mainThreadActions.Enqueue(() => OnRoomListReceived?.Invoke(wrapper?.rooms ?? new List<RoomInfo>()));
+            EnqueueAction(() => OnRoomListReceived?.Invoke(wrapper?.rooms ?? new List<RoomInfo>()));
         }
         catch (Exception e)
         {
@@ -427,7 +492,7 @@ public class Client : MonoBehaviour
             catch { }
         }
 
-        _mainThreadActions.Enqueue(() => OnRoomUpdate?.Invoke(info));
+        EnqueueAction(() => OnRoomUpdate?.Invoke(info));
     }
 
     [Serializable]
@@ -454,7 +519,7 @@ public class Client : MonoBehaviour
         try
         {
             var info = JsonUtility.FromJson<InitialDrawInfo>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameInitialDraw?.Invoke(info ?? new InitialDrawInfo()));
+            EnqueueAction(() => OnGameInitialDraw?.Invoke(info ?? new InitialDrawInfo()));
         }
         catch { }
     }
@@ -464,7 +529,7 @@ public class Client : MonoBehaviour
         try
         {
             var state = JsonUtility.FromJson<ClientGameState>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameStart?.Invoke(state ?? new ClientGameState()));
+            EnqueueAction(() => OnGameStart?.Invoke(state ?? new ClientGameState()));
         }
         catch { }
     }
@@ -474,7 +539,7 @@ public class Client : MonoBehaviour
         try
         {
             var info = JsonUtility.FromJson<TurnStartInfo>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameTurnStart?.Invoke(info ?? new TurnStartInfo()));
+            EnqueueAction(() => OnGameTurnStart?.Invoke(info ?? new TurnStartInfo()));
         }
         catch { }
     }
@@ -484,7 +549,7 @@ public class Client : MonoBehaviour
         try
         {
             var info = JsonUtility.FromJson<ConfirmRequestInfo>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameConfirmRequest?.Invoke(info ?? new ConfirmRequestInfo()));
+            EnqueueAction(() => OnGameConfirmRequest?.Invoke(info ?? new ConfirmRequestInfo()));
         }
         catch { }
     }
@@ -494,7 +559,7 @@ public class Client : MonoBehaviour
         try
         {
             var info = JsonUtility.FromJson<ResolveInfo>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameResolve?.Invoke(info ?? new ResolveInfo()));
+            EnqueueAction(() => OnGameResolve?.Invoke(info ?? new ResolveInfo()));
         }
         catch { }
     }
@@ -504,7 +569,7 @@ public class Client : MonoBehaviour
         try
         {
             var state = JsonUtility.FromJson<ClientGameState>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameStateUpdate?.Invoke(state ?? new ClientGameState()));
+            EnqueueAction(() => OnGameStateUpdate?.Invoke(state ?? new ClientGameState()));
         }
         catch { }
     }
@@ -514,9 +579,41 @@ public class Client : MonoBehaviour
         try
         {
             var info = JsonUtility.FromJson<GameEndInfo>(message.data);
-            _mainThreadActions.Enqueue(() => OnGameEnd?.Invoke(info ?? new GameEndInfo()));
+            EnqueueAction(() => OnGameEnd?.Invoke(info ?? new GameEndInfo()));
         }
         catch { }
+    }
+
+    private void ParseChoiceRequest(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<ChoiceRequestInfo>(message.data);
+            EnqueueAction(() => OnChoiceRequest?.Invoke(info ?? new ChoiceRequestInfo()));
+        }
+        catch { }
+    }
+
+    public void SelectChoice(int choiceIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_CHOICE_SELECT,
+            choiceIndex = choiceIndex
+        };
+        SendJson(msg);
+    }
+
+    public void PlayRespond(int handIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_RESPOND,
+            handIndex = handIndex
+        };
+        SendJson(msg);
     }
 
     public void Send(string rawData)
@@ -525,7 +622,7 @@ public class Client : MonoBehaviour
 
         try
         {
-            var data = Encoding.UTF8.GetBytes(rawData);
+            var data = Encoding.UTF8.GetBytes(rawData + "\n");
             _stream.Write(data, 0, data.Length);
             _stream.Flush();
         }
@@ -558,6 +655,6 @@ public class Client : MonoBehaviour
         _receiveThread?.Join(500);
 
         Debug.Log("[Client] Disconnected");
-        _mainThreadActions.Enqueue(() => OnDisconnected?.Invoke());
+        EnqueueAction(() => OnDisconnected?.Invoke());
     }
 }

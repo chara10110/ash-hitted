@@ -101,6 +101,8 @@ public class StartPageController : MonoBehaviour
         foreach (var c in canvases)
         {
             c.gameObject.SetActive(true);
+            UIHelper.EnsureCanvasScaler(c);
+            UIHelper.EnsureGraphicRaycaster(c);
         }
     }
 
@@ -120,32 +122,15 @@ public class StartPageController : MonoBehaviour
         if (_settingsOpen)
         {
             _settingsPanel.gameObject.SetActive(true);
-            _settingsCoroutine = StartCoroutine(ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
         }
         else
         {
-            _settingsCoroutine = StartCoroutine(ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
             {
                 _settingsPanel.gameObject.SetActive(false);
             }));
         }
-    }
-
-    private IEnumerator ExpandPanel(RectTransform panel, float from, float to, float duration, Action onDone = null)
-    {
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float t = elapsed / duration;
-            t = t < 0.5f ? 2f * t * t : 1f - Mathf.Pow(-2f * t + 2f, 2f) / 2f;
-            float h = Mathf.Lerp(from, to, t);
-            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, h);
-            yield return null;
-        }
-
-        panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, to);
-        onDone?.Invoke();
     }
 
     private void BindNetworkPopup()

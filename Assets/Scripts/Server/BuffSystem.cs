@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+
+[Serializable]
+public class PlayerBuff
+{
+    public string buffName;
+    public int physicalDamageDealtBonus;
+    public int physicalDamageTakenReduction;
+    public int poisonStacks;
+    public int shieldStacks;
+}
+
+public static class BuffDefs
+{
+    public static PlayerBuff CreateWarDrum()
+    {
+        return new PlayerBuff
+        {
+            buffName = "战鼓",
+            physicalDamageDealtBonus = 1,
+            physicalDamageTakenReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreatePoison(int stacks)
+    {
+        return new PlayerBuff
+        {
+            buffName = "淬毒",
+            poisonStacks = stacks
+        };
+    }
+
+    public static PlayerBuff CreateShield(int stacks)
+    {
+        return new PlayerBuff
+        {
+            buffName = "盾",
+            shieldStacks = stacks
+        };
+    }
+}
+
+public static class BuffSystem
+{
+    public static void ApplyBuffEffects(GameStats stats, GamePlayerState attacker, GamePlayerState defender)
+    {
+        if (attacker != null && attacker.buffs != null)
+        {
+            foreach (var buff in attacker.buffs)
+            {
+                stats.AddPhysicalDamage(buff.physicalDamageDealtBonus);
+            }
+        }
+        if (defender != null && defender.buffs != null)
+        {
+            foreach (var buff in defender.buffs)
+            {
+                stats.AddPhysicalDamage(-buff.physicalDamageTakenReduction);
+            }
+        }
+        if (stats.physicalDamage < 0)
+            stats.SetPhysicalDamage(0);
+    }
+
+    public static void ApplyShieldBlock(GameStats stats, GamePlayerState defender)
+    {
+        if (defender == null || defender.buffs == null) return;
+        int totalShield = 0;
+        foreach (var buff in defender.buffs)
+            totalShield += buff.shieldStacks;
+        if (totalShield <= 0) return;
+
+        int incomingDamage = stats.physicalDamage + stats.magicDamage;
+        if (incomingDamage <= 0) return;
+
+        int toConsume = incomingDamage < totalShield ? incomingDamage : totalShield;
+
+        foreach (var buff in defender.buffs)
+        {
+            if (toConsume <= 0) break;
+            if (buff.shieldStacks <= 0) continue;
+            int take = buff.shieldStacks < toConsume ? buff.shieldStacks : toConsume;
+            buff.shieldStacks -= take;
+            toConsume -= take;
+        }
+
+        stats.SetPhysicalDamage(0);
+        stats.SetMagicDamage(0);
+
+        defender.buffs.RemoveAll(b => b.shieldStacks <= 0
+            && b.physicalDamageDealtBonus == 0
+            && b.physicalDamageTakenReduction == 0
+            && b.poisonStacks == 0);
+    }
+
+    public static void ResolvePoisonDamage(GameState state)
+    {
+        ResolvePlayerPoison(state.playerA);
+        ResolvePlayerPoison(state.playerB);
+    }
+
+    public static void ClearPlayerBuffs(GamePlayerState player)
+    {
+        if (player == null) return;
+        player.buffs = null;
+    }
+
+    private static void ResolvePlayerPoison(GamePlayerState player)
+    {
+        if (player == null || player.buffs == null) return;
+        int totalPoison = 0;
+        foreach (var buff in player.buffs)
+        {
+            totalPoison += buff.poisonStacks;
+        }
+        player.score -= totalPoison;
+        if (player.score < 0) player.score = 0;
+    }
+}

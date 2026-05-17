@@ -20,23 +20,43 @@ public class GameController : MonoBehaviour
     [Header("游戏主面板")]
     [SerializeField] private GameObject _gamePanel;
 
-    [Header("对手信息")]
-    [SerializeField] private TMP_Text _opponentNameText;
-    [SerializeField] private TMP_Text _opponentScoreText;
-    [SerializeField] private TMP_Text _opponentCardCountText;
-    [SerializeField] private TMP_Text _opponentDiscardCountText;
-
     [Header("我方信息")]
     [SerializeField] private TMP_Text _myNameText;
     [SerializeField] private TMP_Text _myScoreText;
     [SerializeField] private TMP_Text _myPlayCountText;
     [SerializeField] private TMP_Text _myDiscardCountText;
+    [SerializeField] private TMP_Text _myBuffsText;
     [SerializeField] private Transform _handCardContainer;
     [SerializeField] private GameObject _handCardPrefab;
+
+    [Header("对手信息")]
+    [SerializeField] private TMP_Text _opponentNameText;
+    [SerializeField] private TMP_Text _opponentScoreText;
+    [SerializeField] private TMP_Text _opponentCardCountText;
+    [SerializeField] private TMP_Text _opponentDiscardCountText;
+    [SerializeField] private TMP_Text _opponentBuffsText;
 
     [Header("抽牌堆信息")]
     [SerializeField] private TMP_Text _drawPileCountText;
     [SerializeField] private TMP_Text _turnIndicatorText;
+
+    [Header("场地信息")]
+    [SerializeField] private TMP_Text _fieldCardText;
+
+    [Header("对手出牌次数")]
+    [SerializeField] private TMP_Text _opponentPlayCountText;
+
+    [Header("受伤统计")]
+    [SerializeField] private TMP_Text _myDamageTakenText;
+    [SerializeField] private TMP_Text _opponentDamageTakenText;
+
+    [Header("结算面板")]
+    [SerializeField] private GameObject _resolvePanel;
+    [SerializeField] private TMP_Text _resolveCardNameText;
+    [SerializeField] private TMP_Text _resolveDetailText;
+
+    [Header("错误提示")]
+    [SerializeField] private TMP_Text _errorTipText;
 
     [Header("操作按钮")]
     [SerializeField] private Button _endTurnButton;
@@ -46,6 +66,7 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _confirmCardNameText;
     [SerializeField] private TMP_Text _confirmPlayerText;
     [SerializeField] private Button _confirmYesButton;
+    [SerializeField] private Button _respondButton;
 
     [Header("出牌展示区")]
     [SerializeField] private TMP_Text _pendingCardText;
@@ -55,6 +76,19 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _endResultText;
     [SerializeField] private TMP_Text _endScoreText;
     [SerializeField] private Button _endReturnButton;
+
+    [Header("抉择面板")]
+    [SerializeField] private GameObject _choicePanel;
+    [SerializeField] private TMP_Text _choiceCardNameText;
+    [SerializeField] private Transform _choiceOptionsContainer;
+    [SerializeField] private GameObject _choiceOptionPrefab;
+
+    [Header("卡牌图片")]
+    [SerializeField] private Sprite[] _cardSprites;
+
+    [Header("回合计时")]
+    [SerializeField] private TMP_Text _turnTimerText;
+    [SerializeField] private float _turnDuration = 30f;
 
     [Header("切换回大厅")]
     [SerializeField] private GameObject _lobbyPage;
@@ -70,26 +104,19 @@ public class GameController : MonoBehaviour
 
     private void Awake()
     {
-        _client = _loginController != null ? _loginController.Client : null;
+        BindButtons();
+    }
 
-        var canvas = GetComponentInChildren<Canvas>(true);
-        if (canvas == null)
-        {
-            canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            gameObject.AddComponent<UnityEngine.UI.CanvasScaler>();
-            gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
-        }
-        else if (!canvas.gameObject.activeSelf)
-        {
-            canvas.gameObject.SetActive(true);
-        }
+    private void Start()
+    {
+        if (_loginController == null)
+            _loginController = FindObjectOfType<LoginController>();
     }
 
     private void OnEnable()
     {
-        if (_client == null && _loginController != null)
-            _client = _loginController.Client;
+        _client = _loginController != null ? _loginController.Client : FindObjectOfType<Client>();
+        _myPlayerId = _client != null ? _client.PlayerId : 0;
 
         if (_client != null)
         {
@@ -99,12 +126,13 @@ public class GameController : MonoBehaviour
             _client.OnGameResolve += HandleResolve;
             _client.OnGameStateUpdate += HandleStateUpdate;
             _client.OnGameEnd += HandleGameEnd;
+            _client.OnChoiceRequest += HandleChoiceRequest;
+            _client.OnGameError += ShowErrorTip;
         }
 
-        _myPlayerId = _loginController != null ? _loginController.PlayerId : 0;
-
+        SetupContainers();
         HideAllPanels();
-        BindButtons();
+        EnsureCanvasScaler();
     }
 
     private void OnDisable()
@@ -117,6 +145,8 @@ public class GameController : MonoBehaviour
             _client.OnGameResolve -= HandleResolve;
             _client.OnGameStateUpdate -= HandleStateUpdate;
             _client.OnGameEnd -= HandleGameEnd;
+            _client.OnChoiceRequest -= HandleChoiceRequest;
+            _client.OnGameError -= ShowErrorTip;
         }
     }
 
@@ -126,6 +156,37 @@ public class GameController : MonoBehaviour
         if (_gamePanel != null) _gamePanel.SetActive(false);
         if (_confirmPanel != null) _confirmPanel.SetActive(false);
         if (_endPanel != null) _endPanel.SetActive(false);
+        if (_choicePanel != null) _choicePanel.SetActive(false);
+        if (_resolvePanel != null) _resolvePanel.SetActive(false);
+    }
+
+    private void SetupContainers()
+    {
+        SetupContainerLayout(_drawCardContainer);
+        SetupContainerLayout(_handCardContainer);
+    }
+
+    private void SetupContainerLayout(Transform container)
+    {
+        if (container == null) return;
+        var layout = container.GetComponent<HorizontalLayoutGroup>();
+        if (layout == null)
+            layout = container.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        layout.spacing = 8;
+    }
+
+    private void EnsureCanvasScaler()
+    {
+        var canvases = GetComponentsInChildren<Canvas>(true);
+        foreach (var canvas in canvases)
+        {
+            canvas.gameObject.SetActive(true);
+            UIHelper.EnsureCanvasScaler(canvas);
+            UIHelper.EnsureGraphicRaycaster(canvas);
+        }
     }
 
     private void BindButtons()
@@ -141,6 +202,9 @@ public class GameController : MonoBehaviour
 
         if (_endReturnButton != null)
             _endReturnButton.onClick.AddListener(OnEndReturnClicked);
+
+        if (_respondButton != null)
+            _respondButton.onClick.AddListener(OnRespondClicked);
     }
 
     public void JoinGame()
@@ -150,6 +214,8 @@ public class GameController : MonoBehaviour
 
     public void ReceiveInitialDraw(InitialDrawInfo info)
     {
+        if (_client != null)
+            _myPlayerId = _client.PlayerId;
         HandleInitialDraw(info);
     }
 
@@ -168,9 +234,6 @@ public class GameController : MonoBehaviour
         if (_drawPanel == null) return;
         _drawPanel.SetActive(true);
 
-        if (_drawHintText != null)
-            _drawHintText.text = info.firstPlayerId == _myPlayerId ? "你是先手！请选择5张手牌" : "请选择5张手牌";
-
         if (_drawCardContainer != null)
         {
             foreach (Transform child in _drawCardContainer)
@@ -181,26 +244,55 @@ public class GameController : MonoBehaviour
             for (int i = 0; i < info.cards.Count; i++)
             {
                 var card = info.cards[i];
-                if (_drawCardPrefab != null && _drawCardContainer != null)
+                if (_drawCardPrefab != null)
                 {
                     var go = Instantiate(_drawCardPrefab, _drawCardContainer);
-                    var cardText = go.GetComponentInChildren<TMP_Text>();
-                    if (cardText != null)
-                    {
-                        cardText.text = FormatCardName(card) + "\n" + FormatCardEffects(card);
-                    }
+                    ApplyCardSprite(go, card.cardId);
+                    EnsureDrawCardClickable(go, i);
+                }
+            }
+        }
 
-                    var toggle = go.GetComponent<Toggle>();
-                    if (toggle != null)
-                    {
-                        int idx = i;
-                        toggle.onValueChanged.AddListener(isOn =>
-                        {
-                            if (isOn) _selectedIndices.Add(idx);
-                            else _selectedIndices.Remove(idx);
-                            UpdateDrawConfirmButton();
-                        });
-                    }
+        if (_drawHintText != null)
+            _drawHintText.text = info.firstPlayerId == _myPlayerId ? "你是先手！请选择5张手牌" : "请选择5张手牌";
+
+        UpdateDrawConfirmButton();
+    }
+
+    private void EnsureDrawCardClickable(GameObject go, int index)
+    {
+        var btn = go.GetComponent<Button>();
+        if (btn == null)
+            btn = go.AddComponent<Button>();
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() => OnDrawCardClicked(index));
+
+        var colors = btn.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(0.9f, 0.9f, 0.9f);
+        colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+        colors.selectedColor = new Color(0.6f, 1f, 0.6f);
+        btn.colors = colors;
+    }
+
+    private void OnDrawCardClicked(int index)
+    {
+        if (_selectedIndices.Contains(index))
+            _selectedIndices.Remove(index);
+        else if (_selectedIndices.Count < 5)
+            _selectedIndices.Add(index);
+
+        if (_drawCardContainer != null)
+        {
+            for (int i = 0; i < _drawCardContainer.childCount; i++)
+            {
+                var child = _drawCardContainer.GetChild(i);
+                var btn = child.GetComponent<Button>();
+                if (btn != null)
+                {
+                    var colors = btn.colors;
+                    colors.normalColor = _selectedIndices.Contains(i) ? new Color(0.6f, 1f, 0.6f) : Color.white;
+                    btn.colors = colors;
                 }
             }
         }
@@ -220,6 +312,7 @@ public class GameController : MonoBehaviour
         if (keptList.Count == 5)
         {
             _client?.SelectInitialHand(keptList);
+            if (_drawPanel != null) _drawPanel.SetActive(false);
         }
     }
 
@@ -227,6 +320,79 @@ public class GameController : MonoBehaviour
     {
         _currentState = state;
         ShowGamePanel();
+    }
+
+    private void OnRespondClicked()
+    {
+        if (_confirmPanel != null) _confirmPanel.SetActive(false);
+        if (_respondButton != null) _respondButton.gameObject.SetActive(false);
+        if (_selectedHandIndex >= 0)
+        {
+            _client?.PlayRespond(_selectedHandIndex);
+        }
+        _selectedHandIndex = -1;
+    }
+
+    private void HandleChoiceRequest(ChoiceRequestInfo info)
+    {
+        if (_choicePanel == null) return;
+        HideAllPanels();
+        _choicePanel.SetActive(true);
+
+        if (_choiceCardNameText != null && info != null)
+        {
+            _choiceCardNameText.text = info.cardName;
+        }
+
+        if (_choiceOptionsContainer != null)
+        {
+            foreach (Transform child in _choiceOptionsContainer)
+            {
+                Destroy(child.gameObject);
+            }
+
+            if (info?.options != null)
+            {
+                for (int i = 0; i < info.options.Count; i++)
+                {
+                    var option = info.options[i];
+                    if (_choiceOptionPrefab != null)
+                    {
+                        var go = Instantiate(_choiceOptionPrefab, _choiceOptionsContainer);
+                        var text = go.GetComponentInChildren<TMP_Text>();
+                        if (text != null)
+                        {
+                            var parts = new List<string> { option.description };
+                            if (option.effects != null)
+                            {
+                                foreach (var e in option.effects)
+                                {
+                                    string keyStr = CardEffectHelper.GetEffectDisplayName(e.key);
+                                    if (e.key == "clear_self_buffs" || e.key == "clear_opponent_buffs" || e.key == "clear_field")
+                                        keyStr = null;
+                                    if (keyStr != null)
+                                        parts.Add($"{keyStr}{e.value}");
+                                }
+                            }
+                            text.text = string.Join(" ", parts);
+                        }
+
+                        var btn = go.GetComponent<Button>();
+                        if (btn != null)
+                        {
+                            int idx = i;
+                            btn.onClick.AddListener(() => OnChoiceOptionClicked(idx));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void OnChoiceOptionClicked(int index)
+    {
+        if (_choicePanel != null) _choicePanel.SetActive(false);
+        _client?.SelectChoice(index);
     }
 
     private void HandleTurnStart(TurnStartInfo info)
@@ -239,6 +405,7 @@ public class GameController : MonoBehaviour
 
         ShowGamePanel();
         RefreshTurnIndicator();
+        StartTurnTimer();
     }
 
     private void HandleStateUpdate(ClientGameState state)
@@ -266,6 +433,12 @@ public class GameController : MonoBehaviour
             _opponentCardCountText.text = opponent.handCardCount.ToString();
         if (_opponentDiscardCountText != null && opponent != null)
             _opponentDiscardCountText.text = opponent.discardPileCount.ToString();
+        if (_opponentPlayCountText != null && opponent != null)
+            _opponentPlayCountText.text = opponent.playCount.ToString();
+        if (_myDamageTakenText != null && me != null)
+            _myDamageTakenText.text = me.damageTakenLastTurn > 0 ? me.damageTakenLastTurn.ToString() : "-";
+        if (_opponentDamageTakenText != null && opponent != null)
+            _opponentDamageTakenText.text = opponent.damageTakenLastTurn > 0 ? opponent.damageTakenLastTurn.ToString() : "-";
 
         if (_myNameText != null && me != null)
             _myNameText.text = me.playerName;
@@ -275,9 +448,17 @@ public class GameController : MonoBehaviour
             _myPlayCountText.text = me.playCount.ToString();
         if (_myDiscardCountText != null && me != null)
             _myDiscardCountText.text = me.discardPileCount.ToString();
+        if (_myBuffsText != null && me != null)
+            _myBuffsText.text = FormatBuffs(me.buffs);
+
+        if (_opponentBuffsText != null && opponent != null)
+            _opponentBuffsText.text = FormatBuffs(opponent.buffs);
 
         if (_drawPileCountText != null)
             _drawPileCountText.text = _currentState.sharedDrawPileCount.ToString();
+
+        if (_fieldCardText != null)
+            _fieldCardText.text = FormatFieldCard(_currentState.fieldCardId);
 
         BuildHandCards(me);
 
@@ -296,22 +477,17 @@ public class GameController : MonoBehaviour
         for (int i = 0; i < me.handCardIds.Count; i++)
         {
             int cardId = me.handCardIds[i];
-            var card = CardLibrary.GetCardById(cardId);
             if (_handCardPrefab != null)
             {
                 var go = Instantiate(_handCardPrefab, _handCardContainer);
-                var cardText = go.GetComponentInChildren<TMP_Text>();
-                if (cardText != null && card != null)
-                {
-                    cardText.text = FormatCardName(card) + "\n" + FormatCardEffects(card);
-                }
+                ApplyCardSprite(go, cardId);
 
                 var btn = go.GetComponent<Button>();
-                if (btn != null)
-                {
-                    int idx = i;
-                    btn.onClick.AddListener(() => OnHandCardClicked(idx));
-                }
+                if (btn == null)
+                    btn = go.AddComponent<Button>();
+                btn.onClick.RemoveAllListeners();
+                int idx = i;
+                btn.onClick.AddListener(() => OnHandCardClicked(idx));
             }
         }
     }
@@ -319,6 +495,13 @@ public class GameController : MonoBehaviour
     private void OnHandCardClicked(int index)
     {
         if (_currentState == null) return;
+
+        if (_confirmPanel != null && _confirmPanel.activeSelf && _respondButton != null && _respondButton.gameObject.activeSelf)
+        {
+            _selectedHandIndex = index;
+            return;
+        }
+
         if (!_currentState.IsMyTurn(_myPlayerId)) return;
 
         _selectedHandIndex = index;
@@ -357,6 +540,8 @@ public class GameController : MonoBehaviour
 
         if (isMyPlay)
         {
+            StopTurnTimer();
+            if (_respondButton != null) _respondButton.gameObject.SetActive(false);
             _client?.ConfirmPlay();
             return;
         }
@@ -375,6 +560,11 @@ public class GameController : MonoBehaviour
                 _confirmPlayerText.text = info.playedByPlayerName + " 打出了这张牌，请确认";
             }
         }
+
+        if (_respondButton != null)
+        {
+            _respondButton.gameObject.SetActive(info.canRespond);
+        }
     }
 
     private void OnConfirmYesClicked()
@@ -385,6 +575,7 @@ public class GameController : MonoBehaviour
 
     private void HandleResolve(ResolveInfo info)
     {
+        StopTurnTimer();
         if (_confirmPanel != null) _confirmPanel.SetActive(false);
         if (_pendingCardText != null) _pendingCardText.text = "";
 
@@ -395,6 +586,48 @@ public class GameController : MonoBehaviour
         catch { }
 
         ShowGamePanel();
+
+        ShowResolvePanel(info);
+    }
+
+    private void ShowResolvePanel(ResolveInfo info)
+    {
+        if (_resolvePanel == null || info == null) return;
+
+        var card = CardLibrary.GetCardById(info.cardId);
+        if (_resolveCardNameText != null)
+            _resolveCardNameText.text = card != null ? card.cardName : $"卡牌#{info.cardId}";
+
+        if (_resolveDetailText != null)
+        {
+            var parts = new List<string>();
+            if (info.physicalDamage != 0)
+                parts.Add($"物理伤害 {info.physicalDamage}");
+            if (info.magicDamage != 0)
+                parts.Add($"法术伤害 {info.magicDamage}");
+            if (info.trueDamage != 0)
+                parts.Add($"真实伤害 {info.trueDamage}");
+            if (info.poison != 0)
+                parts.Add($"淬毒 {info.poison}");
+            if (info.shield != 0)
+                parts.Add($"护盾 {info.shield}");
+            if (info.heal != 0)
+                parts.Add($"回复 {info.heal}");
+            if (info.hpLoss != 0)
+                parts.Add($"HP损失 {info.hpLoss}");
+
+            _resolveDetailText.text = parts.Count > 0 ? string.Join(" / ", parts) : "无效果";
+        }
+
+        _resolvePanel.SetActive(true);
+        StartCoroutine(HideResolvePanelAfterDelay(2.5f));
+    }
+
+    private System.Collections.IEnumerator HideResolvePanelAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        if (_resolvePanel != null)
+            _resolvePanel.SetActive(false);
     }
 
     private void OnEndTurnClicked()
@@ -404,6 +637,7 @@ public class GameController : MonoBehaviour
 
     private void HandleGameEnd(GameEndInfo info)
     {
+        StopTurnTimer();
         HideAllPanels();
         if (_endPanel == null) return;
         _endPanel.SetActive(true);
@@ -454,6 +688,46 @@ public class GameController : MonoBehaviour
         }
     }
 
+    private Sprite GetCardSprite(int cardId)
+    {
+        if (_cardSprites != null && cardId > 0 && cardId <= _cardSprites.Length)
+        {
+            var sprite = _cardSprites[cardId - 1];
+            if (sprite != null) return sprite;
+        }
+
+        var loaded = Resources.Load<Sprite>($"CardImages/{cardId}");
+        if (loaded != null) return loaded;
+
+        return null;
+    }
+
+    private void ApplyCardSprite(GameObject cardGo, int cardId)
+    {
+        if (cardGo == null) return;
+        var image = cardGo.GetComponent<Image>();
+        var sprite = GetCardSprite(cardId);
+
+        if (image != null && sprite != null)
+        {
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            image.color = Color.white;
+            var text = cardGo.GetComponentInChildren<TMP_Text>();
+            if (text != null) text.gameObject.SetActive(false);
+        }
+        else
+        {
+            var card = CardLibrary.GetCardById(cardId);
+            var text = cardGo.GetComponentInChildren<TMP_Text>();
+            if (text != null)
+            {
+                text.gameObject.SetActive(true);
+                text.text = card != null ? card.cardName : $"#{cardId}";
+            }
+        }
+    }
+
     private string FormatCardName(ClientCardInfo card)
     {
         if (card == null) return "";
@@ -488,17 +762,7 @@ public class GameController : MonoBehaviour
         var parts = new List<string>();
         foreach (var e in card.effects)
         {
-            string keyStr = e.key switch
-            {
-                "physical_damage" => "物理",
-                "magic_damage" => "法术",
-                "true_damage" => "真实",
-                "poison" => "淬毒",
-                "shield" => "护盾",
-                "heal" => "回复",
-                "hp_loss" => "生命损失",
-                _ => e.key
-            };
+            string keyStr = CardEffectHelper.GetEffectDisplayName(e.key);
             parts.Add($"{keyStr}{e.value}");
         }
         return string.Join(" ", parts);
@@ -510,19 +774,99 @@ public class GameController : MonoBehaviour
         var parts = new List<string>();
         foreach (var e in card.effects)
         {
-            string keyStr = e.key switch
-            {
-                "physical_damage" => "物理",
-                "magic_damage" => "法术",
-                "true_damage" => "真实",
-                "poison" => "淬毒",
-                "shield" => "护盾",
-                "heal" => "回复",
-                "hp_loss" => "生命损失",
-                _ => e.key
-            };
+            string keyStr = CardEffectHelper.GetEffectDisplayName(e.key);
             parts.Add($"{keyStr}{e.value}");
         }
         return string.Join(" ", parts);
+    }
+
+    private string FormatBuffs(List<PlayerBuff> buffs)
+    {
+        if (buffs == null || buffs.Count == 0) return "";
+        var parts = new List<string>();
+        foreach (var buff in buffs)
+        {
+            if (buff.shieldStacks > 0)
+                parts.Add($"盾{buff.shieldStacks}");
+            else if (buff.poisonStacks > 0)
+                parts.Add($"{buff.buffName}{buff.poisonStacks}");
+            else if (!string.IsNullOrEmpty(buff.buffName))
+                parts.Add(buff.buffName);
+        }
+        return string.Join(" ", parts);
+    }
+
+    private string FormatFieldCard(int fieldCardId)
+    {
+        if (fieldCardId == 0) return "";
+        var card = CardLibrary.GetCardById(fieldCardId);
+        if (card == null) return "";
+        return $"场地：{card.cardName}";
+    }
+
+    private Coroutine _errorTipCoroutine;
+    private Coroutine _turnTimerCoroutine;
+    private float _turnTimeRemaining;
+
+    private void ShowErrorTip(string msg)
+    {
+        if (_errorTipText == null) return;
+
+        if (_errorTipCoroutine != null)
+            StopCoroutine(_errorTipCoroutine);
+
+        _errorTipText.text = msg;
+        _errorTipText.gameObject.SetActive(true);
+
+        _errorTipCoroutine = StartCoroutine(HideErrorTipAfterDelay(3f));
+    }
+
+    private System.Collections.IEnumerator HideErrorTipAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        if (_errorTipText != null)
+            _errorTipText.gameObject.SetActive(false);
+    }
+
+    private void StartTurnTimer()
+    {
+        StopTurnTimer();
+        _turnTimeRemaining = _turnDuration;
+        _turnTimerCoroutine = StartCoroutine(TurnTimerCountdown());
+    }
+
+    private void StopTurnTimer()
+    {
+        if (_turnTimerCoroutine != null)
+        {
+            StopCoroutine(_turnTimerCoroutine);
+            _turnTimerCoroutine = null;
+        }
+        if (_turnTimerText != null)
+            _turnTimerText.gameObject.SetActive(false);
+    }
+
+    private System.Collections.IEnumerator TurnTimerCountdown()
+    {
+        if (_turnTimerText != null)
+            _turnTimerText.gameObject.SetActive(true);
+
+        while (_turnTimeRemaining > 0f)
+        {
+            if (_turnTimerText != null)
+            {
+                int seconds = Mathf.CeilToInt(_turnTimeRemaining);
+                _turnTimerText.text = $"剩余 {seconds}s";
+                _turnTimerText.color = _turnTimeRemaining <= 10f ? Color.red : Color.white;
+            }
+            yield return new WaitForSeconds(1f);
+            _turnTimeRemaining -= 1f;
+        }
+
+        if (_turnTimerText != null)
+        {
+            _turnTimerText.text = "时间到";
+            _turnTimerText.color = Color.red;
+        }
     }
 }

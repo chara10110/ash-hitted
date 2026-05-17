@@ -20,6 +20,8 @@ public class ClientPlayerState
     public List<int> handCardIds;
     public int discardPileCount;
     public int playCount;
+    public int damageTakenLastTurn;
+    public List<PlayerBuff> buffs;
 }
 
 [Serializable]
@@ -32,6 +34,7 @@ public class ClientGameState
     public int sharedDrawPileCount;
     public ClientPlayerState playerA;
     public ClientPlayerState playerB;
+    public int fieldCardId;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {
@@ -75,6 +78,7 @@ public class ConfirmRequestInfo
     public int playedByPlayerId;
     public string playedByPlayerName;
     public ClientCardInfo card;
+    public bool canRespond;
 }
 
 [Serializable]
@@ -100,4 +104,20 @@ public class GameEndInfo
     public string winnerPlayerName;
     public int playerAScore;
     public int playerBScore;
+}
+
+[Serializable]
+public class ClientChoiceOption
+{
+    public string description;
+    public List<CardEffect> effects;
+}
+
+[Serializable]
+public class ChoiceRequestInfo
+{
+    public int cardId;
+    public string cardName;
+    public int cardType;
+    public List<ClientChoiceOption> options;
 }

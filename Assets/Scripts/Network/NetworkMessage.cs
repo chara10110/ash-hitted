@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 [Serializable]
 public class NetworkMessage
@@ -36,6 +37,9 @@ public class NetworkMessage
     public const string TYPE_GAME_END_TURN = "game_end_turn";
     public const string TYPE_GAME_STATE_UPDATE = "game_state_update";
     public const string TYPE_GAME_END = "game_end";
+    public const string TYPE_GAME_CHOICE_REQUEST = "game_choice_request";
+    public const string TYPE_GAME_CHOICE_SELECT = "game_choice_select";
+    public const string TYPE_GAME_RESPOND = "game_respond";
 
     public string type;
     public string account;
@@ -51,6 +55,7 @@ public class NetworkMessage
     public string hostName;
     public int playerCount;
     public int maxPlayers;
+    public List<string> playerNames;
     public string data;
 
     public int gameId;
@@ -58,4 +63,6 @@ public class NetworkMessage
     public int handIndex;
     public int targetPlayerId;
     public int turnPlayerId;
+    public int choiceIndex;
+    public bool isRespond;
 }

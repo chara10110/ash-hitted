@@ -20,6 +20,16 @@ public class LobbyController : MonoBehaviour
     [Header("下一页面(游戏)")]
     [SerializeField] private GameObject _gamePage;
 
+    [Header("返回开始页")]
+    [SerializeField] private StartPageController _startPageController;
+
+    [Header("状态提示")]
+    [SerializeField] private TMP_Text _lobbyStatusText;
+
+    [Header("房间内玩家列表")]
+    [SerializeField] private GameObject _roomPlayerPanel;
+    [SerializeField] private TMP_Text _roomPlayerListText;
+
     [Header("右侧房间面板")]
     [SerializeField] private RectTransform _roomPanel;
     [SerializeField] private GameObject _roomEntryPrefab;
@@ -31,9 +41,13 @@ public class LobbyController : MonoBehaviour
     private float _panelDefaultHeight;
     private bool _settingsOpen;
     private Coroutine _settingsCoroutine;
+    private Coroutine _statusCoroutine;
 
     private Client _client;
     private readonly List<RoomEntry> _roomEntries = new List<RoomEntry>();
+    private readonly List<string> _currentRoomPlayers = new List<string>();
+    private bool _isHost;
+    private int _currentRoomId = -1;
 
     [Serializable]
     private class RoomEntry
@@ -64,6 +78,8 @@ public class LobbyController : MonoBehaviour
         foreach (var c in canvases)
         {
             c.gameObject.SetActive(true);
+            UIHelper.EnsureCanvasScaler(c);
+            UIHelper.EnsureGraphicRaycaster(c);
         }
 
         if (_client == null && _loginController != null)
@@ -77,7 +93,15 @@ public class LobbyController : MonoBehaviour
             _client.OnJoinRoomResult += OnJoinRoomResult;
             _client.OnSpectateRoomResult += OnSpectateRoomResult;
             _client.OnGameInitialDraw += OnGameInitialDraw;
+            _client.OnPlayerJoined += OnPlayerJoined;
+            _client.OnPlayerLeft += OnPlayerLeft;
+            _client.OnGameError += OnGameError;
         }
+
+        if (_roomPlayerPanel != null)
+            _roomPlayerPanel.SetActive(false);
+
+        UpdateStartButtonState();
 
         if (_settingsPanel != null)
         {
@@ -196,6 +220,9 @@ public class LobbyController : MonoBehaviour
             _client.OnJoinRoomResult -= OnJoinRoomResult;
             _client.OnSpectateRoomResult -= OnSpectateRoomResult;
             _client.OnGameInitialDraw -= OnGameInitialDraw;
+            _client.OnPlayerJoined -= OnPlayerJoined;
+            _client.OnPlayerLeft -= OnPlayerLeft;
+            _client.OnGameError -= OnGameError;
         }
         ResetSelection();
         ClearRoomEntries();
@@ -228,7 +255,7 @@ public class LobbyController : MonoBehaviour
     {
         if (_selectedRoomId < 0)
         {
-            Debug.Log("[Lobby] 请先选择房间");
+            ShowLobbyStatus("请先选择房间");
             return;
         }
 
@@ -278,14 +305,27 @@ public class LobbyController : MonoBehaviour
 
     private void OnSpectateClick()
     {
-        if (_selectedRoomId < 0) return;
+        if (_selectedRoomId < 0)
+        {
+            ShowLobbyStatus("请先选择房间");
+            return;
+        }
         _client?.SpectateRoom(_selectedRoomId);
     }
 
     private void OnLeaveLobbyClick()
     {
         _client?.LeaveRoom();
-        var startPage = FindObjectOfType<StartPageController>(true);
+        _currentRoomPlayers.Clear();
+        _currentRoomId = -1;
+        _isHost = false;
+        if (_roomPlayerPanel != null) _roomPlayerPanel.SetActive(false);
+        UpdateStartButtonState();
+
+        var startPage = _startPageController;
+        if (startPage == null)
+            startPage = FindObjectOfType<StartPageController>(true);
+
         if (startPage != null)
         {
             var canvas = startPage.GetComponentInChildren<Canvas>(true);
@@ -304,32 +344,93 @@ public class LobbyController : MonoBehaviour
         if (_settingsOpen)
         {
             _settingsPanel.gameObject.SetActive(true);
-            _settingsCoroutine = StartCoroutine(ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
         }
         else
         {
-            _settingsCoroutine = StartCoroutine(ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
             {
                 _settingsPanel.gameObject.SetActive(false);
             }));
         }
     }
 
-    private IEnumerator ExpandPanel(RectTransform panel, float from, float to, float duration, Action onDone = null)
+    private void ShowLobbyStatus(string msg)
     {
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            float t = elapsed / duration;
-            t = t < 0.5f ? 2f * t * t : 1f - Mathf.Pow(-2f * t + 2f, 2f) / 2f;
-            float h = Mathf.Lerp(from, to, t);
-            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, h);
-            yield return null;
-        }
+        if (_lobbyStatusText == null) return;
 
-        panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, to);
-        onDone?.Invoke();
+        if (_statusCoroutine != null)
+            StopCoroutine(_statusCoroutine);
+
+        _lobbyStatusText.text = msg;
+        _lobbyStatusText.gameObject.SetActive(true);
+
+        _statusCoroutine = StartCoroutine(HideStatusAfterDelay(3f));
+    }
+
+    private System.Collections.IEnumerator HideStatusAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        if (_lobbyStatusText != null)
+            _lobbyStatusText.gameObject.SetActive(false);
+    }
+
+    private void PopulateRoomPlayers(List<string> playerNames)
+    {
+        _currentRoomPlayers.Clear();
+        if (playerNames != null)
+            _currentRoomPlayers.AddRange(playerNames);
+        RefreshPlayerListUI();
+    }
+
+    private void RefreshPlayerListUI()
+    {
+        if (_roomPlayerPanel != null)
+            _roomPlayerPanel.SetActive(_currentRoomPlayers.Count > 0);
+
+        if (_roomPlayerListText != null)
+        {
+            if (_currentRoomPlayers.Count > 0)
+            {
+                var parts = new List<string>();
+                for (int i = 0; i < _currentRoomPlayers.Count; i++)
+                {
+                    parts.Add($"{i + 1}. {_currentRoomPlayers[i]}");
+                }
+                _roomPlayerListText.text = "房间玩家：\n" + string.Join("\n", parts);
+            }
+            else
+            {
+                _roomPlayerListText.text = "";
+            }
+        }
+    }
+
+    private void UpdateStartButtonState()
+    {
+        if (_startGameButton != null)
+            _startGameButton.interactable = _isHost && _currentRoomPlayers.Count >= 2;
+    }
+
+    private void OnPlayerJoined(int playerId, string playerName)
+    {
+        if (!_currentRoomPlayers.Contains(playerName))
+        {
+            _currentRoomPlayers.Add(playerName);
+            RefreshPlayerListUI();
+            UpdateStartButtonState();
+            ShowLobbyStatus($"{playerName} 加入了房间");
+        }
+    }
+
+    private void OnPlayerLeft(int playerId, string playerName)
+    {
+        if (_currentRoomPlayers.Remove(playerName))
+        {
+            RefreshPlayerListUI();
+            UpdateStartButtonState();
+            ShowLobbyStatus($"{playerName} 离开了房间");
+        }
     }
 
     private void ClearRoomEntries()
@@ -360,6 +461,12 @@ public class LobbyController : MonoBehaviour
 
     private void OnRoomUpdate(RoomInfo info)
     {
+        if (info.roomId == _currentRoomId && info.playerNames != null)
+        {
+            PopulateRoomPlayers(info.playerNames);
+            UpdateStartButtonState();
+        }
+
         for (int i = 0; i < _roomEntries.Count; i++)
         {
             var entry = _roomEntries[i];
@@ -380,11 +487,17 @@ public class LobbyController : MonoBehaviour
         if (info != null)
         {
             Debug.Log($"[Lobby] 房间创建成功: {info.roomName}");
+            ShowLobbyStatus("房间创建成功");
+            _currentRoomId = info.roomId;
+            _isHost = true;
+            PopulateRoomPlayers(info.playerNames);
+            UpdateStartButtonState();
             _client?.RequestRoomList();
         }
         else
         {
             Debug.Log("[Lobby] 房间创建失败");
+            ShowLobbyStatus("房间创建失败");
         }
     }
 
@@ -393,10 +506,20 @@ public class LobbyController : MonoBehaviour
         if (success)
         {
             Debug.Log($"[Lobby] 加入房间成功: {info?.roomName}");
+            ShowLobbyStatus("加入房间成功");
+            if (info != null)
+            {
+                _currentRoomId = info.roomId;
+                string myName = _loginController != null ? _loginController.PlayerName : "";
+                _isHost = info.hostName == myName;
+                PopulateRoomPlayers(info.playerNames);
+                UpdateStartButtonState();
+            }
         }
         else
         {
             Debug.Log($"[Lobby] 加入失败: {msg}");
+            ShowLobbyStatus(msg);
         }
     }
 
@@ -405,16 +528,25 @@ public class LobbyController : MonoBehaviour
         if (success)
         {
             Debug.Log($"[Lobby] 观战中: {info?.roomName}");
+            ShowLobbyStatus("正在观战中");
+            _isHost = false;
+            UpdateStartButtonState();
         }
         else
         {
             Debug.Log($"[Lobby] 观战失败: {msg}");
+            ShowLobbyStatus(msg);
         }
     }
 
     private void OnStartGameClick()
     {
         _client?.RequestGameStart();
+    }
+
+    private void OnGameError(string msg)
+    {
+        ShowLobbyStatus(msg);
     }
 
     private void OnGameInitialDraw(InitialDrawInfo info)
