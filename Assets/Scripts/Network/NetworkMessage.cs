@@ -12,6 +12,9 @@ public class NetworkMessage
     public const string TYPE_CHAT_BROADCAST = "chat_broadcast";
     public const string TYPE_PLAYER_JOINED = "player_joined";
     public const string TYPE_PLAYER_LEFT = "player_left";
+    public const string TYPE_PING = "ping";
+    public const string TYPE_PONG = "pong";
+    public const string TYPE_ACK = "ack";
     public const string TYPE_ERROR = "error";
 
     public const string TYPE_CREATE_ROOM = "create_room";
@@ -40,6 +43,7 @@ public class NetworkMessage
     public const string TYPE_GAME_CHOICE_REQUEST = "game_choice_request";
     public const string TYPE_GAME_CHOICE_SELECT = "game_choice_select";
     public const string TYPE_GAME_RESPOND = "game_respond";
+    public const string TYPE_GAME_DISCARD_SELECT = "game_discard_select";
 
     public string type;
     public string account;
@@ -49,6 +53,7 @@ public class NetworkMessage
     public int playerId;
     public string playerName;
     public string content;
+    public int seq;
 
     public int roomId;
     public string roomName;

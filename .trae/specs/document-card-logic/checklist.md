@@ -1,0 +1,35 @@
+# Checklist
+
+- [x] GameCard 所有字段（cardId / cardName / cardType / effects / keyword / keywordParam / choiceOptions / deckCount / grantBuffs / grantBuffsToOpponent / enhanceEffects / enhanceCondition）已在 spec.md 中记录
+- [x] CardType 枚举（Action / Spell / Skill / Special）已记录
+- [x] CardKeyword 枚举（None / Response / Enhance / Instant / Return / Choice / Field）及各自含义已记录
+- [x] CardEffect 效果键（physical_damage / magic_damage / true_damage / poison / shield / heal / hp_loss）及特殊键（clear_self_buffs / clear_opponent_buffs / clear_field）已记录
+- [x] ChoiceOption 字段已记录
+- [x] GameStats 字段和方法（ApplyFromCard / TotalOffensiveValue / Reset）已记录
+- [x] GamePlayerState 全部字段已记录
+- [x] GameState 全部字段及关键方法（GetPlayer / GetOpponent / BothPlayersJoined / BothHandsEmpty / BothInitialSelected）已记录
+- [x] GamePhase 枚举全部值已记录
+- [x] 10 张卡牌的 ID、名称、类型、效果、词条、牌库数量与 CardLibrary.cs 一致
+- [x] 洗牌逻辑（Fisher-Yates）已记录
+- [x] ParseCardTypeFromKeyword 映射规则（含默认回退）已记录
+- [x] RequestPlayCard 验证条件和流程已记录
+- [x] ConfirmPlay 确认逻辑已记录
+- [x] ResolveCard 结算流程（包含 nullified 检查、场地无效化、词条分流、效果计算、执行结算）已记录
+- [x] ResolveChoice 抉择结算逻辑（含无效化检查、效果分发、Buff/增强/护盾参与）已记录
+- [x] Response 词条：HasResponseInHand / RequestRespondPlay / ResolveRespondCard 流程已记录
+- [x] Enhance 词条：条件评估和效果叠加逻辑已记录
+- [x] Instant 词条：抽牌和加行动逻辑已记录
+- [x] Return 词条：回手和一次性消费逻辑已记录
+- [x] Choice 词条：暂停等待和选项执行逻辑已记录
+- [x] Field 词条：设置/检查/清除场地逻辑已记录
+- [x] 三种基础 Buff（战鼓 / 淬毒 / 盾）的定义已记录
+- [x] ApplyBuffEffects（伤害加成/减伤）逻辑已记录
+- [x] ApplyShieldBlock（护盾消耗）逻辑已记录
+- [x] ResolvePoisonDamage（中毒结算）逻辑已记录
+- [x] ClearPlayerBuffs（清除 Buff）逻辑已记录
+- [x] EnhanceSystem.EvaluateEnhanceCondition 条件评估已记录
+- [x] EnhanceSystem.ApplyEnhanceEffects 效果叠加已记录
+- [x] StartTurn 逻辑已记录
+- [x] EndTurn 逻辑（含伤害转移和游戏结束判定）已记录
+- [x] GetWinnerId 胜负判定已记录
+- [x] CardEffectHelper 的效果显示名映射和 ApplyEffect 方法已记录

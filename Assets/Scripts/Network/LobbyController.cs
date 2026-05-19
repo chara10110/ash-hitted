@@ -62,19 +62,34 @@ public class LobbyController : MonoBehaviour
 
     private static readonly Color SelectedColor = new Color(0.3f, 0.6f, 1f, 1f);
 
+    private static Client s_client;
+
+    public static void SetSharedClient(Client client)
+    {
+        s_client = client;
+    }
+
     private void Awake()
     {
-        _client = _loginController != null ? _loginController.Client : null;
     }
 
     private void OnEnable()
     {
+        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
+        cg.alpha = 0f;
+
         var canvases = GetComponentsInChildren<Canvas>(true);
         if (canvases == null || canvases.Length == 0)
         {
             Debug.LogError("[Lobby] 大厅页面缺少 Canvas 组件！请在 Inspector 中为大厅页面添加 Canvas");
             return;
         }
+
+        if (_roomPlayerPanel != null)
+            _roomPlayerPanel.SetActive(false);
+
+        ApplyLobbyStyles();
+
         foreach (var c in canvases)
         {
             c.gameObject.SetActive(true);
@@ -82,8 +97,11 @@ public class LobbyController : MonoBehaviour
             UIHelper.EnsureGraphicRaycaster(c);
         }
 
-        if (_client == null && _loginController != null)
-            _client = _loginController.Client;
+        _client = _loginController != null ? _loginController.Client : s_client;
+        if (_client == null)
+            _client = FindObjectOfType<Client>();
+        if (_client != null)
+            s_client = _client;
 
         if (_client != null)
         {
@@ -96,10 +114,9 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerJoined += OnPlayerJoined;
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
-        }
 
-        if (_roomPlayerPanel != null)
-            _roomPlayerPanel.SetActive(false);
+            _client.RequestRoomList();
+        }
 
         UpdateStartButtonState();
 
@@ -115,8 +132,40 @@ public class LobbyController : MonoBehaviour
 
         BindButtons();
 
-        StartCoroutine(RequestRoomListDelayed());
+        StartCoroutine(RequestRoomListRoutine());
+        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
     }
+
+    private void ApplyLobbyStyles()
+    {
+        UIStyleConfig.ApplyButtonStyle(_joinRoomButton);
+        UIStyleConfig.ApplyButtonStyle(_createRoomButton, isPrimary: true);
+        UIStyleConfig.ApplyButtonStyle(_spectateButton);
+        UIStyleConfig.ApplyButtonStyle(_startGameButton, isPrimary: true);
+        UIStyleConfig.ApplyButtonStyle(_leaveLobbyButton);
+        UIStyleConfig.ApplyButtonStyle(_settingsButton);
+
+        UIStyleConfig.ApplyTextStyle(_lobbyStatusText);
+        if (_roomPlayerListText != null) UIStyleConfig.ApplyTextStyle(_roomPlayerListText, isHeader: true);
+
+        if (_roomPanel != null)
+        {
+            var img = _roomPanel.GetComponent<Image>();
+            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+        }
+        if (_roomPlayerPanel != null)
+        {
+            var img = _roomPlayerPanel.GetComponent<Image>();
+            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+        }
+        if (_settingsPanel != null)
+        {
+            var img = _settingsPanel.GetComponent<Image>();
+            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+        }
+    }
+
+
 
     private void DestroyStaleChildren()
     {
@@ -152,7 +201,7 @@ public class LobbyController : MonoBehaviour
         layout.preferredHeight = 28f;
 
         var bg = rowGo.GetComponent<Image>();
-        bg.color = new Color(0.2f, 0.2f, 0.2f, 0.6f);
+        bg.color = Color.clear;
 
         Destroy(rowGo.GetComponent<Button>());
 
@@ -168,6 +217,9 @@ public class LobbyController : MonoBehaviour
             texts[1].alignment = TextAlignmentOptions.Right;
             texts[1].fontSize = 14;
             texts[1].color = new Color(0.8f, 0.8f, 0.8f, 1f);
+
+            UIStyleConfig.ApplyTextStyle(texts[0], isHeader: true);
+            UIStyleConfig.ApplyTextStyle(texts[1], isHeader: true);
         }
     }
 
@@ -206,6 +258,11 @@ public class LobbyController : MonoBehaviour
             roomId = info.roomId,
             originalColor = bg != null ? bg.color : Color.white
         };
+
+        UIStyleConfig.ApplyButtonStyle(btn);
+        if (nameText != null) UIStyleConfig.ApplyTextStyle(nameText);
+        if (infoText != null) UIStyleConfig.ApplyTextStyle(infoText);
+
         _roomEntries.Add(entry);
         return entry;
     }
@@ -228,27 +285,47 @@ public class LobbyController : MonoBehaviour
         ClearRoomEntries();
     }
 
-    private IEnumerator RequestRoomListDelayed()
+    private IEnumerator RequestRoomListRoutine()
     {
-        yield return null;
-        if (_client != null && _client.IsConnected)
-            _client.RequestRoomList();
+        _client?.RequestRoomList();
+        yield return new WaitForSeconds(0.1f);
+        _client?.RequestRoomList();
+        yield return new WaitForSeconds(0.3f);
+        _client?.RequestRoomList();
     }
 
     private void BindButtons()
     {
         if (_joinRoomButton != null)
+        {
+            _joinRoomButton.onClick.RemoveAllListeners();
             _joinRoomButton.onClick.AddListener(OnJoinRoomClick);
+        }
         if (_createRoomButton != null)
+        {
+            _createRoomButton.onClick.RemoveAllListeners();
             _createRoomButton.onClick.AddListener(OnCreateRoomClick);
+        }
         if (_spectateButton != null)
+        {
+            _spectateButton.onClick.RemoveAllListeners();
             _spectateButton.onClick.AddListener(OnSpectateClick);
+        }
         if (_startGameButton != null)
+        {
+            _startGameButton.onClick.RemoveAllListeners();
             _startGameButton.onClick.AddListener(OnStartGameClick);
+        }
         if (_leaveLobbyButton != null)
+        {
+            _leaveLobbyButton.onClick.RemoveAllListeners();
             _leaveLobbyButton.onClick.AddListener(OnLeaveLobbyClick);
+        }
         if (_settingsButton != null)
+        {
+            _settingsButton.onClick.RemoveAllListeners();
             _settingsButton.onClick.AddListener(ToggleSettings);
+        }
     }
 
     private void OnJoinRoomClick()
@@ -273,7 +350,7 @@ public class LobbyController : MonoBehaviour
         {
             var prev = _roomEntries[_selectedEntryIndex];
             if (prev.button != null && prev.button.targetGraphic != null)
-                prev.button.targetGraphic.color = prev.originalColor;
+                prev.button.targetGraphic.color = UIStyleConfig.ButtonNormalColor;
         }
 
         _selectedEntryIndex = idx;
@@ -281,7 +358,7 @@ public class LobbyController : MonoBehaviour
 
         var entry = _roomEntries[idx];
         if (entry.button != null && entry.button.targetGraphic != null)
-            entry.button.targetGraphic.color = SelectedColor;
+            entry.button.targetGraphic.color = UIStyleConfig.SelectedHighlightColor;
 
         Debug.Log($"[Lobby] 选中房间 {_selectedRoomId}");
     }
@@ -292,7 +369,7 @@ public class LobbyController : MonoBehaviour
         {
             var prev = _roomEntries[_selectedEntryIndex];
             if (prev.button != null && prev.button.targetGraphic != null)
-                prev.button.targetGraphic.color = prev.originalColor;
+                prev.button.targetGraphic.color = UIStyleConfig.ButtonNormalColor;
         }
         _selectedEntryIndex = -1;
         _selectedRoomId = -1;
@@ -322,14 +399,19 @@ public class LobbyController : MonoBehaviour
         if (_roomPlayerPanel != null) _roomPlayerPanel.SetActive(false);
         UpdateStartButtonState();
 
+        AudioManager.PlayLoginMusic(AudioManager.SwitchDelay);
+
         var startPage = _startPageController;
         if (startPage == null)
             startPage = FindObjectOfType<StartPageController>(true);
 
         if (startPage != null)
         {
+            var cg = UIHelper.GetOrAddCanvasGroup(startPage.gameObject);
+            cg.alpha = 0f;
             var canvas = startPage.GetComponentInChildren<Canvas>(true);
             if (canvas != null) canvas.gameObject.SetActive(true);
+            StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
         }
         gameObject.SetActive(false);
     }
@@ -362,17 +444,7 @@ public class LobbyController : MonoBehaviour
         if (_statusCoroutine != null)
             StopCoroutine(_statusCoroutine);
 
-        _lobbyStatusText.text = msg;
-        _lobbyStatusText.gameObject.SetActive(true);
-
-        _statusCoroutine = StartCoroutine(HideStatusAfterDelay(3f));
-    }
-
-    private System.Collections.IEnumerator HideStatusAfterDelay(float delay)
-    {
-        yield return new WaitForSeconds(delay);
-        if (_lobbyStatusText != null)
-            _lobbyStatusText.gameObject.SetActive(false);
+        _statusCoroutine = StartCoroutine(UIAnimationHelper.ShowTempText(_lobbyStatusText, msg, 3f));
     }
 
     private void PopulateRoomPlayers(List<string> playerNames)
@@ -488,6 +560,7 @@ public class LobbyController : MonoBehaviour
         {
             Debug.Log($"[Lobby] 房间创建成功: {info.roomName}");
             ShowLobbyStatus("房间创建成功");
+            ResetSelection();
             _currentRoomId = info.roomId;
             _isHost = true;
             PopulateRoomPlayers(info.playerNames);
@@ -507,6 +580,7 @@ public class LobbyController : MonoBehaviour
         {
             Debug.Log($"[Lobby] 加入房间成功: {info?.roomName}");
             ShowLobbyStatus("加入房间成功");
+            ResetSelection();
             if (info != null)
             {
                 _currentRoomId = info.roomId;
@@ -515,6 +589,7 @@ public class LobbyController : MonoBehaviour
                 PopulateRoomPlayers(info.playerNames);
                 UpdateStartButtonState();
             }
+            _client?.RequestRoomList();
         }
         else
         {
@@ -551,6 +626,7 @@ public class LobbyController : MonoBehaviour
 
     private void OnGameInitialDraw(InitialDrawInfo info)
     {
+        AudioManager.PlayGameMusic(AudioManager.SwitchDelay);
         var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>() : null;
         if (gc == null)
             gc = FindObjectOfType<GameController>();

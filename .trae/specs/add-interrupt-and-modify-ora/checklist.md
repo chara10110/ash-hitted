@@ -1,0 +1,25 @@
+# Checklist
+
+- [x] 欧拉（ID:1）keyword 已设为 Enhance
+- [x] 欧拉 enhanceCondition 为 "each_played"
+- [x] 欧拉 enhanceEffects 为 [{ physical_damage, 1 }]
+- [x] 欧拉基础 effects 仍为 [{ physical_damage, 2 }]
+- [x] 打断施法（ID:11）已添加到 CardLibrary
+- [x] 打断施法 cardName="打断施法", cardType=Spell, effects=[{ magic_damage, 1 }]
+- [x] 打断施法 keyword=Response, keywordParam="spell", deckCount=4
+- [x] GamePlayerState 包含 `cardPlayCounts: Dictionary<int, int>` 字段
+- [x] GamePlayerState 构造函数中 cardPlayCounts 已初始化为空字典
+- [x] EnhanceSystem.EvaluateEnhanceCondition 支持 "each_played" 分支
+- [x] CheckEachPlayed 检查 cardPlayCounts[cardId] >= 2（之前已打出过）
+- [x] EnhanceSystem.ApplyEnhanceEffects 签名包含 `int multiplier = 1`
+- [x] ApplyEnhanceEffects 内部使用 `e.value * multiplier` 计算效果值
+- [x] ResolveCard 中 CalculateCardEffects 之前插入了 IncrementCardPlayCount
+- [x] ResolveCard 中 ApplyEnhanceEffects 调用传入 multiplier = cardPlayCounts[cardId] - 1
+- [x] ResolveChoice 中插入 IncrementCardPlayCount（当卡牌有 Enhance 词条时）
+- [x] ResolveChoice 中 ApplyEnhanceEffects 调用传入 multiplier
+- [x] 现有调用 ApplyEnhanceEffects 的地方不受影响（默认 multiplier=1）
+- [x] 欧拉第一次打出伤害为 2（仅基础，无增强，count=1 < 2）
+- [x] 欧拉第二次打出伤害为 3（基础 2 + 增强 1×(2-1)）
+- [x] 欧拉第三次打出伤害为 4（基础 2 + 增强 1×(3-1)）
+- [x] 打断施法可响应 Spell 类型卡牌
+- [x] 打断施法不可响应非 Spell 类型卡牌

@@ -2,15 +2,6 @@ using System;
 using System.Collections.Generic;
 
 [Serializable]
-public class ClientCardInfo
-{
-    public int cardId;
-    public string cardName;
-    public int cardType;
-    public List<CardEffect> effects;
-}
-
-[Serializable]
 public class ClientPlayerState
 {
     public int playerId;
@@ -60,7 +51,7 @@ public class ClientGameState
 public class InitialDrawInfo
 {
     public int gameId;
-    public List<ClientCardInfo> cards;
+    public List<CardInfo> cards;
     public int firstPlayerId;
 }
 
@@ -69,31 +60,6 @@ public class TurnStartInfo
 {
     public int turnPlayerId;
     public int playCount;
-    public string stateJson;
-}
-
-[Serializable]
-public class ConfirmRequestInfo
-{
-    public int playedByPlayerId;
-    public string playedByPlayerName;
-    public ClientCardInfo card;
-    public bool canRespond;
-}
-
-[Serializable]
-public class ResolveInfo
-{
-    public int cardId;
-    public int physicalDamage;
-    public int magicDamage;
-    public int trueDamage;
-    public int poison;
-    public int shield;
-    public int heal;
-    public int hpLoss;
-    public int playerAScore;
-    public int playerBScore;
     public string stateJson;
 }
 

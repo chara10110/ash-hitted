@@ -14,6 +14,9 @@ public class Client : MainThreadDispatcher
     private NetworkStream _stream;
     private Thread _receiveThread;
     private bool _running;
+    private int _nextSendSeq = 1;
+    private readonly Dictionary<int, PendingAck> _pendingAcks = new Dictionary<int, PendingAck>();
+    private readonly object _sendLock = new object();
 
     public event Action OnConnected;
     public event Action OnDisconnected;
@@ -33,8 +36,8 @@ public class Client : MainThreadDispatcher
     public event Action<InitialDrawInfo> OnGameInitialDraw;
     public event Action<ClientGameState> OnGameStart;
     public event Action<TurnStartInfo> OnGameTurnStart;
-    public event Action<ConfirmRequestInfo> OnGameConfirmRequest;
-    public event Action<ResolveInfo> OnGameResolve;
+    public event Action<ConfirmRequestDTO> OnGameConfirmRequest;
+    public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
     public event Action<ChoiceRequestInfo> OnChoiceRequest;
@@ -100,6 +103,8 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_GAME_END, HandleGameEnd },
                 { NetworkMessage.TYPE_GAME_CHOICE_REQUEST, HandleGameChoiceRequest },
                 { NetworkMessage.TYPE_ERROR, HandleGameError },
+                { NetworkMessage.TYPE_PING, HandlePing },
+                { NetworkMessage.TYPE_ACK, HandleAck },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -219,7 +224,7 @@ public class Client : MainThreadDispatcher
             type = NetworkMessage.TYPE_GAME_INITIAL_SELECT,
             data = JsonUtility.ToJson(wrapper)
         };
-        SendJson(msg);
+        SendTracked(msg);
     }
 
     public void PlayCard(int handIndex)
@@ -230,21 +235,21 @@ public class Client : MainThreadDispatcher
             type = NetworkMessage.TYPE_GAME_PLAY_CARD,
             handIndex = handIndex
         };
-        SendJson(msg);
+        SendTracked(msg);
     }
 
     public void ConfirmPlay()
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_CONFIRM_PLAY };
-        SendJson(msg);
+        SendTracked(msg);
     }
 
     public void EndTurn()
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_END_TURN };
-        SendJson(msg);
+        SendTracked(msg);
     }
 
     private void SendJson(NetworkMessage msg)
@@ -252,38 +257,38 @@ public class Client : MainThreadDispatcher
         Send(JsonUtility.ToJson(msg));
     }
 
-    private string _receiveBuffer = "";
+    private void SendTracked(NetworkMessage msg)
+    {
+        msg.seq = _nextSendSeq++;
+        var json = JsonUtility.ToJson(msg);
+
+        lock (_pendingAcks)
+        {
+            _pendingAcks[msg.seq] = new PendingAck
+            {
+                seq = msg.seq,
+                json = json,
+                sendTime = Time.time,
+                retryCount = 0
+            };
+        }
+
+        Send(json);
+    }
+
 
     private void ReceiveLoop()
     {
-        var buffer = new byte[4096];
+        var reader = new NetworkStreamReader(_stream);
 
         while (_running)
         {
-            try
-            {
-                var bytesRead = _stream.Read(buffer, 0, buffer.Length);
-                if (bytesRead == 0)
-                {
-                    break;
-                }
-
-                _receiveBuffer += Encoding.UTF8.GetString(buffer, 0, bytesRead);
-
-                int newlineIndex;
-                while ((newlineIndex = _receiveBuffer.IndexOf('\n')) >= 0)
-                {
-                    var rawJson = _receiveBuffer.Substring(0, newlineIndex).TrimEnd('\r');
-                    _receiveBuffer = _receiveBuffer.Substring(newlineIndex + 1);
-                    if (!string.IsNullOrEmpty(rawJson))
-                    {
-                        ProcessMessage(rawJson);
-                    }
-                }
-            }
-            catch
-            {
+            string rawJson = reader.ReadNextLine();
+            if (rawJson == null)
                 break;
+            if (!string.IsNullOrEmpty(rawJson))
+            {
+                ProcessMessage(rawJson);
             }
         }
 
@@ -456,6 +461,23 @@ public class Client : MainThreadDispatcher
         EnqueueAction(() => OnGameError?.Invoke(message.msg ?? "游戏错误"));
     }
 
+    private void HandlePing(NetworkMessage message)
+    {
+        var pong = new NetworkMessage { type = NetworkMessage.TYPE_PONG };
+        Send(JsonUtility.ToJson(pong));
+    }
+
+    private void HandleAck(NetworkMessage message)
+    {
+        if (message.seq > 0)
+        {
+            lock (_pendingAcks)
+            {
+                _pendingAcks.Remove(message.seq);
+            }
+        }
+    }
+
     private void ParseRoomList(string data)
     {
         if (string.IsNullOrEmpty(data)) return;
@@ -548,8 +570,8 @@ public class Client : MainThreadDispatcher
     {
         try
         {
-            var info = JsonUtility.FromJson<ConfirmRequestInfo>(message.data);
-            EnqueueAction(() => OnGameConfirmRequest?.Invoke(info ?? new ConfirmRequestInfo()));
+            var info = JsonUtility.FromJson<ConfirmRequestDTO>(message.data);
+            EnqueueAction(() => OnGameConfirmRequest?.Invoke(info ?? new ConfirmRequestDTO()));
         }
         catch { }
     }
@@ -558,8 +580,8 @@ public class Client : MainThreadDispatcher
     {
         try
         {
-            var info = JsonUtility.FromJson<ResolveInfo>(message.data);
-            EnqueueAction(() => OnGameResolve?.Invoke(info ?? new ResolveInfo()));
+            var info = JsonUtility.FromJson<ResolveDTO>(message.data);
+            EnqueueAction(() => OnGameResolve?.Invoke(info ?? new ResolveDTO()));
         }
         catch { }
     }
@@ -613,7 +635,18 @@ public class Client : MainThreadDispatcher
             type = NetworkMessage.TYPE_GAME_RESPOND,
             handIndex = handIndex
         };
-        SendJson(msg);
+        SendTracked(msg);
+    }
+
+    public void SendDiscardSelect(int handIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_DISCARD_SELECT,
+            handIndex = handIndex
+        };
+        SendTracked(msg);
     }
 
     public void Send(string rawData)
@@ -623,8 +656,11 @@ public class Client : MainThreadDispatcher
         try
         {
             var data = Encoding.UTF8.GetBytes(rawData + "\n");
-            _stream.Write(data, 0, data.Length);
-            _stream.Flush();
+            lock (_sendLock)
+            {
+                _stream.Write(data, 0, data.Length);
+                _stream.Flush();
+            }
         }
         catch (Exception e)
         {
@@ -645,6 +681,11 @@ public class Client : MainThreadDispatcher
         IsLoggedIn = false;
         _running = false;
 
+        lock (_pendingAcks)
+        {
+            _pendingAcks.Clear();
+        }
+
         try
         {
             _stream?.Close();
@@ -656,5 +697,60 @@ public class Client : MainThreadDispatcher
 
         Debug.Log("[Client] Disconnected");
         EnqueueAction(() => OnDisconnected?.Invoke());
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+
+        lock (_pendingAcks)
+        {
+            if (_pendingAcks.Count == 0) return;
+
+            float now = Time.time;
+            List<PendingAck> toRetry = null;
+            bool shouldDisconnect = false;
+
+            foreach (var kv in _pendingAcks)
+            {
+                var ack = kv.Value;
+                if (now - ack.sendTime > 3f)
+                {
+                    if (ack.retryCount >= 2)
+                    {
+                        shouldDisconnect = true;
+                        break;
+                    }
+                    if (toRetry == null)
+                        toRetry = new List<PendingAck>();
+                    toRetry.Add(ack);
+                }
+            }
+
+            if (shouldDisconnect)
+            {
+                _pendingAcks.Clear();
+                EnqueueAction(() => Disconnect());
+                return;
+            }
+
+            if (toRetry != null)
+            {
+                foreach (var ack in toRetry)
+                {
+                    ack.retryCount++;
+                    ack.sendTime = now;
+                    Send(ack.json);
+                }
+            }
+        }
+    }
+
+    private class PendingAck
+    {
+        public int seq;
+        public string json;
+        public float sendTime;
+        public int retryCount;
     }
 }

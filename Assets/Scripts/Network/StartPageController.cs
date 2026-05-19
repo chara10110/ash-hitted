@@ -67,6 +67,8 @@ public class StartPageController : MonoBehaviour
     {
         ShowStartPage();
         ActivateAllCanvases();
+        ApplyStyles();
+        AudioManager.PlayLoginMusic();
 
         BindSettingsButton();
         BindNetworkPopup();
@@ -92,7 +94,10 @@ public class StartPageController : MonoBehaviour
 
     private void ShowStartPage()
     {
+        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
+        cg.alpha = 0f;
         gameObject.SetActive(true);
+        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
     }
 
     private void ActivateAllCanvases()
@@ -333,6 +338,29 @@ public class StartPageController : MonoBehaviour
         var btn = bgGo.GetComponent<Button>();
         btn.onClick.AddListener(OnBackgroundClick);
 
+        foreach (Transform child in canvas.transform)
+        {
+            if (child.gameObject == bgGo) continue;
+            var childImg = child.GetComponent<Image>();
+            if (childImg != null && child.GetComponent<Button>() == null)
+            {
+                childImg.raycastTarget = false;
+                var childRt = child as RectTransform;
+                if (childRt != null && childRt.anchorMin == Vector2.zero && childRt.anchorMax == Vector2.one)
+                {
+                    childRt.offsetMin = Vector2.zero;
+                    childRt.offsetMax = Vector2.zero;
+                }
+                else if (childRt != null)
+                {
+                    childRt.anchorMin = Vector2.zero;
+                    childRt.anchorMax = Vector2.one;
+                    childRt.offsetMin = Vector2.zero;
+                    childRt.offsetMax = Vector2.zero;
+                }
+            }
+        }
+
         bgGo.transform.SetAsFirstSibling();
     }
 
@@ -360,8 +388,10 @@ public class StartPageController : MonoBehaviour
 
     private void ProceedToNextPage()
     {
+        AudioManager.PlayLobbyMusic(AudioManager.SwitchDelay);
         if (_nextPage != null)
         {
+            LobbyController.SetSharedClient(_loginController != null ? _loginController.Client : null);
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
             _nextPage.SetActive(true);
@@ -392,12 +422,13 @@ public class StartPageController : MonoBehaviour
     {
         if (popup == null) return;
         popup.transform.SetAsLastSibling();
-        popup.SetActive(true);
+        StartCoroutine(ShowPopupAnimated(popup));
     }
 
     private void HidePopup(GameObject popup)
     {
-        if (popup != null) popup.SetActive(false);
+        if (popup == null) return;
+        StartCoroutine(HidePopupAnimated(popup));
     }
 
     private void ShowNetworkStatus(string text)
@@ -425,5 +456,74 @@ public class StartPageController : MonoBehaviour
             _loginController.OnRegisterResult -= HandleRegisterResult;
             _loginController.OnAuthResult -= HandleAuthResult;
         }
+    }
+
+    private void ApplyStyles()
+    {
+        UIStyleConfig.ApplyButtonStyle(_settingsButton);
+        UIStyleConfig.ApplyButtonStyle(_networkButton, isPrimary: true);
+        UIStyleConfig.ApplyButtonStyle(_registerButton, isPrimary: true);
+        UIStyleConfig.ApplyButtonStyle(_loginButton, isPrimary: true);
+        UIStyleConfig.ApplyButtonStyle(_networkSaveButton);
+        UIStyleConfig.ApplyButtonStyle(_networkCloseButton);
+        UIStyleConfig.ApplyButtonStyle(_registerSaveButton);
+        UIStyleConfig.ApplyButtonStyle(_registerCloseButton);
+        UIStyleConfig.ApplyButtonStyle(_loginSaveButton);
+        UIStyleConfig.ApplyButtonStyle(_loginCloseButton);
+
+        UIStyleConfig.ApplyTextStyle(_hintText, isTitle: true);
+
+        StylePopup(_networkPopup);
+        StylePopup(_registerPopup);
+        StylePopup(_loginPopup);
+    }
+
+    private void StylePopup(GameObject popup)
+    {
+        if (popup == null) return;
+
+        var img = popup.GetComponent<Image>();
+        if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+        }
+
+        var cg = UIHelper.GetOrAddCanvasGroup(popup);
+
+        var buttons = popup.GetComponentsInChildren<Button>(true);
+        foreach (var btn in buttons) UIStyleConfig.ApplyButtonStyle(btn);
+
+        var texts = popup.GetComponentsInChildren<TMP_Text>(true);
+        foreach (var t in texts) UIStyleConfig.ApplyTextStyle(t);
+
+        var inputs = popup.GetComponentsInChildren<TMP_InputField>(true);
+        foreach (var input in inputs)
+        {
+            if (input.textComponent != null) UIStyleConfig.ApplyTextStyle(input.textComponent);
+            if (input.placeholder != null)
+            {
+                var placeholderText = input.placeholder.GetComponent<TMP_Text>();
+                if (placeholderText != null)
+                {
+                    placeholderText.color = UIStyleConfig.SecondaryTextColor;
+                    placeholderText.fontSize = UIStyleConfig.BodyFontSize;
+                }
+            }
+        }
+    }
+
+    private IEnumerator ShowPopupAnimated(GameObject popup)
+    {
+        yield return UIAnimationHelper.FadeInPanel(popup);
+    }
+
+    private IEnumerator HidePopupAnimated(GameObject popup)
+    {
+        yield return UIAnimationHelper.FadeOutPanel(popup);
     }
 }

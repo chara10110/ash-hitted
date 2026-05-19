@@ -1,0 +1,23 @@
+# Checklist
+
+- [x] UIStyleConfig.cs 创建并包含完整的颜色/字体/间距常量定义
+- [x] UIStyleConfig 提供 ApplyButtonStyle、ApplyPanelStyle、ApplyTextStyle 静态方法
+- [x] UIHelper.EnsureCanvasScaler 将 matchWidthOrHeight 设置为 1.0
+- [x] UIHelper 新增 EnsurePanelAnchor 方法支持常用锚点预设
+- [x] UIHelper 新增 ApplyDropShadow 方法
+- [x] UIAnimationHelper 新增 FadeIn / FadeOut 方法
+- [x] UIAnimationHelper 新增 ScalePopIn / ScalePopOut 方法
+- [x] card.prefab 尺寸修正为 120×160，锚点居中
+- [x] 开始页面按钮组居中下方，设置按钮固定右上角，弹窗居中
+- [x] 开始页面所有交互元素应用统一视觉样式
+- [x] 大厅页面左侧按钮列固定左边栏，右侧房间列表填充剩余空间
+- [x] 大厅页面房间列表表头与行样式统一美观
+- [x] 大厅页面玩家列表面板、状态提示应用美化样式
+- [x] 游戏页面对手信息固定顶部全宽、我方信息固定底部全宽
+- [x] 游戏页面手牌容器固定在底部信息区上方
+- [x] 游戏页面中央展示区固定在画面中央
+- [x] 游戏页面所有弹窗（抽牌、结算、确认、抉择、结束）统一圆角弹窗风格
+- [x] 游戏页面面板切换使用过渡动画（淡入淡出）
+- [x] DraggableCard 拖拽时有视觉反馈
+- [x] 所有 Canvas 在启动时正确配置 CanvasScaler 为 1920×1080 宽度匹配
+- [x] 在 1920×1080、1600×900、1366×768 等不同分辨率下 UI 不发生严重偏移

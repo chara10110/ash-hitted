@@ -1,0 +1,14 @@
+- [x] FlameParticle 内部类已完全删除
+- [x] 所有火焰相关 GameObject 引用字段已替换为边框发光引用字段
+- [x] 所有静态缓存的火焰纹理/Sprite 已删除，替换为边框发光缓存
+- [x] CreateFlameParticles / AnimateParticles / EdgePoint 方法已删除
+- [x] GetOrCreateFlameSprite / GetOrCreateScorchSprite / GetOrCreateInnerGlowSprite / GetOrCreateSparkSprite 方法已删除
+- [x] CreateFlame / DestroyFlame / AnimateFlame 方法已删除
+- [x] `[Header("Respond Flame")]` 配置区已替换为 `[Header("Border Glow")]`，参数合理（发光宽度、呼吸周期、alpha范围、缩放脉冲）
+- [x] GetOrCreateBorderGlowSprite 方法存在，生成径向渐变橙色柔光纹理（中心透明、边缘#FF8C00~#FF6A00渐隐）
+- [x] CreateBorderGlow 方法存在，创建正确的 Image GameObject（比卡牌大一圈的 overlay）
+- [x] DestroyBorderGlow 方法存在，正确清理所有对象和协程
+- [x] AnimateBorderGlow 协程存在，实现呼吸 alpha 和轻微缩放动画
+- [x] SetRespondFlame(bool) 方法正确调用 CreateBorderGlow / DestroyBorderGlow
+- [x] 火焰阴影着色逻辑已从动画协程中移除，阴影在呼吸期间保持中性色调
+- [x] C# 编译无错误

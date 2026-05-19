@@ -9,6 +9,13 @@ public class PlayerBuff
     public int physicalDamageTakenReduction;
     public int poisonStacks;
     public int shieldStacks;
+    public bool oraHasInstant;
+    public bool oraGrantsShield;
+    public int healBonus;
+    public bool hpLossImmune;
+    public bool convertToTrueDamage;
+    public int bonusDamage;
+    public bool selfDamageDrawOne;
 }
 
 public static class BuffDefs
@@ -40,6 +47,53 @@ public static class BuffDefs
             shieldStacks = stacks
         };
     }
+
+    public static PlayerBuff CreatePlatinum()
+    {
+        return new PlayerBuff
+        {
+            buffName = "白金",
+            oraHasInstant = true
+        };
+    }
+
+    public static PlayerBuff CreateSilencer()
+    {
+        return new PlayerBuff
+        {
+            buffName = "消音",
+            oraGrantsShield = true
+        };
+    }
+
+    public static PlayerBuff CreateNature()
+    {
+        return new PlayerBuff
+        {
+            buffName = "自然",
+            healBonus = 1,
+            hpLossImmune = true
+        };
+    }
+
+    public static PlayerBuff CreateScorchedEarth()
+    {
+        return new PlayerBuff
+        {
+            buffName = "焦土",
+            convertToTrueDamage = true,
+            bonusDamage = 1
+        };
+    }
+
+    public static PlayerBuff CreateSteadfast()
+    {
+        return new PlayerBuff
+        {
+            buffName = "坚毅",
+            selfDamageDrawOne = true
+        };
+    }
 }
 
 public static class BuffSystem
@@ -50,7 +104,8 @@ public static class BuffSystem
         {
             foreach (var buff in attacker.buffs)
             {
-                stats.AddPhysicalDamage(buff.physicalDamageDealtBonus);
+                if (stats.physicalDamage > 0)
+                    stats.AddPhysicalDamage(buff.physicalDamageDealtBonus);
             }
         }
         if (defender != null && defender.buffs != null)

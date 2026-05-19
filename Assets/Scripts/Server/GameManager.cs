@@ -7,6 +7,7 @@ public class GameManager
     private readonly Dictionary<int, GameState> _games = new Dictionary<int, GameState>();
     private readonly object _lock = new object();
     private int _nextGameId = 1;
+    private readonly Dictionary<int, HashSet<int>> _processedSeqs = new Dictionary<int, HashSet<int>>();
 
     private readonly Server _server;
 
@@ -15,8 +16,56 @@ public class GameManager
         _server = server;
     }
 
+    private bool TryGetGame(int roomId, out GameState state)
+    {
+        lock (_lock)
+        {
+            return _games.TryGetValue(roomId, out state);
+        }
+    }
+
+    private bool RequireLoggedInAndInRoom(Server.ClientConnection connection, out int roomId)
+    {
+        roomId = 0;
+        if (!connection.IsLoggedIn || !connection.HasRoomId) return false;
+        roomId = connection.RoomId;
+        return true;
+    }
+
+    private void SendAck(Server.ClientConnection connection, int seq)
+    {
+        if (seq <= 0) return;
+        var ack = new NetworkMessage { type = NetworkMessage.TYPE_ACK, seq = seq };
+        connection.Send(JsonUtility.ToJson(ack));
+    }
+
+    private bool IsDuplicateSeq(int clientId, int seq)
+    {
+        if (seq <= 0) return false;
+        lock (_processedSeqs)
+        {
+            if (!_processedSeqs.TryGetValue(clientId, out var set))
+            {
+                set = new HashSet<int>();
+                _processedSeqs[clientId] = set;
+            }
+            if (set.Contains(seq)) return true;
+            set.Add(seq);
+            return false;
+        }
+    }
+
     public void HandleGameMessage(Server.ClientConnection connection, NetworkMessage message)
     {
+        if (message.seq > 0)
+        {
+            if (IsDuplicateSeq(connection.Id, message.seq))
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+        }
+
         switch (message.type)
         {
             case NetworkMessage.TYPE_GAME_START_REQUEST:
@@ -40,6 +89,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_RESPOND:
                 HandleRespond(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_DISCARD_SELECT:
+                HandleDiscardSelect(connection, message);
+                break;
         }
     }
 
@@ -48,11 +100,13 @@ public class GameManager
         if (!connection.IsLoggedIn)
         {
             SendGameError(connection, "请先登录");
+            SendAck(connection, message.seq);
             return;
         }
         if (!connection.HasRoomId)
         {
             SendGameError(connection, "请先加入房间");
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -63,6 +117,7 @@ public class GameManager
             if (_games.ContainsKey(roomId))
             {
                 SendGameError(connection, "该房间已有一局游戏进行中");
+                SendAck(connection, message.seq);
                 return;
             }
         }
@@ -71,6 +126,7 @@ public class GameManager
         if (room == null)
         {
             SendGameError(connection, "房间不存在");
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -78,6 +134,7 @@ public class GameManager
         if (playerIds.Count < 2)
         {
             SendGameError(connection, "需要两名玩家才能开始游戏");
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -97,20 +154,22 @@ public class GameManager
         SendInitialDrawToPlayer(state, playerAId);
         SendInitialDrawToPlayer(state, playerBId);
 
+        SendAck(connection, message.seq);
+
         Debug.Log($"[GameManager] Game {state.gameId} started in room {roomId}, first player: {state.firstPlayerId}");
     }
 
     private void SendInitialDrawToPlayer(GameState state, int playerId)
     {
         var drawnCards = GameLogic.DrawInitialCards(state, playerId);
-        var cardDataList = new List<CardData>();
+        var cardDataList = new List<CardInfo>();
 
         foreach (var cardId in drawnCards)
         {
             var card = CardLibrary.GetCardById(cardId);
             if (card != null)
             {
-                cardDataList.Add(new CardData
+                cardDataList.Add(new CardInfo
                 {
                     cardId = card.cardId,
                     cardName = card.cardName,
@@ -138,13 +197,15 @@ public class GameManager
 
     private void HandleInitialSelect(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
         List<int> keptIndices;
@@ -156,12 +217,14 @@ public class GameManager
         catch
         {
             SendGameError(connection, "选择的卡牌数据格式错误");
+            SendAck(connection, message.seq);
             return;
         }
 
         if (!GameLogic.SelectInitialHand(state, connection.PlayerId, keptIndices))
         {
             SendGameError(connection, "手牌选择失败");
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -171,34 +234,41 @@ public class GameManager
             SendGameStart(state);
             SendTurnStart(state, state.currentTurnPlayerId);
         }
+
+        SendAck(connection, message.seq);
     }
 
     private void SendGameStart(GameState state)
     {
-        var stateJson = SerializeGameState(state);
-        var msg = new NetworkMessage
+        var msgPlayerA = new NetworkMessage
         {
             type = NetworkMessage.TYPE_GAME_START,
             gameId = state.gameId,
-            data = stateJson
+            data = SerializeGameState(state, state.playerA.playerId)
         };
-        BroadcastToPlayers(state, msg);
+        var msgPlayerB = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_START,
+            gameId = state.gameId,
+            data = SerializeGameState(state, state.playerB.playerId)
+        };
+        _server.SendToClientById(state.playerA.playerId, JsonUtility.ToJson(msgPlayerA));
+        _server.SendToClientById(state.playerB.playerId, JsonUtility.ToJson(msgPlayerB));
     }
 
     private void SendTurnStart(GameState state, int playerId)
     {
         var opponent = state.GetOpponent(playerId);
 
-        var wrapper = new TurnStartData
-        {
-            turnPlayerId = playerId,
-            playCount = 1,
-            stateJson = SerializeGameState(state)
-        };
-
         for (int i = 0; i < 2; i++)
         {
             int targetId = i == 0 ? playerId : opponent.playerId;
+            var wrapper = new TurnStartData
+            {
+                turnPlayerId = playerId,
+                playCount = 1,
+                stateJson = SerializeGameState(state, targetId)
+            };
             var msg = new NetworkMessage
             {
                 type = NetworkMessage.TYPE_GAME_TURN_START,
@@ -212,13 +282,15 @@ public class GameManager
 
     private void HandlePlayCard(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
         string error;
@@ -226,11 +298,12 @@ public class GameManager
         if (card == null)
         {
             SendGameError(connection, error);
+            SendAck(connection, message.seq);
             return;
         }
 
         var opponent = state.GetOpponent(connection.PlayerId);
-        var cardData = new CardData
+        var cardData = new CardInfo
         {
             cardId = card.cardId,
             cardName = card.cardName,
@@ -238,7 +311,7 @@ public class GameManager
             effects = card.effects
         };
 
-        var confirmData = new ConfirmRequestData
+        var confirmData = new ConfirmRequestDTO
         {
             playedByPlayerId = connection.PlayerId,
             playedByPlayerName = state.GetPlayer(connection.PlayerId)?.playerName,
@@ -256,18 +329,22 @@ public class GameManager
         _server.SendToClientById(connection.PlayerId, JsonUtility.ToJson(confirmMsg));
         _server.SendToClientById(opponent.playerId, JsonUtility.ToJson(confirmMsg));
 
+        SendAck(connection, message.seq);
+
         Debug.Log($"[GameManager] Player {connection.PlayerId} plays {card.cardName}, waiting confirm");
     }
 
     private void HandleConfirmPlay(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
         string error;
@@ -275,6 +352,7 @@ public class GameManager
         if (!string.IsNullOrEmpty(error))
         {
             SendGameError(connection, error);
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -286,6 +364,7 @@ public class GameManager
             if (state.phase == GamePhase.ChoicePending)
             {
                 SendChoiceRequest(state);
+                SendAck(connection, message.seq);
                 return;
             }
 
@@ -293,59 +372,63 @@ public class GameManager
 
             if (state.phase == GamePhase.Playing)
             {
-                var currentPlayer = state.GetPlayer(state.currentTurnPlayerId);
-                if (currentPlayer != null && currentPlayer.playCount > 0 && currentPlayer.handCardIds.Count > 0)
-                {
-                    SendStateUpdate(state);
-                }
+                SendStateUpdate(state);
             }
         }
+
+        SendAck(connection, message.seq);
     }
 
     private void SendResolveResult(GameState state, GameStats stats, int resolvedCardId)
     {
-        var resultData = new ResolveData
+        for (int i = 0; i < 2; i++)
         {
-            cardId = resolvedCardId,
-            physicalDamage = stats.physicalDamage,
-            magicDamage = stats.magicDamage,
-            trueDamage = stats.trueDamage,
-            poison = stats.poison,
-            shield = stats.shield,
-            heal = stats.heal,
-            hpLoss = stats.hpLoss,
-            playerAScore = state.playerA.score,
-            playerBScore = state.playerB.score,
-            stateJson = SerializeGameState(state)
-        };
+            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
+            var resultData = new ResolveDTO
+            {
+                cardId = resolvedCardId,
+                physicalDamage = stats.physicalDamage,
+                magicDamage = stats.magicDamage,
+                trueDamage = stats.trueDamage,
+                poison = stats.poison,
+                shield = stats.shield,
+                heal = stats.heal,
+                hpLoss = stats.hpLoss,
+                playerAScore = state.playerA.score,
+                playerBScore = state.playerB.score,
+                stateJson = SerializeGameState(state, targetId)
+            };
 
-        var resolveMsg = new NetworkMessage
-        {
-            type = NetworkMessage.TYPE_GAME_RESOLVE,
-            gameId = state.gameId,
-            data = JsonUtility.ToJson(resultData)
-        };
-
-        BroadcastToPlayers(state, resolveMsg);
+            var resolveMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_RESOLVE,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(resultData)
+            };
+            _server.SendToClientById(targetId, JsonUtility.ToJson(resolveMsg));
+        }
 
         Debug.Log($"[GameManager] Resolved: P={stats.physicalDamage} M={stats.magicDamage} T={stats.trueDamage} Poison={stats.poison} Shield={stats.shield} Heal={stats.heal} HPLoss={stats.hpLoss} | Score A={state.playerA.score} B={state.playerB.score}");
     }
 
     private void HandleEndTurn(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
         string error;
         if (!GameLogic.EndTurn(state, connection.PlayerId, out error))
         {
             SendGameError(connection, error);
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -357,6 +440,8 @@ public class GameManager
         {
             SendTurnStart(state, state.currentTurnPlayerId);
         }
+
+        SendAck(connection, message.seq);
     }
 
     private void SendGameEnd(GameState state)
@@ -395,17 +480,23 @@ public class GameManager
 
     private void SendStateUpdate(GameState state)
     {
-        var stateJson = SerializeGameState(state);
-        var msg = new NetworkMessage
+        var msgPlayerA = new NetworkMessage
         {
             type = NetworkMessage.TYPE_GAME_STATE_UPDATE,
             gameId = state.gameId,
-            data = stateJson
+            data = SerializeGameState(state, state.playerA.playerId)
         };
-        BroadcastToPlayers(state, msg);
+        var msgPlayerB = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_STATE_UPDATE,
+            gameId = state.gameId,
+            data = SerializeGameState(state, state.playerB.playerId)
+        };
+        _server.SendToClientById(state.playerA.playerId, JsonUtility.ToJson(msgPlayerA));
+        _server.SendToClientById(state.playerB.playerId, JsonUtility.ToJson(msgPlayerB));
     }
 
-    private string SerializeGameState(GameState state)
+    private string SerializeGameState(GameState state, int targetPlayerId)
     {
         var data = new GameStateData
         {
@@ -414,14 +505,14 @@ public class GameManager
             currentTurnPlayerId = state.currentTurnPlayerId,
             firstPlayerId = state.firstPlayerId,
             sharedDrawPileCount = state.sharedDrawPileCardIds?.Count ?? 0,
-            playerA = PlayerStateToData(state.playerA),
-            playerB = PlayerStateToData(state.playerB),
+            playerA = PlayerStateToData(state.playerA, targetPlayerId),
+            playerB = PlayerStateToData(state.playerB, targetPlayerId),
             fieldCardId = state.fieldCardId
         };
         return JsonUtility.ToJson(data);
     }
 
-    private PlayerStateData PlayerStateToData(GamePlayerState player)
+    private PlayerStateData PlayerStateToData(GamePlayerState player, int targetPlayerId)
     {
         if (player == null) return null;
         return new PlayerStateData
@@ -430,7 +521,7 @@ public class GameManager
             playerName = player.playerName,
             score = player.score,
             handCardCount = player.handCardIds?.Count ?? 0,
-            handCardIds = player.handCardIds,
+            handCardIds = (player.playerId == targetPlayerId) ? player.handCardIds : new List<int>(),
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
             playCount = player.playCount,
             damageTakenLastTurn = player.damageTakenLastTurn,
@@ -462,23 +553,34 @@ public class GameManager
 
     private void HandleChoiceSelect(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
-        if (state.phase != GamePhase.ChoicePending) return;
-        if (state.pendingChoiceByPlayerId != connection.PlayerId) return;
+        if (state.phase != GamePhase.ChoicePending)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (state.pendingChoiceByPlayerId != connection.PlayerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
 
         string error;
         var stats = GameLogic.ResolveChoice(state, message.choiceIndex, out error);
         if (stats == null)
         {
             SendGameError(connection, error);
+            SendAck(connection, message.seq);
             return;
         }
 
@@ -486,23 +588,23 @@ public class GameManager
 
         if (state.phase == GamePhase.Playing)
         {
-            var currentPlayer = state.GetPlayer(state.currentTurnPlayerId);
-            if (currentPlayer != null && currentPlayer.playCount > 0 && currentPlayer.handCardIds.Count > 0)
-            {
-                SendStateUpdate(state);
-            }
+            SendStateUpdate(state);
         }
+
+        SendAck(connection, message.seq);
     }
 
     private void HandleRespond(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
-
-        var roomId = connection.RoomId;
-        GameState state;
-        lock (_lock)
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
-            if (!_games.TryGetValue(roomId, out state)) return;
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
         }
 
         string error;
@@ -510,40 +612,43 @@ public class GameManager
         if (card == null)
         {
             SendGameError(connection, error);
+            SendAck(connection, message.seq);
             return;
         }
 
         var stats = GameLogic.ResolveRespondCard(state, connection.PlayerId, message.handIndex);
-        var resultData = new ResolveData
+        for (int i = 0; i < 2; i++)
         {
-            cardId = card.cardId,
-            physicalDamage = stats.physicalDamage,
-            magicDamage = stats.magicDamage,
-            trueDamage = stats.trueDamage,
-            poison = stats.poison,
-            shield = stats.shield,
-            heal = stats.heal,
-            hpLoss = stats.hpLoss,
-            playerAScore = state.playerA.score,
-            playerBScore = state.playerB.score,
-            stateJson = SerializeGameState(state)
-        };
-
-        var resolveMsg = new NetworkMessage
-        {
-            type = NetworkMessage.TYPE_GAME_RESOLVE,
-            gameId = state.gameId,
-            data = JsonUtility.ToJson(resultData)
-        };
-
-        BroadcastToPlayers(state, resolveMsg);
+            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
+            var resultData = new ResolveDTO
+            {
+                cardId = card.cardId,
+                physicalDamage = stats.physicalDamage,
+                magicDamage = stats.magicDamage,
+                trueDamage = stats.trueDamage,
+                poison = stats.poison,
+                shield = stats.shield,
+                heal = stats.heal,
+                hpLoss = stats.hpLoss,
+                playerAScore = state.playerA.score,
+                playerBScore = state.playerB.score,
+                stateJson = SerializeGameState(state, targetId)
+            };
+            var resolveMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_RESOLVE,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(resultData)
+            };
+            _server.SendToClientById(targetId, JsonUtility.ToJson(resolveMsg));
+        }
 
         Debug.Log($"[GameManager] Respond resolved: {card.cardName} by {connection.PlayerId}");
 
         var pendingCard = CardLibrary.GetCardById(state.pendingCardId);
         if (pendingCard != null)
         {
-            var replayCardData = new CardData
+            var replayCardData = new CardInfo
             {
                 cardId = pendingCard.cardId,
                 cardName = pendingCard.cardName,
@@ -551,7 +656,7 @@ public class GameManager
                 effects = pendingCard.effects
             };
 
-            var replayConfirmData = new ConfirmRequestData
+            var replayConfirmData = new ConfirmRequestDTO
             {
                 playedByPlayerId = state.pendingPlayedByPlayerId,
                 playedByPlayerName = state.GetPlayer(state.pendingPlayedByPlayerId)?.playerName,
@@ -568,6 +673,93 @@ public class GameManager
 
             BroadcastToPlayers(state, replayConfirmMsg);
         }
+
+        SendAck(connection, message.seq);
+    }
+
+    private void HandleDiscardSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (state.phase != GamePhase.DiscardSelect)
+        {
+            Debug.Log($"Player {playerId} sent discard select but phase is {state.phase}");
+            return;
+        }
+        if (state.pendingDiscardByPlayerId != playerId)
+        {
+            return;
+        }
+        int handIndex = message.handIndex;
+        var player = state.GetPlayer(playerId);
+        if (handIndex < 0 || handIndex >= player.handCardIds.Count)
+        {
+            return;
+        }
+        int removedCardId = player.handCardIds[handIndex];
+        player.handCardIds.RemoveAt(handIndex);
+        player.discardPileCardIds.Add(removedCardId);
+        int oraCount = 0;
+        bool isDiscardAndCheckInstant = false;
+        var card = CardLibrary.GetCardById(state.pendingDiscardCardId);
+        if (card != null && card.effects != null)
+        {
+            foreach (var e in card.effects)
+            {
+                if (e.key == "discard_and_add_ora")
+                {
+                    oraCount = e.value;
+                }
+                if (e.key == "discard_and_check_instant")
+                {
+                    isDiscardAndCheckInstant = true;
+                }
+            }
+        }
+
+        if (isDiscardAndCheckInstant)
+        {
+            var discardedCard = CardLibrary.GetCardById(removedCardId);
+            if (discardedCard != null)
+            {
+                var effectiveKW = GameLogic.GetEffectiveKeyword(discardedCard, player);
+                if (effectiveKW == CardKeyword.Instant)
+                {
+                    BuffSystem.ClearPlayerBuffs(state.GetOpponent(playerId));
+                }
+            }
+            var opponent = state.GetOpponent(playerId);
+            var stats = new GameStats();
+            stats.SetPhysicalDamage(3);
+            GameLogic.ExecuteCardResolution(state, player, opponent, stats, false, state.pendingDiscardCardId, 0, CardKeyword.Instant, card);
+            SendStateUpdate(state);
+            return;
+        }
+
+        for (int i = 0; i < oraCount; i++)
+        {
+            player.handCardIds.Add(1);
+        }
+        player.playCount--;
+        state.playerA.confirmedCurrentPlay = false;
+        state.playerB.confirmedCurrentPlay = false;
+        state.pendingCardId = 0;
+        state.pendingPlayedByPlayerId = 0;
+        state.pendingHandIndex = 0;
+        state.pendingDiscardCardId = 0;
+        state.pendingDiscardByPlayerId = 0;
+        state.phase = GamePhase.Playing;
+        SendStateUpdate(state);
+        SendAck(connection, message.seq);
     }
 
     private void BroadcastToPlayers(GameState state, NetworkMessage message)
@@ -596,19 +788,10 @@ public class GameManager
     }
 
     [Serializable]
-    private class CardData
-    {
-        public int cardId;
-        public string cardName;
-        public int cardType;
-        public List<CardEffect> effects;
-    }
-
-    [Serializable]
     private class InitialDrawData
     {
         public int gameId;
-        public List<CardData> cards;
+        public List<CardInfo> cards;
         public int firstPlayerId;
     }
 
@@ -616,31 +799,6 @@ public class GameManager
     private class InitialSelectData
     {
         public List<int> keptIndices;
-    }
-
-    [Serializable]
-    private class ConfirmRequestData
-    {
-        public int playedByPlayerId;
-        public string playedByPlayerName;
-        public CardData card;
-        public bool canRespond;
-    }
-
-    [Serializable]
-    private class ResolveData
-    {
-        public int cardId;
-        public int physicalDamage;
-        public int magicDamage;
-        public int trueDamage;
-        public int poison;
-        public int shield;
-        public int heal;
-        public int hpLoss;
-        public int playerAScore;
-        public int playerBScore;
-        public string stateJson;
     }
 
     [Serializable]

@@ -13,20 +13,25 @@ public partial class Server
         public bool IsLoggedIn { get; private set; }
         public int RoomId { get; private set; }
         public bool HasRoomId { get; private set; }
+        public DateTime LastActivityTime { get; private set; }
 
         private readonly TcpClient _tcpClient;
         private NetworkStream _stream;
         private Thread _receiveThread;
         private bool _running;
+        private readonly object _sendLock = new object();
 
         public event Action<int, string> OnMessageReceived;
         public event Action<int> OnDisconnected;
+
+        private readonly NetworkStreamReader _reader;
 
         public ClientConnection(int id, TcpClient tcpClient)
         {
             Id = id;
             _tcpClient = tcpClient;
             _stream = tcpClient.GetStream();
+            _reader = new NetworkStreamReader(_stream);
         }
 
         public void BindAccount(string accountName, int playerId)
@@ -65,38 +70,17 @@ public partial class Server
             _receiveThread.Start();
         }
 
-        private string _receiveBuffer = "";
-
         private void ReceiveLoop()
         {
-            var buffer = new byte[4096];
-
             while (_running)
             {
-                try
-                {
-                    var bytesRead = _stream.Read(buffer, 0, buffer.Length);
-                    if (bytesRead == 0)
-                    {
-                        break;
-                    }
-
-                    _receiveBuffer += Encoding.UTF8.GetString(buffer, 0, bytesRead);
-
-                    int newlineIndex;
-                    while ((newlineIndex = _receiveBuffer.IndexOf('\n')) >= 0)
-                    {
-                        var message = _receiveBuffer.Substring(0, newlineIndex).TrimEnd('\r');
-                        _receiveBuffer = _receiveBuffer.Substring(newlineIndex + 1);
-                        if (!string.IsNullOrEmpty(message))
-                        {
-                            OnMessageReceived?.Invoke(Id, message);
-                        }
-                    }
-                }
-                catch
-                {
+                string message = _reader.ReadNextLine();
+                if (message == null)
                     break;
+                if (!string.IsNullOrEmpty(message))
+                {
+                    LastActivityTime = DateTime.UtcNow;
+                    OnMessageReceived?.Invoke(Id, message);
                 }
             }
 
@@ -109,8 +93,11 @@ public partial class Server
             {
                 if (!_tcpClient.Connected) return;
                 var data = Encoding.UTF8.GetBytes(message + "\n");
-                _stream.Write(data, 0, data.Length);
-                _stream.Flush();
+                lock (_sendLock)
+                {
+                    _stream.Write(data, 0, data.Length);
+                    _stream.Flush();
+                }
             }
             catch
             {

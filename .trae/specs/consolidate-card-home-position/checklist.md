@@ -1,0 +1,21 @@
+# Checklist
+
+- [x] DraggableCard 新增 `public Vector2 HomePosition` 字段
+- [x] DraggableCard 新增 `public Vector3 RestingScale` 属性
+- [x] `HomePosition` 和 `RestingScale` 在 Awake 中初始化
+- [x] HandCardArranger.ArrangeSequence 末尾为每张卡设置 `HomePosition = targetPositions[i]`
+- [x] HandCardArranger 排列时跳过正在被拖拽的卡牌（parent 不在容器内）
+- [x] FloatingCard.ResetBasePosition 从 DraggableCard.HomePosition 读取基准
+- [x] FloatingCard.OnEnable 从 DraggableCard.HomePosition 读取初始基准
+- [x] HoverableCard.OnPointerEnter 的 `_restPosition` 从 DraggableCard.HomePosition 读取
+- [x] HoverableCard 的 scale 操作改为使用 DraggableCard.RestingScale（OnDragBegin、OnDragEnd、HoverDown）
+- [x] HoverableCard._restScale 在 Awake 中初始化为 Vector3.one
+- [x] DraggableCard.OnBeginDrag 从 HomePosition 计算 `_originalCanvasPosition`
+- [x] DraggableCard.ReturnToOriginalPosition 归位后 `anchoredPosition` 设为 `HomePosition`，`localScale` 设为 `RestingScale`
+- [x] DraggableCard 返回动画 target scale 改为 `RestingScale`
+- [x] ShowDrawPanel 中销毁 HoverableCard 和 DraggableCard（选牌区错位修复）
+- [x] 快速连续点击卡牌底部不会导致卡牌持续上移
+- [x] 浮动状态下拖拽，归位后浮动基准仍是排列位置（无累计偏差）
+- [x] 拖拽后卡牌缩放值始终回到 RestingScale（无放大问题）
+- [x] 选牌区快速切换不会导致卡牌错位（HoverableCard/DraggableCard 已销毁）
+- [x] 悬浮结束后卡牌回到排列位置（`_restPosition` 从 HomePosition 读取）

@@ -1,0 +1,160 @@
+using UnityEngine;
+using System.Collections;
+
+public class AudioManager : MonoBehaviour
+{
+    [Header("Audio Clips")]
+    [SerializeField] private AudioClip _loginMusic;
+    [SerializeField] private AudioClip _lobbyMusic;
+    [SerializeField] private AudioClip[] _gameMusicClips;
+
+    [Header("SFX Clips")]
+    [SerializeField] private AudioClip _drawCardSound;
+    [SerializeField] private AudioClip _playCardSound;
+
+    [Header("Mix Settings")]
+    [SerializeField] private float _musicVolume = 0.5f;
+    [SerializeField] private float _sfxVolume = 0.7f;
+    [SerializeField] private float _crossfadeDuration = 1.2f;
+    [SerializeField] private float _switchDelay = 2f;
+
+    public static float SwitchDelay => Instance != null ? Instance._switchDelay : 0f;
+
+    public AudioClip DrawCardSound => _drawCardSound;
+    public AudioClip PlayCardSound => _playCardSound;
+
+    private static AudioManager _instance;
+
+    private AudioSource _sourceA;
+    private AudioSource _sourceB;
+    private AudioSource _sfxSource;
+    private bool _usingSourceA = true;
+
+    private Coroutine _crossfadeCoroutine;
+
+    public static AudioManager Instance
+    {
+        get
+        {
+            if (_instance == null)
+                _instance = FindObjectOfType<AudioManager>();
+            return _instance;
+        }
+    }
+
+    private void Awake()
+    {
+        if (_instance != null && _instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        _instance = this;
+        DontDestroyOnLoad(gameObject);
+        SetupAudioSources();
+    }
+
+    private void SetupAudioSources()
+    {
+        _sourceA = gameObject.AddComponent<AudioSource>();
+        _sourceA.loop = true;
+        _sourceA.playOnAwake = false;
+        _sourceA.volume = 0f;
+        _sourceA.spatialBlend = 0f;
+
+        _sourceB = gameObject.AddComponent<AudioSource>();
+        _sourceB.loop = true;
+        _sourceB.playOnAwake = false;
+        _sourceB.volume = 0f;
+        _sourceB.spatialBlend = 0f;
+
+        _sfxSource = gameObject.AddComponent<AudioSource>();
+        _sfxSource.loop = false;
+        _sfxSource.playOnAwake = false;
+        _sfxSource.volume = _sfxVolume;
+        _sfxSource.spatialBlend = 0f;
+    }
+
+    private AudioSource GetInactiveSource()
+    {
+        return _usingSourceA ? _sourceB : _sourceA;
+    }
+
+    private AudioSource GetActiveSource()
+    {
+        return _usingSourceA ? _sourceA : _sourceB;
+    }
+
+    private void CrossfadeTo(AudioClip clip, float delay = 0f)
+    {
+        if (clip == null) return;
+        if (_crossfadeCoroutine != null)
+            StopCoroutine(_crossfadeCoroutine);
+
+        _crossfadeCoroutine = StartCoroutine(delay > 0f ? DelayedCrossfadeRoutine(clip, delay) : CrossfadeRoutine(clip));
+    }
+
+    private IEnumerator DelayedCrossfadeRoutine(AudioClip clip, float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        yield return CrossfadeRoutine(clip);
+    }
+
+    private IEnumerator CrossfadeRoutine(AudioClip newClip)
+    {
+        var oldSource = GetActiveSource();
+        var newSource = GetInactiveSource();
+
+        newSource.clip = newClip;
+        newSource.volume = 0f;
+        newSource.Play();
+
+        float elapsed = 0f;
+        while (elapsed < _crossfadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / _crossfadeDuration;
+            oldSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
+            newSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            yield return null;
+        }
+
+        oldSource.Stop();
+        oldSource.volume = 0f;
+        oldSource.clip = null;
+        newSource.volume = _musicVolume;
+        _usingSourceA = !_usingSourceA;
+    }
+
+    public static void PlayLoginMusic(float delay = 0f)
+    {
+        var inst = Instance;
+        if (inst == null || inst._loginMusic == null) return;
+        inst.CrossfadeTo(inst._loginMusic, delay);
+    }
+
+    public static void PlayLobbyMusic(float delay = 0f)
+    {
+        var inst = Instance;
+        if (inst == null || inst._lobbyMusic == null) return;
+        inst.CrossfadeTo(inst._lobbyMusic, delay);
+    }
+
+    public static void PlayGameMusic(float delay = 0f)
+    {
+        var inst = Instance;
+        if (inst == null || inst._gameMusicClips == null || inst._gameMusicClips.Length == 0) return;
+        var clip = inst._gameMusicClips[Random.Range(0, inst._gameMusicClips.Length)];
+        if (clip == null) return;
+        inst.CrossfadeTo(clip, delay);
+    }
+
+    public static void PlaySFX(AudioClip clip, float volume = -1f)
+    {
+        var inst = Instance;
+        if (inst == null || inst._sfxSource == null || clip == null) return;
+
+        float vol = volume >= 0f ? volume : inst._sfxVolume;
+        inst._sfxSource.PlayOneShot(clip, vol);
+    }
+}

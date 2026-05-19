@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -15,6 +16,8 @@ public partial class Server : MainThreadDispatcher
     private readonly List<ClientConnection> _clients = new List<ClientConnection>();
     private readonly object _lock = new object();
     private int _nextClientId;
+
+    private Coroutine _heartbeatCoroutine;
 
     private AccountManager _accountManager;
     private GameManager _gameManager;
@@ -64,6 +67,7 @@ public partial class Server : MainThreadDispatcher
 
             Debug.Log($"[Server] Started on port {_port}");
             EnqueueAction(() => OnServerStarted?.Invoke());
+            _heartbeatCoroutine = StartCoroutine(HeartbeatLoop());
         }
         catch (Exception e)
         {
@@ -76,6 +80,12 @@ public partial class Server : MainThreadDispatcher
         if (!IsRunning) return;
 
         IsRunning = false;
+
+        if (_heartbeatCoroutine != null)
+        {
+            StopCoroutine(_heartbeatCoroutine);
+            _heartbeatCoroutine = null;
+        }
 
         try
         {
@@ -175,6 +185,8 @@ public partial class Server : MainThreadDispatcher
                 break;
             case NetworkMessage.TYPE_ROOM_LIST_REQUEST:
                 HandleRoomListRequest(connection);
+                break;
+            case NetworkMessage.TYPE_PONG:
                 break;
             case NetworkMessage.TYPE_GAME_START_REQUEST:
             case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
@@ -357,6 +369,7 @@ public partial class Server : MainThreadDispatcher
 
     private void HandleRoomListRequest(ClientConnection connection)
     {
+        if (connection == null) return;
         SendRoomList(connection);
     }
 
@@ -563,6 +576,47 @@ public partial class Server : MainThreadDispatcher
             lock (_lock)
             {
                 return _clients.Count;
+            }
+        }
+    }
+
+    private IEnumerator HeartbeatLoop()
+    {
+        var pingMsg = JsonUtility.ToJson(new NetworkMessage { type = NetworkMessage.TYPE_PING });
+
+        while (IsRunning)
+        {
+            yield return new WaitForSeconds(5f);
+
+            if (!IsRunning) yield break;
+
+            List<ClientConnection> toDisconnect = null;
+
+            lock (_lock)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var client in _clients)
+                {
+                    if ((now - client.LastActivityTime).TotalSeconds > 15)
+                    {
+                        if (toDisconnect == null)
+                            toDisconnect = new List<ClientConnection>();
+                        toDisconnect.Add(client);
+                    }
+                    else
+                    {
+                        client.Send(pingMsg);
+                    }
+                }
+            }
+
+            if (toDisconnect != null)
+            {
+                foreach (var client in toDisconnect)
+                {
+                    Debug.Log($"[Server] Client {client.Id} heartbeat timeout, disconnecting");
+                    client.Disconnect();
+                }
             }
         }
     }
