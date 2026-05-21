@@ -34,11 +34,13 @@
 /ExportedObj/
 /test/
 /testc/
+*_DoNotShip/
 *.apk
 *.aab
 *.app
 *.unitypackage
 *.zip
+*.keystore
 
 # === OS 文件 ===
 .DS_Store*
