@@ -157,4 +157,10 @@ public class AudioManager : MonoBehaviour
         float vol = volume >= 0f ? volume : inst._sfxVolume;
         inst._sfxSource.PlayOneShot(clip, vol);
     }
+
+    public static void PlayRandomSFX(AudioClip[] clips, float volume = -1f)
+    {
+        if (clips == null || clips.Length == 0) return;
+        PlaySFX(clips[Random.Range(0, clips.Length)], volume);
+    }
 }

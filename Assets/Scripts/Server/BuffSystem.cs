@@ -16,6 +16,13 @@ public class PlayerBuff
     public bool convertToTrueDamage;
     public int bonusDamage;
     public bool selfDamageDrawOne;
+    public int physicalDamageDealtReduction;
+    public int magicDamageDealtReduction;
+    public bool concludeTrigger;
+    public bool chaosBuff;
+    public int magicDamageTakenReduction;
+    public bool speedTrigger;
+    public int magicDamageDealtBonus;
 }
 
 public static class BuffDefs
@@ -94,6 +101,63 @@ public static class BuffDefs
             selfDamageDrawOne = true
         };
     }
+
+    public static PlayerBuff CreateWeakness()
+    {
+        return new PlayerBuff
+        {
+            buffName = "虚弱",
+            physicalDamageDealtReduction = 1,
+            magicDamageDealtReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreateConclude()
+    {
+        return new PlayerBuff
+        {
+            buffName = "闭幕曲",
+            concludeTrigger = true
+        };
+    }
+
+    public static PlayerBuff CreateChaos()
+    {
+        return new PlayerBuff
+        {
+            buffName = "混乱",
+            chaosBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateWaveOff()
+    {
+        return new PlayerBuff
+        {
+            buffName = "摆",
+            physicalDamageTakenReduction = 1,
+            magicDamageTakenReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreateSpeed()
+    {
+        return new PlayerBuff
+        {
+            buffName = "极速",
+            speedTrigger = true
+        };
+    }
+
+    public static PlayerBuff CreateFocus()
+    {
+        return new PlayerBuff
+        {
+            buffName = "集中",
+            magicDamageDealtBonus = 3,
+            physicalDamageDealtReduction = 1
+        };
+    }
 }
 
 public static class BuffSystem
@@ -106,6 +170,18 @@ public static class BuffSystem
             {
                 if (stats.physicalDamage > 0)
                     stats.AddPhysicalDamage(buff.physicalDamageDealtBonus);
+                if (stats.magicDamage > 0)
+                    stats.AddMagicDamage(buff.magicDamageDealtBonus);
+                if (buff.physicalDamageDealtReduction > 0)
+                {
+                    stats.AddPhysicalDamage(-buff.physicalDamageDealtReduction);
+                    if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+                }
+                if (buff.magicDamageDealtReduction > 0)
+                {
+                    stats.AddMagicDamage(-buff.magicDamageDealtReduction);
+                    if (stats.magicDamage < 0) stats.SetMagicDamage(0);
+                }
             }
         }
         if (defender != null && defender.buffs != null)
@@ -113,10 +189,13 @@ public static class BuffSystem
             foreach (var buff in defender.buffs)
             {
                 stats.AddPhysicalDamage(-buff.physicalDamageTakenReduction);
+                stats.AddMagicDamage(-buff.magicDamageTakenReduction);
             }
         }
         if (stats.physicalDamage < 0)
             stats.SetPhysicalDamage(0);
+        if (stats.magicDamage < 0)
+            stats.SetMagicDamage(0);
     }
 
     public static void ApplyShieldBlock(GameStats stats, GamePlayerState defender)
@@ -147,7 +226,21 @@ public static class BuffSystem
         defender.buffs.RemoveAll(b => b.shieldStacks <= 0
             && b.physicalDamageDealtBonus == 0
             && b.physicalDamageTakenReduction == 0
-            && b.poisonStacks == 0);
+            && b.poisonStacks == 0
+            && b.physicalDamageDealtReduction == 0
+            && b.magicDamageDealtReduction == 0
+            && b.magicDamageDealtBonus == 0
+            && b.magicDamageTakenReduction == 0
+            && !b.oraHasInstant
+            && !b.oraGrantsShield
+            && b.healBonus == 0
+            && !b.hpLossImmune
+            && !b.convertToTrueDamage
+            && b.bonusDamage == 0
+            && !b.selfDamageDrawOne
+            && !b.concludeTrigger
+            && !b.chaosBuff
+            && !b.speedTrigger);
     }
 
     public static void ResolvePoisonDamage(GameState state)

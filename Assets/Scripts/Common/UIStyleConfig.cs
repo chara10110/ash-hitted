@@ -34,34 +34,6 @@ public static class UIStyleConfig
     public const float BodyFontSize = 16f;
     public const float SmallFontSize = 13f;
 
-    public static void ApplyButtonStyle(Button btn, bool isPrimary = false)
-    {
-        if (btn == null) return;
-
-        var colors = btn.colors;
-        if (isPrimary)
-        {
-            colors.normalColor = AccentColor;
-            colors.highlightedColor = AccentColor * 1.2f;
-            colors.pressedColor = AccentColor * 0.8f;
-        }
-        else
-        {
-            colors.normalColor = ButtonNormalColor;
-            colors.highlightedColor = ButtonHoverColor;
-            colors.pressedColor = ButtonPressedColor;
-        }
-        colors.selectedColor = colors.normalColor;
-        colors.disabledColor = DisabledColor;
-        colors.fadeDuration = 0.15f;
-        btn.colors = colors;
-
-        if (btn.targetGraphic != null)
-        {
-            btn.targetGraphic.color = colors.normalColor;
-        }
-    }
-
     public static void ApplyPanelStyle(Image panel)
     {
         if (panel == null) return;

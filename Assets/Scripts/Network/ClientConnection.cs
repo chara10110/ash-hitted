@@ -30,8 +30,10 @@ public partial class Server
         {
             Id = id;
             _tcpClient = tcpClient;
+            _tcpClient.NoDelay = true;
             _stream = tcpClient.GetStream();
             _reader = new NetworkStreamReader(_stream);
+            LastActivityTime = DateTime.UtcNow;
         }
 
         public void BindAccount(string accountName, int playerId)
@@ -80,7 +82,14 @@ public partial class Server
                 if (!string.IsNullOrEmpty(message))
                 {
                     LastActivityTime = DateTime.UtcNow;
-                    OnMessageReceived?.Invoke(Id, message);
+                    try
+                    {
+                        OnMessageReceived?.Invoke(Id, message);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        UnityEngine.Debug.LogError($"[Server] Unhandled exception in ReceiveLoop for client {Id}: {ex.Message}");
+                    }
                 }
             }
 

@@ -17,6 +17,7 @@ public class ConfirmRequestDTO
     public string playedByPlayerName;
     public CardInfo card;
     public bool canRespond;
+    public List<int> respondableHandIndices;
 }
 
 [Serializable]
@@ -33,4 +34,5 @@ public class ResolveDTO
     public int playerAScore;
     public int playerBScore;
     public string stateJson;
+    public int pendingDiscardCount;
 }

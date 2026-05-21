@@ -39,7 +39,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 370, y: 201.5}
-  m_SizeDelta: {x: 120, y: 160}
+  m_SizeDelta: {x: 105, y: 140}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &8612241531070433737
 MonoBehaviour:
@@ -138,8 +138,8 @@ MonoBehaviour:
   _hoverLiftDistance: 15
   _hoverScaleMultiplier: 1.05
   _hoverDuration: 0.2
-  _hoverShadowOffset: {x: 8, y: -8}
-  _hoverShadowAlpha: 0.5
+  _hoverShadowOffset: {x: 10, y: -10}
+  _hoverShadowAlpha: 0.55
 --- !u!114 &1102345566476671275
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -155,10 +155,10 @@ MonoBehaviour:
   _floatAmplitude: 3
   _floatPeriodMin: 2.5
   _floatPeriodMax: 3.5
-  _shadowOffsetMin: {x: 3, y: -3}
-  _shadowOffsetMax: {x: 6, y: -6}
-  _shadowAlphaMin: 0.28
-  _shadowAlphaMax: 0.4
+  _shadowOffsetMin: {x: 4, y: -5}
+  _shadowOffsetMax: {x: 8, y: -10}
+  _shadowAlphaMin: 0.35
+  _shadowAlphaMax: 0.5
 --- !u!1 &7203846174416315493
 GameObject:
   m_ObjectHideFlags: 0

@@ -272,8 +272,8 @@ MonoBehaviour:
   _hoverLiftDistance: 15
   _hoverScaleMultiplier: 1.05
   _hoverDuration: 0.2
-  _hoverShadowOffset: {x: 8, y: -8}
-  _hoverShadowAlpha: 0.5
+  _hoverShadowOffset: {x: 10, y: -10}
+  _hoverShadowAlpha: 0.55
 --- !u!114 &5746286136804809274
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -289,7 +289,7 @@ MonoBehaviour:
   _floatAmplitude: 3
   _floatPeriodMin: 2.5
   _floatPeriodMax: 3.5
-  _shadowOffsetMin: {x: 3, y: -3}
-  _shadowOffsetMax: {x: 6, y: -6}
-  _shadowAlphaMin: 0.28
-  _shadowAlphaMax: 0.4
+  _shadowOffsetMin: {x: 4, y: -5}
+  _shadowOffsetMax: {x: 8, y: -10}
+  _shadowAlphaMin: 0.35
+  _shadowAlphaMax: 0.5

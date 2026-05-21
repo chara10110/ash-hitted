@@ -44,6 +44,12 @@ public class NetworkMessage
     public const string TYPE_GAME_CHOICE_SELECT = "game_choice_select";
     public const string TYPE_GAME_RESPOND = "game_respond";
     public const string TYPE_GAME_DISCARD_SELECT = "game_discard_select";
+    public const string TYPE_GAME_RESPONSE_INFO = "game_response_info";
+    public const string TYPE_GAME_NO_RESPONSE = "game_no_response";
+    public const string TYPE_GAME_RESPONSE_ACK = "game_response_ack";
+    public const string TYPE_GAME_RESOLVE_COMPLETE = "game_resolve_complete";
+    public const string TYPE_GAME_END_TURN_REQUEST = "game_end_turn_request";
+    public const string TYPE_GAME_PLAY_CARD_REQUEST = "game_play_card_request";
 
     public string type;
     public string account;
@@ -66,6 +72,7 @@ public class NetworkMessage
     public int gameId;
     public int cardId;
     public int handIndex;
+    public int[] handIndices;
     public int targetPlayerId;
     public int turnPlayerId;
     public int choiceIndex;

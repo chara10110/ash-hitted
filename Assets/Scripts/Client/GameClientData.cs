@@ -12,6 +12,7 @@ public class ClientPlayerState
     public int discardPileCount;
     public int playCount;
     public int damageTakenLastTurn;
+    public bool nullifySpecialThisTurn;
     public List<PlayerBuff> buffs;
 }
 

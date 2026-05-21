@@ -5,7 +5,7 @@ using System;
 public class LoginController : MonoBehaviour
 {
     [SerializeField] private bool _startServer = false;
-    [SerializeField] private string _defaultIp = "127.0.0.1";
+    [SerializeField] private string _defaultIp = "175.27.167.249";
     [SerializeField] private int _defaultPort = 8888;
 
     private Client _client;

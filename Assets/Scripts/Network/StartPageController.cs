@@ -53,10 +53,11 @@ public class StartPageController : MonoBehaviour
 
     private bool _connectionFailed;
     private bool _authFailed;
-    private string _savedIp = "127.0.0.1";
+    private string _savedIp = "175.27.167.249";
     private int _savedPort = 8888;
     private string _savedAccount = "";
     private string _savedPassword = "";
+    private bool _isAutoLogin;
 
     private void Awake()
     {
@@ -87,9 +88,17 @@ public class StartPageController : MonoBehaviour
         if (_ipInput != null) _ipInput.text = _savedIp;
         if (_portInput != null) _portInput.text = _savedPort.ToString();
 
+        _savedAccount = PlayerPrefs.GetString("LastAccount", "");
+        _savedPassword = PlayerPrefs.GetString("LastPassword", "");
+
         if (_nextPage != null) _nextPage.SetActive(false);
 
         UpdateHintText();
+
+        if (!string.IsNullOrEmpty(_savedAccount) && !string.IsNullOrEmpty(_savedPassword))
+        {
+            StartCoroutine(AutoLoginRoutine());
+        }
     }
 
     private void ShowStartPage()
@@ -308,6 +317,17 @@ public class StartPageController : MonoBehaviour
         {
             ShowLoginStatus("登录成功");
             _authFailed = false;
+            PlayerPrefs.SetString("LastAccount", _savedAccount);
+            PlayerPrefs.SetString("LastPassword", _savedPassword);
+            PlayerPrefs.Save();
+
+            if (_isAutoLogin)
+            {
+                _isAutoLogin = false;
+                if (_hintText != null)
+                    _hintText.text = $"欢迎回来，{_loginController.PlayerName}";
+                return;
+            }
         }
         else
         {
@@ -399,7 +419,7 @@ public class StartPageController : MonoBehaviour
         else
         {
             Debug.LogError("[StartPage] _nextPage 未赋值！请在 Inspector 中将大厅页面拖入 StartPageController 的 Next Page 字段");
-            ShowLoginStatus("系统错误：缺少大厅页面，请检查场景设置");
+            ShowLoginStatus("系统错误: 缺少大厅页面, 请检查场景设置");
             if (_hintText != null) _hintText.text = "请在Inspector设置 Next Page";
         }
     }
@@ -416,6 +436,30 @@ public class StartPageController : MonoBehaviour
         {
             _hintText.text = "点击任意位置继续";
         }
+    }
+
+    private IEnumerator AutoLoginRoutine()
+    {
+        yield return new WaitForSeconds(1.5f);
+
+        if (string.IsNullOrEmpty(_savedAccount) || string.IsNullOrEmpty(_savedPassword))
+            yield break;
+
+        _isAutoLogin = true;
+
+        ShowNetworkStatus("正在连接...");
+        _loginController.ConnectToServer(_savedIp, _savedPort);
+        yield return StartCoroutine(WaitForConnection(_savedIp, _savedPort));
+
+        if (!_loginController.IsConnected)
+        {
+            _isAutoLogin = false;
+            yield break;
+        }
+
+        _loginController.OnAuthResult -= HandleAuthResult;
+        _loginController.OnAuthResult += HandleAuthResult;
+        _loginController.LoginAccount(_savedAccount, _savedPassword);
     }
 
     private void ShowPopup(GameObject popup)
@@ -460,17 +504,6 @@ public class StartPageController : MonoBehaviour
 
     private void ApplyStyles()
     {
-        UIStyleConfig.ApplyButtonStyle(_settingsButton);
-        UIStyleConfig.ApplyButtonStyle(_networkButton, isPrimary: true);
-        UIStyleConfig.ApplyButtonStyle(_registerButton, isPrimary: true);
-        UIStyleConfig.ApplyButtonStyle(_loginButton, isPrimary: true);
-        UIStyleConfig.ApplyButtonStyle(_networkSaveButton);
-        UIStyleConfig.ApplyButtonStyle(_networkCloseButton);
-        UIStyleConfig.ApplyButtonStyle(_registerSaveButton);
-        UIStyleConfig.ApplyButtonStyle(_registerCloseButton);
-        UIStyleConfig.ApplyButtonStyle(_loginSaveButton);
-        UIStyleConfig.ApplyButtonStyle(_loginCloseButton);
-
         UIStyleConfig.ApplyTextStyle(_hintText, isTitle: true);
 
         StylePopup(_networkPopup);
@@ -494,9 +527,6 @@ public class StartPageController : MonoBehaviour
         }
 
         var cg = UIHelper.GetOrAddCanvasGroup(popup);
-
-        var buttons = popup.GetComponentsInChildren<Button>(true);
-        foreach (var btn in buttons) UIStyleConfig.ApplyButtonStyle(btn);
 
         var texts = popup.GetComponentsInChildren<TMP_Text>(true);
         foreach (var t in texts) UIStyleConfig.ApplyTextStyle(t);

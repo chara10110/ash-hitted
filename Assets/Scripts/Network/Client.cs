@@ -42,6 +42,10 @@ public class Client : MainThreadDispatcher
     public event Action<GameEndInfo> OnGameEnd;
     public event Action<ChoiceRequestInfo> OnChoiceRequest;
     public event Action<string> OnGameError;
+    public event Action<int, int> OnGameResponseInfo;
+    public event Action OnGameNoResponse;
+    public event Action OnGameEndTurnRequest;
+    public event Action OnGamePlayCardRequest;
 
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
@@ -70,6 +74,7 @@ public class Client : MainThreadDispatcher
         try
         {
             _tcpClient = new TcpClient();
+            _tcpClient.NoDelay = true;
             _tcpClient.Connect(ip, port);
 
             if (!_tcpClient.Connected)
@@ -103,6 +108,12 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_GAME_END, HandleGameEnd },
                 { NetworkMessage.TYPE_GAME_CHOICE_REQUEST, HandleGameChoiceRequest },
                 { NetworkMessage.TYPE_ERROR, HandleGameError },
+                { NetworkMessage.TYPE_GAME_RESPONSE_INFO, HandleGameResponseInfo },
+                { NetworkMessage.TYPE_GAME_NO_RESPONSE, HandleGameNoResponse },
+                { NetworkMessage.TYPE_GAME_RESPONSE_ACK, HandleGameResponseAck },
+                { NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE, HandleGameResolveComplete },
+                { NetworkMessage.TYPE_GAME_END_TURN_REQUEST, HandleGameEndTurnRequest },
+                { NetworkMessage.TYPE_GAME_PLAY_CARD_REQUEST, HandleGamePlayCardRequest },
                 { NetworkMessage.TYPE_PING, HandlePing },
                 { NetworkMessage.TYPE_ACK, HandleAck },
             };
@@ -227,13 +238,14 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
-    public void PlayCard(int handIndex)
+    public void PlayCard(int handIndex, int choiceIndex = -1)
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage
         {
             type = NetworkMessage.TYPE_GAME_PLAY_CARD,
-            handIndex = handIndex
+            handIndex = handIndex,
+            choiceIndex = choiceIndex
         };
         SendTracked(msg);
     }
@@ -252,6 +264,20 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
+    public void SendResponseAck()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_RESPONSE_ACK };
+        SendTracked(msg);
+    }
+
+    public void SendResolveComplete()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE };
+        SendTracked(msg);
+    }
+
     private void SendJson(NetworkMessage msg)
     {
         Send(JsonUtility.ToJson(msg));
@@ -267,7 +293,7 @@ public class Client : MainThreadDispatcher
             _pendingAcks[msg.seq] = new PendingAck
             {
                 seq = msg.seq,
-                json = json,
+                message = msg,
                 sendTime = Time.time,
                 retryCount = 0
             };
@@ -461,6 +487,36 @@ public class Client : MainThreadDispatcher
         EnqueueAction(() => OnGameError?.Invoke(message.msg ?? "游戏错误"));
     }
 
+    private void HandleGameResponseInfo(NetworkMessage message)
+    {
+        int pendingCardId = message.cardId;
+        int respondCardId = message.handIndex;
+        EnqueueAction(() => OnGameResponseInfo?.Invoke(pendingCardId, respondCardId));
+    }
+
+    private void HandleGameNoResponse(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGameNoResponse?.Invoke());
+    }
+
+    private void HandleGameResponseAck(NetworkMessage message)
+    {
+    }
+
+    private void HandleGameResolveComplete(NetworkMessage message)
+    {
+    }
+
+    private void HandleGameEndTurnRequest(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGameEndTurnRequest?.Invoke());
+    }
+
+    private void HandleGamePlayCardRequest(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGamePlayCardRequest?.Invoke());
+    }
+
     private void HandlePing(NetworkMessage message)
     {
         var pong = new NetworkMessage { type = NetworkMessage.TYPE_PONG };
@@ -624,7 +680,7 @@ public class Client : MainThreadDispatcher
             type = NetworkMessage.TYPE_GAME_CHOICE_SELECT,
             choiceIndex = choiceIndex
         };
-        SendJson(msg);
+        SendTracked(msg);
     }
 
     public void PlayRespond(int handIndex)
@@ -638,13 +694,13 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
-    public void SendDiscardSelect(int handIndex)
+    public void SendDiscardSelect(int[] handIndices)
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage
         {
             type = NetworkMessage.TYPE_GAME_DISCARD_SELECT,
-            handIndex = handIndex
+            handIndices = handIndices
         };
         SendTracked(msg);
     }
@@ -740,7 +796,7 @@ public class Client : MainThreadDispatcher
                 {
                     ack.retryCount++;
                     ack.sendTime = now;
-                    Send(ack.json);
+                    Send(JsonUtility.ToJson(ack.message));
                 }
             }
         }
@@ -749,7 +805,7 @@ public class Client : MainThreadDispatcher
     private class PendingAck
     {
         public int seq;
-        public string json;
+        public NetworkMessage message;
         public float sendTime;
         public int retryCount;
     }

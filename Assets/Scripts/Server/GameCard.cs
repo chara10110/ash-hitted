@@ -11,15 +11,16 @@ public enum CardType
 }
 
 [Serializable]
+[Flags]
 public enum CardKeyword
 {
-    None,
-    Response,
-    Enhance,
-    Instant,
-    Return,
-    Choice,
-    Field
+    None     = 0,
+    Response = 1,
+    Enhance  = 2,
+    Instant  = 4,
+    Return   = 8,
+    Choice   = 16,
+    Field    = 32
 }
 
 [Serializable]
@@ -51,6 +52,7 @@ public class GameCard
     public bool grantBuffsToOpponent;
     public List<CardEffect> enhanceEffects;
     public string enhanceCondition;
+    public bool mustPlayFirst;
 
     public int GetEffectValue(string key)
     {
@@ -87,7 +89,8 @@ public class GameCard
             grantBuffs = this.grantBuffs,
             grantBuffsToOpponent = this.grantBuffsToOpponent,
             enhanceEffects = this.enhanceEffects,
-            enhanceCondition = this.enhanceCondition
+            enhanceCondition = this.enhanceCondition,
+            mustPlayFirst = this.mustPlayFirst
         };
         return clone;
     }

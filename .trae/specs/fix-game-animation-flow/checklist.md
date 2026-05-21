@@ -1,0 +1,31 @@
+# Checklist
+
+- [x] NetworkMessage.cs 包含全部 6 个新增消息类型常量（TYPE_GAME_RESPONSE_INFO、TYPE_GAME_NO_RESPONSE、TYPE_GAME_RESPONSE_ACK、TYPE_GAME_RESOLVE_COMPLETE、TYPE_GAME_END_TURN_REQUEST、TYPE_GAME_PLAY_CARD_REQUEST）
+- [x] Client.cs 消息路由字典注册了全部新消息 handler，并声明了对应事件
+- [x] Client.cs 新增了 SendResponseAck() 和 SendResolveComplete() 发送方法
+- [x] GameController.cs OnEnable 注册了新事件，OnDisable 注销了新事件
+- [x] 自身拖拽出牌后卡牌实体立刻停留在中央展示区（不等待服务器回复）
+- [x] 拖拽出牌后其余手牌自动排列，出牌拖拽功能立刻关闭
+- [x] 打出 Choice(抉择) 牌时先弹出抉择面板，抉择完成后才发送出牌消息（含 choiceIndex）
+- [x] 打出无 Choice 的牌时直接发送出牌消息
+- [x] 收到回合开始（TYPE_GAME_TURN_START）时播放回合开始横幅动画，开启可拖拽出牌功能
+- [x] 对手客户端收到 TYPE_GAME_CONFIRM_REQUEST 后先播放对手出牌动画（卡背飞+翻面），动画结束后才显示确认按钮和发光特效
+- [x] 对手处于确认阶段时，满足响应条件的手牌显示发光特效（SetRespondFlame）
+- [x] 对手拖拽反制牌到展示区时，原有展示牌实体被清除，反制牌实体显示在展示区
+- [x] 对手打出反制后立刻关闭拖拽和发光特效，隐藏确认按钮
+- [x] 服务器 HandlePlayCard 不再立即向双方广播 ConfirmRequest，而是由后续流程驱动
+- [x] 服务器收到反制后发送 TYPE_GAME_RESPONSE_INFO 给原出牌方（含反制牌信息），不再直接结算
+- [x] 对手跳过响应时服务器发送 TYPE_GAME_NO_RESPONSE 给原出牌方
+- [x] 原出牌方收到 TYPE_GAME_RESPONSE_INFO 后清除展示区、播放对方反制动画、动画结束后发送 TYPE_GAME_RESPONSE_ACK
+- [x] 原出牌方收到 TYPE_GAME_NO_RESPONSE 后直接发送 TYPE_GAME_RESPONSE_ACK
+- [x] 结算面板播放完毕后客户端发送 TYPE_GAME_RESOLVE_COMPLETE 回执
+- [x] 服务器等待双方 TYPE_GAME_RESOLVE_COMPLETE 回执到齐后才继续后续流程
+- [x] 双方结算回执到齐后服务器检查 playCount，为 0 时发送 TYPE_GAME_END_TURN_REQUEST，大于 0 时发送 TYPE_GAME_PLAY_CARD_REQUEST
+- [x] 客户端收到 TYPE_GAME_END_TURN_REQUEST 后高亮回合结束按钮并使其可点击
+- [x] 玩家点击回合结束按钮后按钮立刻不可点击并失去高亮，播放回合结束动画，动画结束后发送 TYPE_GAME_END_TURN
+- [x] 客户端收到 TYPE_GAME_PLAY_CARD_REQUEST 后开启拖拽出牌功能，重新进入第 1 条出牌流程
+- [x] 服务器收到 TYPE_GAME_END_TURN 后切换回合，向新回合方发送 TYPE_GAME_TURN_START
+- [ ] 无反制全流程测试通过：自身出牌→对手动画→确认跳过→结算→回合结束→回合切换
+- [ ] 有反制全流程测试通过：自身出牌→对手动画→对手反制→反制动画→结算→继续出牌
+- [ ] 抉择牌出牌流程测试通过：打出抉择牌→抉择面板→对手动画→确认跳过→结算
+- [ ] 多轮出牌（出牌后还有剩余出牌次数）流程测试通过

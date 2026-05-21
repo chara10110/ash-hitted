@@ -159,44 +159,61 @@ public partial class Server : MainThreadDispatcher
         }
 
         var connection = GetConnectionById(connectionId);
+        if (connection == null) return;
 
-        switch (message.type)
+        try
         {
-            case NetworkMessage.TYPE_REGISTER:
-                HandleRegister(connection, message);
-                break;
-            case NetworkMessage.TYPE_LOGIN:
-                HandleLogin(connection, message);
-                break;
-            case NetworkMessage.TYPE_CHAT:
-                HandleChat(connection, message);
-                break;
-            case NetworkMessage.TYPE_CREATE_ROOM:
-                HandleCreateRoom(connection, message);
-                break;
-            case NetworkMessage.TYPE_JOIN_ROOM:
-                HandleJoinRoom(connection, message);
-                break;
-            case NetworkMessage.TYPE_LEAVE_ROOM:
-                HandleLeaveRoom(connection);
-                break;
-            case NetworkMessage.TYPE_SPECTATE_ROOM:
-                HandleSpectateRoom(connection, message);
-                break;
-            case NetworkMessage.TYPE_ROOM_LIST_REQUEST:
-                HandleRoomListRequest(connection);
-                break;
-            case NetworkMessage.TYPE_PONG:
-                break;
-            case NetworkMessage.TYPE_GAME_START_REQUEST:
-            case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
-            case NetworkMessage.TYPE_GAME_PLAY_CARD:
-            case NetworkMessage.TYPE_GAME_CONFIRM_PLAY:
-            case NetworkMessage.TYPE_GAME_CHOICE_SELECT:
-            case NetworkMessage.TYPE_GAME_RESPOND:
-            case NetworkMessage.TYPE_GAME_END_TURN:
-                _gameManager.HandleGameMessage(connection, message);
-                break;
+            switch (message.type)
+            {
+                case NetworkMessage.TYPE_REGISTER:
+                    HandleRegister(connection, message);
+                    break;
+                case NetworkMessage.TYPE_LOGIN:
+                    HandleLogin(connection, message);
+                    break;
+                case NetworkMessage.TYPE_CHAT:
+                    HandleChat(connection, message);
+                    break;
+                case NetworkMessage.TYPE_CREATE_ROOM:
+                    HandleCreateRoom(connection, message);
+                    break;
+                case NetworkMessage.TYPE_JOIN_ROOM:
+                    HandleJoinRoom(connection, message);
+                    break;
+                case NetworkMessage.TYPE_LEAVE_ROOM:
+                    HandleLeaveRoom(connection);
+                    break;
+                case NetworkMessage.TYPE_SPECTATE_ROOM:
+                    HandleSpectateRoom(connection, message);
+                    break;
+                case NetworkMessage.TYPE_ROOM_LIST_REQUEST:
+                    HandleRoomListRequest(connection);
+                    break;
+                case NetworkMessage.TYPE_PONG:
+                    break;
+                case NetworkMessage.TYPE_GAME_START_REQUEST:
+                case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
+                case NetworkMessage.TYPE_GAME_PLAY_CARD:
+                case NetworkMessage.TYPE_GAME_CONFIRM_PLAY:
+                case NetworkMessage.TYPE_GAME_CHOICE_SELECT:
+                case NetworkMessage.TYPE_GAME_RESPOND:
+                case NetworkMessage.TYPE_GAME_END_TURN:
+                case NetworkMessage.TYPE_GAME_DISCARD_SELECT:
+                case NetworkMessage.TYPE_GAME_RESPONSE_ACK:
+                case NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE:
+                    _gameManager.HandleGameMessage(connection, message);
+                    break;
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError($"[Server] Handler exception for message type={message.type} from client {connectionId}: {ex.Message}\n{ex.StackTrace}");
+            try
+            {
+                var ack = new NetworkMessage { type = NetworkMessage.TYPE_ACK, seq = message.seq };
+                connection.Send(JsonUtility.ToJson(ack));
+            }
+            catch { }
         }
     }
 
@@ -266,6 +283,16 @@ public partial class Server : MainThreadDispatcher
     {
         if (!connection.IsLoggedIn) return;
 
+        if (connection.HasRoomId)
+        {
+            connection.Send(JsonUtility.ToJson(new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_ERROR,
+                msg = "已在房间中，无法创建新房间"
+            }));
+            return;
+        }
+
         lock (_roomLock)
         {
             var roomName = string.IsNullOrEmpty(message.roomName)
@@ -298,6 +325,12 @@ public partial class Server : MainThreadDispatcher
     private void HandleJoinRoom(ClientConnection connection, NetworkMessage message)
     {
         if (!connection.IsLoggedIn) return;
+
+        if (connection.HasRoomId)
+        {
+            SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "已在房间中，无法加入其他房间");
+            return;
+        }
 
         lock (_roomLock)
         {
@@ -343,6 +376,12 @@ public partial class Server : MainThreadDispatcher
     private void HandleSpectateRoom(ClientConnection connection, NetworkMessage message)
     {
         if (!connection.IsLoggedIn) return;
+
+        if (connection.HasRoomId)
+        {
+            SendRoomResult(connection, NetworkMessage.TYPE_SPECTATE_ROOM_RESULT, false, "已在房间中，无法观战其他房间");
+            return;
+        }
 
         lock (_roomLock)
         {
@@ -597,6 +636,9 @@ public partial class Server : MainThreadDispatcher
                 var now = DateTime.UtcNow;
                 foreach (var client in _clients)
                 {
+                    if (!client.IsLoggedIn)
+                        continue;
+
                     if ((now - client.LastActivityTime).TotalSeconds > 15)
                     {
                         if (toDisconnect == null)

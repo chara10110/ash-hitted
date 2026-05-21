@@ -138,13 +138,6 @@ public class LobbyController : MonoBehaviour
 
     private void ApplyLobbyStyles()
     {
-        UIStyleConfig.ApplyButtonStyle(_joinRoomButton);
-        UIStyleConfig.ApplyButtonStyle(_createRoomButton, isPrimary: true);
-        UIStyleConfig.ApplyButtonStyle(_spectateButton);
-        UIStyleConfig.ApplyButtonStyle(_startGameButton, isPrimary: true);
-        UIStyleConfig.ApplyButtonStyle(_leaveLobbyButton);
-        UIStyleConfig.ApplyButtonStyle(_settingsButton);
-
         UIStyleConfig.ApplyTextStyle(_lobbyStatusText);
         if (_roomPlayerListText != null) UIStyleConfig.ApplyTextStyle(_roomPlayerListText, isHeader: true);
 
@@ -259,7 +252,6 @@ public class LobbyController : MonoBehaviour
             originalColor = bg != null ? bg.color : Color.white
         };
 
-        UIStyleConfig.ApplyButtonStyle(btn);
         if (nameText != null) UIStyleConfig.ApplyTextStyle(nameText);
         if (infoText != null) UIStyleConfig.ApplyTextStyle(infoText);
 
@@ -346,31 +338,14 @@ public class LobbyController : MonoBehaviour
     {
         if (idx < 0 || idx >= _roomEntries.Count) return;
 
-        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
-        {
-            var prev = _roomEntries[_selectedEntryIndex];
-            if (prev.button != null && prev.button.targetGraphic != null)
-                prev.button.targetGraphic.color = UIStyleConfig.ButtonNormalColor;
-        }
-
         _selectedEntryIndex = idx;
         _selectedRoomId = _roomEntries[idx].roomId;
-
-        var entry = _roomEntries[idx];
-        if (entry.button != null && entry.button.targetGraphic != null)
-            entry.button.targetGraphic.color = UIStyleConfig.SelectedHighlightColor;
 
         Debug.Log($"[Lobby] 选中房间 {_selectedRoomId}");
     }
 
     private void ResetSelection()
     {
-        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
-        {
-            var prev = _roomEntries[_selectedEntryIndex];
-            if (prev.button != null && prev.button.targetGraphic != null)
-                prev.button.targetGraphic.color = UIStyleConfig.ButtonNormalColor;
-        }
         _selectedEntryIndex = -1;
         _selectedRoomId = -1;
     }
@@ -469,7 +444,7 @@ public class LobbyController : MonoBehaviour
                 {
                     parts.Add($"{i + 1}. {_currentRoomPlayers[i]}");
                 }
-                _roomPlayerListText.text = "房间玩家：\n" + string.Join("\n", parts);
+                _roomPlayerListText.text = "房间玩家: \n" + string.Join("\n", parts);
             }
             else
             {
