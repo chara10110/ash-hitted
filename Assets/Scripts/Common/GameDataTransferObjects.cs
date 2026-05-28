@@ -31,8 +31,12 @@ public class ResolveDTO
     public int shield;
     public int heal;
     public int hpLoss;
-    public int playerAScore;
-    public int playerBScore;
+    public int playerAHp;
+    public int playerBHp;
     public string stateJson;
     public int pendingDiscardCount;
+    public int supplyIndex;
+    public int supplyYourChoice;
+    public int supplyOpponentChoice;
+    public int revealedCardId;
 }

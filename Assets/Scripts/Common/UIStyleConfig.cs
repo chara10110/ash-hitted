@@ -21,18 +21,18 @@ public static class UIStyleConfig
     public static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.35f);
     public static readonly Color OverlayColor = new Color(0f, 0f, 0f, 0.6f);
 
-    public const float CornerRadius = 8f;
-    public const float PanelPadding = 20f;
-    public const float ButtonHeight = 44f;
-    public const float CardWidth = 120f;
-    public const float CardHeight = 160f;
-    public const float SmallSpacing = 8f;
-    public const float MediumSpacing = 16f;
-    public const float LargeSpacing = 24f;
-    public const float TitleFontSize = 28f;
-    public const float HeaderFontSize = 22f;
-    public const float BodyFontSize = 16f;
-    public const float SmallFontSize = 13f;
+    public const float CornerRadius = 14f;
+    public const float PanelPadding = 36f;
+    public const float ButtonHeight = 79f;
+    public const float CardWidth = 216f;
+    public const float CardHeight = 288f;
+    public const float SmallSpacing = 14f;
+    public const float MediumSpacing = 29f;
+    public const float LargeSpacing = 43f;
+    public const float TitleFontSize = 50f;
+    public const float HeaderFontSize = 40f;
+    public const float BodyFontSize = 29f;
+    public const float SmallFontSize = 23f;
 
     public static void ApplyPanelStyle(Image panel)
     {

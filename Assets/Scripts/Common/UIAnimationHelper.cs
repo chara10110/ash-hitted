@@ -171,6 +171,50 @@ public static class UIAnimationHelper
         cg.alpha = 1f;
     }
 
+    public static IEnumerator ScoreBounce(TMPro.TMP_Text text, float duration = 0.5f, bool isDamage = true)
+    {
+        if (text == null) yield break;
+
+        RectTransform rt = text.rectTransform;
+        Color originalColor = text.color;
+        Color flashColor = isDamage ? new Color(1f, 0.25f, 0.2f, 1f) : new Color(0.3f, 1f, 0.4f, 1f);
+
+        Vector3 startScale = rt.localScale;
+        float peakScale = 1.75f;
+        float flashDuration = 0.3f;
+
+        float elapsed = 0f;
+        float halfDuration = duration * 0.5f;
+
+        while (elapsed < halfDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOutBack(Mathf.Clamp01(elapsed / halfDuration));
+            rt.localScale = Vector3.Lerp(startScale, Vector3.one * peakScale, t);
+
+            if (elapsed <= flashDuration)
+            {
+                float ft = elapsed / flashDuration;
+                text.color = Color.Lerp(flashColor, originalColor, ft * ft);
+            }
+
+            yield return null;
+        }
+
+        elapsed = 0f;
+        Vector3 peakStart = Vector3.one * peakScale;
+        while (elapsed < halfDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOutCubic(Mathf.Clamp01(elapsed / halfDuration));
+            rt.localScale = Vector3.Lerp(peakStart, startScale, t);
+            yield return null;
+        }
+
+        rt.localScale = startScale;
+        text.color = originalColor;
+    }
+
     private static CanvasGroup GetOrAddCanvasGroup(GameObject go)
     {
         CanvasGroup cg = go.GetComponent<CanvasGroup>();

@@ -113,7 +113,7 @@ public static class UIHelper
         }
     }
 
-    public static void ApplyDropShadow(GameObject target, float distance = 4f)
+    public static void ApplyDropShadow(GameObject target, float distance = 22f)
     {
         if (target == null) return;
 
@@ -132,7 +132,9 @@ public static class UIHelper
         shadowGo.AddComponent<CanvasRenderer>();
 
         var img = shadowGo.AddComponent<Image>();
-        img.color = UIStyleConfig.ShadowColor;
+        Color shadowColor = UIStyleConfig.ShadowColor;
+        shadowColor.a = Mathf.Min(shadowColor.a * 1.4f, 0.8f);
+        img.color = shadowColor;
         img.raycastTarget = false;
     }
 
@@ -150,5 +152,12 @@ public static class UIHelper
         layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = false;
         layout.spacing = UIStyleConfig.MediumSpacing;
+    }
+
+    public static void ApplyButtonFeedback(Button button)
+    {
+        if (button == null) return;
+        if (button.GetComponent<UIButtonFeedback>() == null)
+            button.gameObject.AddComponent<UIButtonFeedback>();
     }
 }

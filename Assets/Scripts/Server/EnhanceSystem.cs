@@ -7,6 +7,7 @@ public static class EnhanceSystem
         {
             "no_damage_last_turn" => CheckNoDamageLastTurn(attacker),
             "each_played" => CheckEachPlayed(attacker, card),
+            "discard_count_gte_4" => CheckDiscardCountGte4(attacker),
             _ => false
         };
     }
@@ -30,5 +31,10 @@ public static class EnhanceSystem
         if (player == null || card == null) return false;
         if (player.cardPlayCounts == null) return false;
         return player.cardPlayCounts.TryGetValue(card.cardId, out int count) && count >= 2;
+    }
+
+    private static bool CheckDiscardCountGte4(GamePlayerState player)
+    {
+        return player != null && player.discardPileCardIds != null && player.discardPileCardIds.Count >= 4;
     }
 }

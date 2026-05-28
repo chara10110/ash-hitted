@@ -43,6 +43,9 @@ public class LobbyController : MonoBehaviour
     private Coroutine _settingsCoroutine;
     private Coroutine _statusCoroutine;
 
+    [Header("过渡页面")]
+    [SerializeField] private TransitionOverlay _transitionOverlay;
+
     private Client _client;
     private readonly List<RoomEntry> _roomEntries = new List<RoomEntry>();
     private readonly List<string> _currentRoomPlayers = new List<string>();
@@ -81,7 +84,7 @@ public class LobbyController : MonoBehaviour
         var canvases = GetComponentsInChildren<Canvas>(true);
         if (canvases == null || canvases.Length == 0)
         {
-            Debug.LogError("[Lobby] 大厅页面缺少 Canvas 组件！请在 Inspector 中为大厅页面添加 Canvas");
+            Debug.LogError("[Lobby] 大厅页面缺少 Canvas 组件! 请在 Inspector 中为大厅页面添加 Canvas");
             return;
         }
 
@@ -111,6 +114,7 @@ public class LobbyController : MonoBehaviour
             _client.OnJoinRoomResult += OnJoinRoomResult;
             _client.OnSpectateRoomResult += OnSpectateRoomResult;
             _client.OnGameInitialDraw += OnGameInitialDraw;
+            _client.OnGameStart += OnGameStartReceived;
             _client.OnPlayerJoined += OnPlayerJoined;
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
@@ -156,6 +160,13 @@ public class LobbyController : MonoBehaviour
             var img = _settingsPanel.GetComponent<Image>();
             if (img != null) UIStyleConfig.ApplyPanelStyle(img);
         }
+
+        UIHelper.ApplyButtonFeedback(_joinRoomButton);
+        UIHelper.ApplyButtonFeedback(_createRoomButton);
+        UIHelper.ApplyButtonFeedback(_spectateButton);
+        UIHelper.ApplyButtonFeedback(_startGameButton);
+        UIHelper.ApplyButtonFeedback(_leaveLobbyButton);
+        UIHelper.ApplyButtonFeedback(_settingsButton);
     }
 
 
@@ -178,8 +189,8 @@ public class LobbyController : MonoBehaviour
             layout.childAlignment = TextAnchor.UpperCenter;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
-            layout.spacing = 4;
-            layout.padding = new RectOffset(8, 8, 8, 8);
+            layout.spacing = 7;
+            layout.padding = new RectOffset(14, 14, 14, 14);
         }
     }
 
@@ -191,7 +202,7 @@ public class LobbyController : MonoBehaviour
         rowGo.name = "HeaderRow";
 
         var layout = rowGo.GetComponent<LayoutElement>();
-        layout.preferredHeight = 28f;
+        layout.preferredHeight = 50f;
 
         var bg = rowGo.GetComponent<Image>();
         bg.color = Color.clear;
@@ -203,12 +214,12 @@ public class LobbyController : MonoBehaviour
         {
             texts[0].text = "房间名称";
             texts[0].alignment = TextAlignmentOptions.Left;
-            texts[0].fontSize = 14;
+            texts[0].fontSize = 25;
             texts[0].color = new Color(0.8f, 0.8f, 0.8f, 1f);
 
             texts[1].text = "房主 | 人数";
             texts[1].alignment = TextAlignmentOptions.Right;
-            texts[1].fontSize = 14;
+            texts[1].fontSize = 25;
             texts[1].color = new Color(0.8f, 0.8f, 0.8f, 1f);
 
             UIStyleConfig.ApplyTextStyle(texts[0], isHeader: true);
@@ -269,6 +280,7 @@ public class LobbyController : MonoBehaviour
             _client.OnJoinRoomResult -= OnJoinRoomResult;
             _client.OnSpectateRoomResult -= OnSpectateRoomResult;
             _client.OnGameInitialDraw -= OnGameInitialDraw;
+            _client.OnGameStart -= OnGameStartReceived;
             _client.OnPlayerJoined -= OnPlayerJoined;
             _client.OnPlayerLeft -= OnPlayerLeft;
             _client.OnGameError -= OnGameError;
@@ -376,6 +388,18 @@ public class LobbyController : MonoBehaviour
 
         AudioManager.PlayLoginMusic(AudioManager.SwitchDelay);
 
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoLeaveLobby);
+        }
+        else
+        {
+            DoLeaveLobby();
+        }
+    }
+
+    private void DoLeaveLobby()
+    {
         var startPage = _startPageController;
         if (startPage == null)
             startPage = FindObjectOfType<StartPageController>(true);
@@ -386,7 +410,7 @@ public class LobbyController : MonoBehaviour
             cg.alpha = 0f;
             var canvas = startPage.GetComponentInChildren<Canvas>(true);
             if (canvas != null) canvas.gameObject.SetActive(true);
-            StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
+            startPage.StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
         }
         gameObject.SetActive(false);
     }
@@ -602,6 +626,19 @@ public class LobbyController : MonoBehaviour
     private void OnGameInitialDraw(InitialDrawInfo info)
     {
         AudioManager.PlayGameMusic(AudioManager.SwitchDelay);
+
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(() => DoGameInitialDraw(info));
+        }
+        else
+        {
+            DoGameInitialDraw(info);
+        }
+    }
+
+    private void DoGameInitialDraw(InitialDrawInfo info)
+    {
         var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>() : null;
         if (gc == null)
             gc = FindObjectOfType<GameController>();
@@ -618,7 +655,33 @@ public class LobbyController : MonoBehaviour
         }
         else
         {
-            Debug.LogError("[Lobby] 未找到 GameController，请在场景中确保游戏页面存在 GameController 组件");
+            Debug.LogError("[Lobby] 未找到 GameController, 请在场景中确保游戏页面存在 GameController 组件");
+        }
+    }
+
+    private void OnGameStartReceived(ClientGameState state)
+    {
+        AudioManager.PlayGameMusic(AudioManager.SwitchDelay);
+        var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>() : null;
+        if (gc == null)
+            gc = FindObjectOfType<GameController>();
+
+        if (gc != null)
+        {
+            bool wasActive = gc.gameObject.activeSelf;
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
+
+            gc.gameObject.SetActive(true);
+            if (!wasActive)
+            {
+                gc.HandleGameStart(state);
+            }
+            gameObject.SetActive(false);
+        }
+        else
+        {
+            Debug.LogError("[Lobby] 未找到 GameController, 请在场景中确保游戏页面存在 GameController 组件");
         }
     }
 }

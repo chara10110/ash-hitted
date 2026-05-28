@@ -11,6 +11,9 @@ public class AudioManager : MonoBehaviour
     [Header("SFX Clips")]
     [SerializeField] private AudioClip _drawCardSound;
     [SerializeField] private AudioClip _playCardSound;
+    [SerializeField] private AudioClip _buttonClickSound;
+    [SerializeField] private AudioClip _turnStartSound;
+    [SerializeField] private AudioClip[] _lobbyEnterSfx;
 
     [Header("Mix Settings")]
     [SerializeField] private float _musicVolume = 0.5f;
@@ -162,5 +165,52 @@ public class AudioManager : MonoBehaviour
     {
         if (clips == null || clips.Length == 0) return;
         PlaySFX(clips[Random.Range(0, clips.Length)], volume);
+    }
+
+    public static void PlayLobbyEnterSFX()
+    {
+        PlayRandomSFX(Instance?._lobbyEnterSfx);
+    }
+
+    public static void PlayButtonClick()
+    {
+        PlaySFX(Instance?._buttonClickSound);
+    }
+
+    public static void PlayTurnStart()
+    {
+        PlaySFX(Instance?._turnStartSound);
+    }
+
+    public static void MuteMusicImmediate()
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        inst._sourceA.volume = 0f;
+        inst._sourceB.volume = 0f;
+    }
+
+    public static void FadeMusicIn(float duration)
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        inst.StartCoroutine(inst.FadeMusicInRoutine(duration));
+    }
+
+    private IEnumerator FadeMusicInRoutine(float duration)
+    {
+        var active = GetActiveSource();
+        float startVol = active.volume;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / duration;
+            active.volume = Mathf.Lerp(startVol, _musicVolume, t);
+            yield return null;
+        }
+
+        active.volume = _musicVolume;
     }
 }

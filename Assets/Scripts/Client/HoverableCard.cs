@@ -1,18 +1,30 @@
 using UnityEngine;
+using UnityEngine.UI;
 using System.Collections;
 
 public class HoverableCard : MonoBehaviour
 {
+    public static System.Action<Sprite> OnPreviewShow;
+    public static System.Action OnPreviewHide;
+
     [Header("Hover Settings")]
-    [SerializeField] private float _hoverLiftDistance = 15f;
-    [SerializeField] private float _hoverScaleMultiplier = 1.05f;
+    [SerializeField] private float _hoverLiftDistance = 32f;
+    [SerializeField] private float _hoverScaleMultiplier = 1.12f;
     [SerializeField] private float _hoverDuration = 0.2f;
 
+    [Header("Preview Settings")]
+    [SerializeField] private float _previewDelay = 0.5f;
+
     [Header("Hover Shadow")]
-    [SerializeField] private Vector2 _hoverShadowOffset = new Vector2(8f, -8f);
-    [SerializeField] private float _hoverShadowAlpha = 0.5f;
+    [SerializeField] private Vector2 _hoverShadowOffset = new Vector2(22f, -22f);
+    [SerializeField] private float _hoverShadowAlpha = 0.6f;
+
+    public bool previewOnly;
+
+    public bool HoverPaused { get; set; }
 
     private RectTransform _rectTransform;
+    private Image _cardImage;
     private FloatingCard _floatingCard;
     private DraggableCard _draggableCard;
     private Coroutine _hoverCoroutine;
@@ -25,11 +37,22 @@ public class HoverableCard : MonoBehaviour
     private bool _isDragging;
     private bool _isHovered;
 
-    private Rect _staticRestAreaScreenRect;
+    private Vector2 _fixedPosition;
+    private Vector2 _fixedAreaSize;
+
+    private float _previewTimer;
+    private bool _previewShown;
+
+    public Vector2 FixedPosition
+    {
+        get { return _fixedPosition; }
+        set { _fixedPosition = value; }
+    }
 
     private void Awake()
     {
         _rectTransform = GetComponent<RectTransform>();
+        _cardImage = GetComponent<Image>();
         _floatingCard = GetComponent<FloatingCard>();
         _draggableCard = GetComponent<DraggableCard>();
         _restScale = Vector3.one;
@@ -37,80 +60,130 @@ public class HoverableCard : MonoBehaviour
 
     private void Start()
     {
-        CacheStaticRestArea();
+        _fixedPosition = _rectTransform.anchoredPosition;
+        _fixedAreaSize = _rectTransform.rect.size;
     }
 
-    private void CacheStaticRestArea()
+    private Rect GetFixedAreaScreenRect()
     {
-        Camera cam = null;
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas != null)
-            cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-
-        Vector3[] corners = new Vector3[4];
-        _rectTransform.GetWorldCorners(corners);
-
-        float xMin = float.MaxValue, xMax = float.MinValue;
-        float yMin = float.MaxValue, yMax = float.MinValue;
-        for (int i = 0; i < 4; i++)
+        if (previewOnly)
         {
-            Vector2 sp = cam != null
-                ? RectTransformUtility.WorldToScreenPoint(cam, corners[i])
-                : (Vector2)corners[i];
-            xMin = Mathf.Min(xMin, sp.x);
-            xMax = Mathf.Max(xMax, sp.x);
-            yMin = Mathf.Min(yMin, sp.y);
-            yMax = Mathf.Max(yMax, sp.y);
+            Vector3[] corners = new Vector3[4];
+            _rectTransform.GetWorldCorners(corners);
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Camera cam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                ? canvas.worldCamera : null;
+            if (cam != null)
+            {
+                for (int i = 0; i < 4; i++)
+                    corners[i] = RectTransformUtility.WorldToScreenPoint(cam, corners[i]);
+            }
+            return new Rect(corners[0].x, corners[0].y, corners[3].x - corners[0].x, corners[1].y - corners[0].y);
         }
 
+        Canvas canvas2 = GetComponentInParent<Canvas>();
+        Camera cam2 = (canvas2 != null && canvas2.renderMode != RenderMode.ScreenSpaceOverlay)
+            ? canvas2.worldCamera : null;
+
+        RectTransform parentRect = _rectTransform.parent as RectTransform;
+        if (parentRect == null)
+            return new Rect(0, 0, 0, 0);
+
+        Vector3 worldPos = parentRect.TransformPoint(_fixedPosition);
+
+        Vector2 screenCenter = cam2 != null
+            ? RectTransformUtility.WorldToScreenPoint(cam2, worldPos)
+            : (Vector2)worldPos;
+
         float scaleY = _rectTransform.lossyScale.y;
-        float width = xMax - xMin;
-        float height = yMax - yMin + _hoverLiftDistance * scaleY;
-        _staticRestAreaScreenRect = new Rect(xMin, yMin - _hoverLiftDistance * scaleY, width, height);
+        float halfW = _fixedAreaSize.x * scaleY * 0.5f;
+        float halfH = _fixedAreaSize.y * scaleY * 0.5f + _hoverLiftDistance * scaleY;
+
+        return new Rect(
+            screenCenter.x - halfW,
+            screenCenter.y - halfH - _hoverLiftDistance * scaleY,
+            halfW * 2f,
+            halfH * 2f);
     }
 
     private void Update()
     {
-        if (_isDragging) return;
+        if (_isDragging || HoverPaused) return;
 
-        bool mouseInside = _staticRestAreaScreenRect.Contains(Input.mousePosition);
+        Vector2 mousePos = Input.mousePosition;
+        Rect fixedArea = GetFixedAreaScreenRect();
+
+        bool mouseInside = fixedArea.Contains(mousePos);
 
         if (mouseInside && !_isHovered)
         {
             _isHovered = true;
+            _previewTimer = 0f;
+            _previewShown = false;
 
-            if (_floatingCard != null)
-                _floatingCard.Paused = true;
-
-            if (_draggableCard != null)
-                _restPosition = _draggableCard.HomePosition;
-            else
-                _restPosition = _rectTransform.anchoredPosition;
-            _restScale = transform.localScale;
-
-            if (_floatingCard != null)
+            if (!previewOnly)
             {
-                _restShadowOffset = _floatingCard.GetShadowOffset();
-                _restShadowAlpha = _floatingCard.GetShadowAlpha();
-            }
+                if (_floatingCard != null)
+                    _floatingCard.Paused = true;
 
-            if (_hoverCoroutine != null)
-                StopCoroutine(_hoverCoroutine);
-            _hoverCoroutine = StartCoroutine(HoverUp());
+                if (_draggableCard != null)
+                    _restPosition = _draggableCard.HomePosition;
+                else
+                    _restPosition = _rectTransform.anchoredPosition;
+                _restScale = transform.localScale;
+
+                if (_floatingCard != null)
+                {
+                    _restShadowOffset = _floatingCard.GetShadowOffset();
+                    _restShadowAlpha = _floatingCard.GetShadowAlpha();
+                }
+
+                if (_hoverCoroutine != null)
+                    StopCoroutine(_hoverCoroutine);
+                _hoverCoroutine = StartCoroutine(HoverUp());
+            }
         }
         else if (!mouseInside && _isHovered)
         {
             _isHovered = false;
+            _previewTimer = 0f;
 
-            if (_hoverCoroutine != null)
-                StopCoroutine(_hoverCoroutine);
-            _hoverCoroutine = StartCoroutine(HoverDown());
+            if (_previewShown)
+            {
+                _previewShown = false;
+                OnPreviewHide?.Invoke();
+            }
+
+            if (!previewOnly)
+            {
+                if (_hoverCoroutine != null)
+                    StopCoroutine(_hoverCoroutine);
+                _hoverCoroutine = StartCoroutine(HoverDown());
+            }
+        }
+
+        if (_isHovered && !_previewShown)
+        {
+            _previewTimer += Time.deltaTime;
+            if (_previewTimer >= _previewDelay)
+            {
+                _previewShown = true;
+                if (_cardImage != null && _cardImage.sprite != null)
+                    OnPreviewShow?.Invoke(_cardImage.sprite);
+            }
         }
     }
 
     public void OnDragBegin()
     {
         _isDragging = true;
+        _previewTimer = 0f;
+
+        if (_previewShown)
+        {
+            _previewShown = false;
+            OnPreviewHide?.Invoke();
+        }
 
         if (_hoverCoroutine != null)
         {
@@ -225,5 +298,11 @@ public class HoverableCard : MonoBehaviour
     {
         if (_hoverCoroutine != null)
             StopCoroutine(_hoverCoroutine);
+
+        if (_previewShown)
+        {
+            _previewShown = false;
+            OnPreviewHide?.Invoke();
+        }
     }
 }

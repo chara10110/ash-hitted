@@ -96,6 +96,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE:
                 HandleResolveComplete(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_CHOICE_SELECT:
+                HandleChoiceSelect(connection, message);
+                break;
         }
     }
 
@@ -236,8 +239,16 @@ public class GameManager
         {
             GameLogic.StartPlayingPhase(state);
             SendGameStart(state);
-            SendTurnStart(state, state.currentTurnPlayerId);
-            SendActionRequestToTurnPlayer(state);
+
+            if (state.phase == GamePhase.Supply)
+            {
+                StartSupplyFlow(state);
+            }
+            else
+            {
+                SendTurnStart(state, state.currentTurnPlayerId);
+                SendActionRequestToTurnPlayer(state);
+            }
         }
 
         SendAck(connection, message.seq);
@@ -259,6 +270,7 @@ public class GameManager
         };
         _server.SendToClientById(state.playerA.playerId, JsonUtility.ToJson(msgPlayerA));
         _server.SendToClientById(state.playerB.playerId, JsonUtility.ToJson(msgPlayerB));
+        _server.SendToSpectators(state.roomId, JsonUtility.ToJson(msgPlayerA));
     }
 
     private void SendTurnStart(GameState state, int playerId)
@@ -283,6 +295,21 @@ public class GameManager
             };
             _server.SendToClientById(targetId, JsonUtility.ToJson(msg));
         }
+
+        var spectatorWrapper = new TurnStartData
+        {
+            turnPlayerId = playerId,
+            playCount = 1,
+            stateJson = SerializeGameState(state, state.playerA.playerId)
+        };
+        var spectatorMsg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_TURN_START,
+            gameId = state.gameId,
+            turnPlayerId = playerId,
+            data = JsonUtility.ToJson(spectatorWrapper)
+        };
+        _server.SendToSpectators(state.roomId, JsonUtility.ToJson(spectatorMsg));
     }
 
     private void HandlePlayCard(Server.ClientConnection connection, NetworkMessage message)
@@ -410,10 +437,11 @@ public class GameManager
                 shield = stats.shield,
                 heal = stats.heal,
                 hpLoss = stats.hpLoss,
-                playerAScore = state.playerA.score,
-                playerBScore = state.playerB.score,
+                playerAHp = state.playerA.hp,
+                playerBHp = state.playerB.hp,
                 stateJson = SerializeGameState(state, targetId),
-                pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0
+                pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0,
+                revealedCardId = state.lastRevealedCardId
             };
 
             var resolveMsg = new NetworkMessage
@@ -425,7 +453,33 @@ public class GameManager
             _server.SendToClientById(targetId, JsonUtility.ToJson(resolveMsg));
         }
 
-        Debug.Log($"[GameManager] Resolved: P={stats.physicalDamage} M={stats.magicDamage} T={stats.trueDamage} Poison={stats.poison} Shield={stats.shield} Heal={stats.heal} HPLoss={stats.hpLoss} | Score A={state.playerA.score} B={state.playerB.score}");
+        {
+            var spectatorResultData = new ResolveDTO
+            {
+                cardId = resolvedCardId,
+                physicalDamage = stats.physicalDamage,
+                magicDamage = stats.magicDamage,
+                trueDamage = stats.trueDamage,
+                poison = stats.poison,
+                shield = stats.shield,
+                heal = stats.heal,
+                hpLoss = stats.hpLoss,
+                playerAHp = state.playerA.hp,
+                playerBHp = state.playerB.hp,
+                stateJson = SerializeGameState(state, state.playerA.playerId),
+                pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0,
+                revealedCardId = state.lastRevealedCardId
+            };
+            var resolveMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_RESOLVE,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(spectatorResultData)
+            };
+            _server.SendToSpectators(state.roomId, JsonUtility.ToJson(resolveMsg));
+        }
+
+        Debug.Log($"[GameManager] Resolved: P={stats.physicalDamage} M={stats.magicDamage} T={stats.trueDamage} Poison={stats.poison} Shield={stats.shield} Heal={stats.heal} HPLoss={stats.hpLoss} | HP A={state.playerA.hp} B={state.playerB.hp}");
     }
 
     private void HandleEndTurn(Server.ClientConnection connection, NetworkMessage message)
@@ -451,6 +505,13 @@ public class GameManager
 
         TrimProcessedSeqs(connection.Id);
 
+        if (state.phase == GamePhase.Supply)
+        {
+            StartSupplyFlow(state);
+            SendAck(connection, message.seq);
+            return;
+        }
+
         if (state.phase == GamePhase.Ended)
         {
             SendGameEnd(state);
@@ -468,7 +529,16 @@ public class GameManager
     {
         var currentPlayer = state.GetPlayer(state.currentTurnPlayerId);
         bool hasCards = currentPlayer != null && currentPlayer.handCardIds != null && currentPlayer.handCardIds.Count > 0;
-        if (currentPlayer != null && (currentPlayer.playCount <= 0 || !hasCards))
+        if (currentPlayer != null && currentPlayer.playCount <= 0 && hasCards && CancelSystem.HasCancelInHand(currentPlayer, state))
+        {
+            var playCardReqMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_PLAY_CARD_REQUEST,
+                gameId = state.gameId
+            };
+            _server.SendToClientById(state.currentTurnPlayerId, JsonUtility.ToJson(playCardReqMsg));
+        }
+        else if (currentPlayer != null && (currentPlayer.playCount <= 0 || !hasCards))
         {
             var endTurnReqMsg = new NetworkMessage
             {
@@ -501,8 +571,8 @@ public class GameManager
         {
             winnerPlayerId = winnerId,
             winnerPlayerName = winnerName,
-            playerAScore = state.playerA.score,
-            playerBScore = state.playerB.score
+            playerAScore = state.playerA.hp,
+            playerBScore = state.playerB.hp
         };
 
         var msg = new NetworkMessage
@@ -514,7 +584,9 @@ public class GameManager
 
         BroadcastToPlayers(state, msg);
 
-        Debug.Log($"[GameManager] Game {state.gameId} ended. Winner: {winnerName} | A={state.playerA.score} B={state.playerB.score}");
+        _server.SendToSpectators(state.roomId, JsonUtility.ToJson(msg));
+
+        Debug.Log($"[GameManager] Game {state.gameId} ended. Winner: {winnerName} | A={state.playerA.hp} B={state.playerB.hp}");
 
         lock (_lock)
         {
@@ -544,6 +616,7 @@ public class GameManager
         };
         _server.SendToClientById(state.playerA.playerId, JsonUtility.ToJson(msgPlayerA));
         _server.SendToClientById(state.playerB.playerId, JsonUtility.ToJson(msgPlayerB));
+        _server.SendToSpectators(state.roomId, JsonUtility.ToJson(msgPlayerA));
     }
 
     private string SerializeGameState(GameState state, int targetPlayerId)
@@ -557,7 +630,8 @@ public class GameManager
             sharedDrawPileCount = state.sharedDrawPileCardIds?.Count ?? 0,
             playerA = PlayerStateToData(state.playerA, targetPlayerId),
             playerB = PlayerStateToData(state.playerB, targetPlayerId),
-            fieldCardId = state.fieldCardId
+            fieldCardId = state.fieldCardId,
+            gameStage = state.gameStage
         };
         return JsonUtility.ToJson(data);
     }
@@ -571,14 +645,17 @@ public class GameManager
         {
             playerId = player.playerId,
             playerName = player.playerName,
-            score = player.score,
+            hp = player.hp,
             handCardCount = player.handCardIds?.Count ?? 0,
             handCardIds = (player.playerId == targetPlayerId) ? player.handCardIds : _emptyCardIds,
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
             playCount = player.playCount,
             damageTakenLastTurn = player.damageTakenLastTurn,
             buffs = player.buffs,
-            nullifySpecialThisTurn = player.nullifySpecialThisTurn
+            nullifySpecialThisTurn = player.nullifySpecialThisTurn,
+            damageDealtThisTurn = player.damageDealtThisTurn,
+            cardsPlayedThisTurn = player.cardsPlayedThisTurn,
+            lastPlayedWasResponded = player.lastPlayedWasResponded
         };
     }
 
@@ -707,6 +784,13 @@ public class GameManager
             if (GameLogic.GetEffectiveKeywords(pendingCard, player).HasFlag(CardKeyword.Instant))
                 GameLogic.ProcessInstantKeyword(state, player, opponent);
 
+            opponent.hp -= 3;
+            if (opponent.hp < 0) opponent.hp = 0;
+            opponent.damageTakenThisTurn += 3;
+
+            if (state.playerA.hp <= 0 || state.playerB.hp <= 0)
+                state.phase = GamePhase.Ended;
+
             var finalStats = new GameStats();
             finalStats.SetPhysicalDamage(3);
             SendResolveResult(state, finalStats, resolvedCardId);
@@ -768,6 +852,13 @@ public class GameManager
             int resolvedCardId = state.pendingCardId;
             var stats = GameLogic.ResolveCard(state);
 
+            if (state.pendingRevealChoiceActive)
+            {
+                SendRevealChoiceRequest(state);
+                SendAck(connection, message.seq);
+                return;
+            }
+
             SendResolveResult(state, stats, resolvedCardId);
         }
 
@@ -787,6 +878,41 @@ public class GameManager
             return;
         }
 
+        if (state.phase == GamePhase.Supply)
+        {
+            if (connection.PlayerId == state.playerA.playerId)
+                state.supplyResolveCompleteFromPlayerA = true;
+            else if (connection.PlayerId == state.playerB.playerId)
+                state.supplyResolveCompleteFromPlayerB = true;
+
+            if (state.supplyResolveCompleteFromPlayerA && state.supplyResolveCompleteFromPlayerB)
+            {
+                GameLogic.MarkSupplyPointUsed(state, state.supplyIndex);
+                state.supplyIndex = 0;
+                state.supplyResolveCompleteFromPlayerA = false;
+                state.supplyResolveCompleteFromPlayerB = false;
+
+                int nextSupply = GameLogic.PopNextSupplyPoint(state);
+                if (nextSupply > 0)
+                {
+                    GameLogic.InitializeSupplyPhase(state, nextSupply);
+                    SendStateUpdate(state);
+                    SendSupplyChoiceRequest(state, nextSupply);
+                }
+                else
+                {
+                    CompleteSupplyFlow(state);
+                }
+            }
+            else
+            {
+                SendStateUpdate(state);
+            }
+
+            SendAck(connection, message.seq);
+            return;
+        }
+
         if (connection.PlayerId == state.playerA.playerId)
             state.resolveCompleteFromPlayerA = true;
         else if (connection.PlayerId == state.playerB.playerId)
@@ -801,6 +927,13 @@ public class GameManager
 
             if (state.phase == GamePhase.DiscardSelect)
             {
+                SendAck(connection, message.seq);
+                return;
+            }
+
+            if (state.phase == GamePhase.Ended)
+            {
+                SendGameEnd(state);
                 SendAck(connection, message.seq);
                 return;
             }
@@ -858,6 +991,219 @@ public class GameManager
         }
     }
 
+    private void StartSupplyFlow(GameState state)
+    {
+        var nextSupply = GameLogic.PopNextSupplyPoint(state);
+        if (nextSupply <= 0) return;
+
+        GameLogic.InitializeSupplyPhase(state, nextSupply);
+        SendStateUpdate(state);
+
+        SendSupplyChoiceRequest(state, nextSupply);
+    }
+
+    private void SendSupplyChoiceRequest(GameState state, int supplyIndex)
+    {
+        var options = GetSupplyChoiceOptions(supplyIndex);
+
+        for (int i = 0; i < 2; i++)
+        {
+            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
+
+            var choiceInfo = new ChoiceRequestInfo
+            {
+                cardId = -supplyIndex,
+                cardName = "补给点 " + supplyIndex,
+                cardType = 0,
+                options = options,
+                supplyIndex = supplyIndex
+            };
+
+            var choiceMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_CHOICE_REQUEST,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(choiceInfo)
+            };
+
+            _server.SendToClientById(targetId, JsonUtility.ToJson(choiceMsg));
+        }
+    }
+
+    private List<ClientChoiceOption> GetSupplyChoiceOptions(int supplyIndex)
+    {
+        switch (supplyIndex)
+        {
+            case 1:
+                return new List<ClientChoiceOption>
+                {
+                    new ClientChoiceOption { description = "弃置一张手牌, 抽两张牌", effects = null },
+                    new ClientChoiceOption { description = "血量+4", effects = null },
+                    new ClientChoiceOption { description = "获得效果[瞬]: 你的下一个回合不会被响应", effects = null }
+                };
+            case 2:
+            case 3:
+                return new List<ClientChoiceOption>
+                {
+                    new ClientChoiceOption { description = "再抽一张牌", effects = null },
+                    new ClientChoiceOption { description = "血量+3", effects = null }
+                };
+            case 4:
+                return new List<ClientChoiceOption>
+                {
+                    new ClientChoiceOption { description = "获得效果[石鬼面]: 造成伤害时回复等量生命", effects = null },
+                    new ClientChoiceOption { description = "再抽二张牌", effects = null }
+                };
+            default:
+                return new List<ClientChoiceOption>();
+        }
+    }
+
+    private void SendRevealChoiceRequest(GameState state)
+    {
+        var opponent = state.GetOpponent(state.pendingRevealChoiceByPlayerId);
+        int count = opponent?.handCardIds?.Count ?? 0;
+        var options = new List<ClientChoiceOption>();
+        for (int i = 0; i < count; i++)
+            options.Add(new ClientChoiceOption { description = "" });
+
+        var choiceInfo = new ChoiceRequestInfo
+        {
+            cardId = state.pendingRevealChoiceCardId,
+            cardName = "最后的绿宝石水花",
+            cardType = (int)CardType.Spell,
+            options = options,
+            revealMode = true
+        };
+
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_CHOICE_REQUEST,
+            gameId = state.gameId,
+            data = JsonUtility.ToJson(choiceInfo)
+        };
+        _server.SendToClientById(state.pendingRevealChoiceByPlayerId, JsonUtility.ToJson(msg));
+    }
+
+    private void HandleChoiceSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (state.pendingRevealChoiceActive)
+        {
+            if (connection.PlayerId != state.pendingRevealChoiceByPlayerId)
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+            state.revealChoiceIndex = message.choiceIndex;
+            state.pendingRevealChoiceActive = false;
+            int resolvedCardId = state.pendingCardId;
+            var stats = GameLogic.ResolveCard(state);
+            SendResolveResult(state, stats, resolvedCardId);
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (state.phase != GamePhase.Supply)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (connection.PlayerId == state.playerA.playerId)
+        {
+            if (state.supplyPlayerAChoice < 0)
+                state.supplyPlayerAChoice = message.choiceIndex;
+        }
+        else if (connection.PlayerId == state.playerB.playerId)
+        {
+            if (state.supplyPlayerBChoice < 0)
+                state.supplyPlayerBChoice = message.choiceIndex;
+        }
+
+        if (state.supplyPlayerAChoice >= 0 && state.supplyPlayerBChoice >= 0)
+        {
+            SendSupplyResolve(state);
+        }
+        else
+        {
+            SendStateUpdate(state);
+        }
+
+        SendAck(connection, message.seq);
+    }
+
+    private void SendSupplyResolve(GameState state)
+    {
+        GameLogic.ApplySupplyChoiceEffect(state, state.supplyIndex, state.playerA.playerId, state.supplyPlayerAChoice);
+        GameLogic.ApplySupplyChoiceEffect(state, state.supplyIndex, state.playerB.playerId, state.supplyPlayerBChoice);
+
+        state.supplyResolveCompleteFromPlayerA = false;
+        state.supplyResolveCompleteFromPlayerB = false;
+
+        for (int i = 0; i < 2; i++)
+        {
+            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
+            int myChoice = i == 0 ? state.supplyPlayerAChoice : state.supplyPlayerBChoice;
+            int opponentChoice = i == 0 ? state.supplyPlayerBChoice : state.supplyPlayerAChoice;
+
+            var resolveData = new ResolveDTO
+            {
+                cardId = -state.supplyIndex,
+                physicalDamage = 0,
+                magicDamage = 0,
+                trueDamage = 0,
+                poison = 0,
+                shield = 0,
+                heal = 0,
+                hpLoss = 0,
+                playerAHp = state.playerA.hp,
+                playerBHp = state.playerB.hp,
+                stateJson = SerializeGameState(state, targetId),
+                pendingDiscardCount = 0,
+                supplyIndex = state.supplyIndex,
+                supplyYourChoice = myChoice,
+                supplyOpponentChoice = opponentChoice
+            };
+
+            var resolveMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_RESOLVE,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(resolveData)
+            };
+            _server.SendToClientById(targetId, JsonUtility.ToJson(resolveMsg));
+        }
+    }
+
+    private void CompleteSupplyFlow(GameState state)
+    {
+        state.phase = GamePhase.Playing;
+        string error;
+        GameLogic.CompleteTurnTransition(state, out error);
+        SendStateUpdate(state);
+
+        if (state.phase == GamePhase.Ended)
+        {
+            SendGameEnd(state);
+        }
+        else
+        {
+            SendTurnStart(state, state.currentTurnPlayerId);
+            SendActionRequestToTurnPlayer(state);
+        }
+    }
+
     [Serializable]
     private class InitialDrawData
     {
@@ -900,6 +1246,7 @@ public class GameManager
         public PlayerStateData playerA;
         public PlayerStateData playerB;
         public int fieldCardId;
+        public int gameStage;
     }
 
     [Serializable]
@@ -907,7 +1254,7 @@ public class GameManager
     {
         public int playerId;
         public string playerName;
-        public int score;
+        public int hp;
         public int handCardCount;
         public List<int> handCardIds;
         public int discardPileCount;
@@ -915,5 +1262,8 @@ public class GameManager
         public int damageTakenLastTurn;
         public List<PlayerBuff> buffs;
         public bool nullifySpecialThisTurn;
+        public bool damageDealtThisTurn;
+        public int cardsPlayedThisTurn;
+        public bool lastPlayedWasResponded;
     }
 }

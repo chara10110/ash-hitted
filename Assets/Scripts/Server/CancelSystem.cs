@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+
+public static class CancelSystem
+{
+    public static bool EvaluateCancelCondition(GameState state, GamePlayerState player, GameCard card)
+    {
+        if (card == null || string.IsNullOrEmpty(card.cancelCondition)) return false;
+        return card.cancelCondition switch
+        {
+            "damage_dealt" => CheckDamageDealt(player),
+            "played_two_cards" => CheckPlayedTwoCards(player),
+            "last_responded" => CheckLastResponded(player),
+            _ => false
+        };
+    }
+
+    private static bool CheckDamageDealt(GamePlayerState player)
+    {
+        return player != null && player.damageDealtThisTurn;
+    }
+
+    private static bool CheckPlayedTwoCards(GamePlayerState player)
+    {
+        return player != null && player.cardsPlayedThisTurn >= 2;
+    }
+
+    private static bool CheckLastResponded(GamePlayerState player)
+    {
+        return player != null && player.lastPlayedWasResponded;
+    }
+
+    public static bool HasCancelInHand(GamePlayerState player, GameState state)
+    {
+        if (player == null || player.handCardIds == null) return false;
+        foreach (int cardId in player.handCardIds)
+        {
+            var card = CardLibrary.GetCardById(cardId);
+            if (card == null || !card.keyword.HasFlag(CardKeyword.Cancel)) continue;
+            if (IsCardDisabledByField(state, card)) continue;
+            if (EvaluateCancelCondition(state, player, card)) return true;
+        }
+        return false;
+    }
+
+    public static List<int> GetCancelableHandIndices(GamePlayerState player, GameState state)
+    {
+        var result = new List<int>();
+        if (player == null || player.handCardIds == null) return result;
+        for (int i = 0; i < player.handCardIds.Count; i++)
+        {
+            int cardId = player.handCardIds[i];
+            var card = CardLibrary.GetCardById(cardId);
+            if (card == null || !card.keyword.HasFlag(CardKeyword.Cancel)) continue;
+            if (IsCardDisabledByField(state, card)) continue;
+            if (EvaluateCancelCondition(state, player, card)) result.Add(i);
+        }
+        return result;
+    }
+
+    private static bool IsCardDisabledByField(GameState state, GameCard card)
+    {
+        if (state == null || card == null || state.fieldCardId == 0) return false;
+        var fieldCard = CardLibrary.GetCardById(state.fieldCardId);
+        if (fieldCard == null) return false;
+        if (string.IsNullOrEmpty(fieldCard.keywordParam)) return false;
+        return card.cardType == CardLibrary.ParseCardTypeFromKeyword(fieldCard.keywordParam);
+    }
+}

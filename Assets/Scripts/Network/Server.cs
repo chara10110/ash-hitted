@@ -288,7 +288,7 @@ public partial class Server : MainThreadDispatcher
             connection.Send(JsonUtility.ToJson(new NetworkMessage
             {
                 type = NetworkMessage.TYPE_ERROR,
-                msg = "已在房间中，无法创建新房间"
+                msg = "已在房间中,无法创建新房间"
             }));
             return;
         }
@@ -328,7 +328,7 @@ public partial class Server : MainThreadDispatcher
 
         if (connection.HasRoomId)
         {
-            SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "已在房间中，无法加入其他房间");
+            SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "已在房间中,无法加入其他房间");
             return;
         }
 
@@ -379,7 +379,7 @@ public partial class Server : MainThreadDispatcher
 
         if (connection.HasRoomId)
         {
-            SendRoomResult(connection, NetworkMessage.TYPE_SPECTATE_ROOM_RESULT, false, "已在房间中，无法观战其他房间");
+            SendRoomResult(connection, NetworkMessage.TYPE_SPECTATE_ROOM_RESULT, false, "已在房间中,无法观战其他房间");
             return;
         }
 
@@ -615,6 +615,19 @@ public partial class Server : MainThreadDispatcher
             lock (_lock)
             {
                 return _clients.Count;
+            }
+        }
+    }
+
+    public void SendToSpectators(int roomId, string jsonMessage)
+    {
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(roomId, out var room)) return;
+            var spectatorIds = room.GetSpectatorIds();
+            foreach (var id in spectatorIds)
+            {
+                SendToClientById(id, jsonMessage);
             }
         }
     }

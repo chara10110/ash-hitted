@@ -20,7 +20,8 @@ public enum CardKeyword
     Instant  = 4,
     Return   = 8,
     Choice   = 16,
-    Field    = 32
+    Field    = 32,
+    Cancel   = 64
 }
 
 [Serializable]
@@ -52,6 +53,7 @@ public class GameCard
     public bool grantBuffsToOpponent;
     public List<CardEffect> enhanceEffects;
     public string enhanceCondition;
+    public string cancelCondition;
     public bool mustPlayFirst;
 
     public int GetEffectValue(string key)
@@ -90,6 +92,7 @@ public class GameCard
             grantBuffsToOpponent = this.grantBuffsToOpponent,
             enhanceEffects = this.enhanceEffects,
             enhanceCondition = this.enhanceCondition,
+            cancelCondition = this.cancelCondition,
             mustPlayFirst = this.mustPlayFirst
         };
         return clone;

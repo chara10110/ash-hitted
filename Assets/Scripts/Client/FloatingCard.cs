@@ -6,18 +6,18 @@ public class FloatingCard : MonoBehaviour
     public static bool Enabled = false;
 
     [Header("Float Settings")]
-    [SerializeField] private float _floatAmplitude = 1.5f;
+    [SerializeField] private float _floatAmplitude = 3f;
     [SerializeField] private float _floatPeriodMin = 3f;
     [SerializeField] private float _floatPeriodMax = 4.5f;
 
     [Header("Shadow Settings")]
-    [SerializeField] private Vector2 _shadowOffsetMin = new Vector2(2f, -2f);
-    [SerializeField] private Vector2 _shadowOffsetMax = new Vector2(4f, -4f);
+    [SerializeField] private Vector2 _shadowOffsetMin = new Vector2(4f, -4f);
+    [SerializeField] private Vector2 _shadowOffsetMax = new Vector2(7f, -7f);
     [SerializeField] private float _shadowAlphaMin = 0.15f;
     [SerializeField] private float _shadowAlphaMax = 0.25f;
 
     [Header("Border Glow")]
-    [SerializeField] private float _borderGlowExtend = 12f;
+    [SerializeField] private float _borderGlowExtend = 22f;
     [SerializeField] private float _borderBreathPeriod = 2.2f;
     [SerializeField] private float _borderAlphaMin = 0.7f;
     [SerializeField] private float _borderAlphaMax = 1.0f;
@@ -205,8 +205,8 @@ public class FloatingCard : MonoBehaviour
         tex.wrapMode = TextureWrapMode.Clamp;
 
         Color glowColor = new Color(1f, 0.35f, 0.02f);
-        float inFadeTex = 10f;
-        float outGlowTex = 14f;
+        float inFadeTex = 18f;
+        float outGlowTex = 25f;
         float borderPeakTex = 1.5f;
 
         Color[] pixels = new Color[size * size];
@@ -297,8 +297,8 @@ public class FloatingCard : MonoBehaviour
 
         float cardW = _rectTransform.sizeDelta.x;
         float cardH = _rectTransform.sizeDelta.y;
-        if (cardW < 1f) cardW = 100f;
-        if (cardH < 1f) cardH = 130f;
+        if (cardW < 1f) cardW = 180f;
+        if (cardH < 1f) cardH = 234f;
 
         _borderGlowGo = new GameObject("BorderGlow", typeof(RectTransform), typeof(Image));
         _borderGlowGo.transform.SetParent(transform, false);
@@ -336,7 +336,7 @@ public class FloatingCard : MonoBehaviour
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(6f, 6f);
+            rt.sizeDelta = new Vector2(11f, 11f);
             var img = go.GetComponent<Image>();
             img.sprite = GetOrCreateGlowParticleSprite();
             img.raycastTarget = false;
@@ -350,7 +350,7 @@ public class FloatingCard : MonoBehaviour
                 go = go, rt = rt, img = img,
                 phase = Random.Range(0f, Mathf.PI * 2f),
                 speed = Random.Range(0.6f, 1.4f),
-                orbitRadius = Random.Range(8f, 24f),
+                orbitRadius = Random.Range(14f, 43f),
                 baseAngle = angle
             };
         }
@@ -373,8 +373,8 @@ public class FloatingCard : MonoBehaviour
         float t = 0f;
         float cardW = _rectTransform.sizeDelta.x;
         float cardH = _rectTransform.sizeDelta.y;
-        if (cardW < 1f) cardW = 100f;
-        if (cardH < 1f) cardH = 130f;
+        if (cardW < 1f) cardW = 180f;
+        if (cardH < 1f) cardH = 234f;
         float hw = cardW * 0.5f;
         float hh = cardH * 0.5f;
 
@@ -403,12 +403,12 @@ public class FloatingCard : MonoBehaviour
 
                     float pPhase = p.phase + t * p.speed;
                     float angle = p.baseAngle + Mathf.Sin(pPhase * 0.7f) * 0.6f;
-                    float r = hw + p.orbitRadius + Mathf.Sin(pPhase * 1.3f) * 6f;
+                    float r = hw + p.orbitRadius + Mathf.Sin(pPhase * 1.3f) * 11f;
                     float x = Mathf.Cos(angle) * r;
                     float y = Mathf.Sin(angle) * r * (hh / hw);
 
                     float vertPhase = pPhase * 1.7f;
-                    float vertOffset = Mathf.Sin(vertPhase) * 8f;
+                    float vertOffset = Mathf.Sin(vertPhase) * 14f;
                     y += vertOffset;
 
                     p.rt.anchoredPosition = new Vector2(x, y);
@@ -419,7 +419,7 @@ public class FloatingCard : MonoBehaviour
                     p.img.color = pc;
 
                     float sz = 1f + Mathf.Sin(pPhase * 2f) * 0.5f;
-                    p.rt.sizeDelta = new Vector2(6f * sz, 6f * sz);
+                    p.rt.sizeDelta = new Vector2(11f * sz, 11f * sz);
                 }
             }
 

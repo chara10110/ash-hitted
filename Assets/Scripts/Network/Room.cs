@@ -70,6 +70,16 @@ public partial class Server
             return ids;
         }
 
+        public List<int> GetSpectatorIds()
+        {
+            var ids = new List<int>();
+            foreach (var s in _spectators)
+            {
+                if (s != null && s.IsLoggedIn) ids.Add(s.PlayerId);
+            }
+            return ids;
+        }
+
         public List<string> GetPlayerNames()
         {
             var names = new List<string>();

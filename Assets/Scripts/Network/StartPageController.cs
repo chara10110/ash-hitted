@@ -20,6 +20,13 @@ public class StartPageController : MonoBehaviour
     private bool _settingsOpen;
     private Coroutine _settingsCoroutine;
 
+    [Header("更多选项面板(展开/收起)")]
+    [SerializeField] private Button _moreOptionsButton;
+    [SerializeField] private RectTransform _moreOptionsPanel;
+    private float _moreOptionsPanelDefaultHeight;
+    private bool _moreOptionsOpen;
+    private Coroutine _moreOptionsCoroutine;
+
     [Header("网络设置弹窗")]
     [SerializeField] private Button _networkButton;
     [SerializeField] private GameObject _networkPopup;
@@ -48,8 +55,21 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _loginCloseButton;
     [SerializeField] private TMP_Text _loginStatusText;
 
+    [Header("过渡页面")]
+    [SerializeField] private TransitionOverlay _transitionOverlay;
+
     [Header("下一页面")]
     [SerializeField] private GameObject _nextPage;
+
+    [Header("启动序列(封面渐入)")]
+    [SerializeField] private Graphic _titleImage;
+    [SerializeField] private CanvasGroup _backgroundGroup;
+    [SerializeField] private CanvasGroup _uiGroup;
+    [SerializeField] private float _titleFadeDuration = 1.2f;
+    [SerializeField] private float _bgDelay = 0.6f;
+    [SerializeField] private float _bgFadeDuration = 1.5f;
+    [SerializeField] private float _uiDelay = 0.4f;
+    [SerializeField] private float _uiFadeDuration = 0.8f;
 
     private bool _connectionFailed;
     private bool _authFailed;
@@ -69,9 +89,9 @@ public class StartPageController : MonoBehaviour
         ShowStartPage();
         ActivateAllCanvases();
         ApplyStyles();
-        AudioManager.PlayLoginMusic();
 
         BindSettingsButton();
+        BindMoreOptionsButton();
         BindNetworkPopup();
         BindRegisterPopup();
         BindLoginPopup();
@@ -80,6 +100,13 @@ public class StartPageController : MonoBehaviour
         _panelDefaultHeight = _settingsPanel.sizeDelta.y;
         _settingsPanel.gameObject.SetActive(false);
         _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
+
+        if (_moreOptionsPanel != null)
+        {
+            _moreOptionsPanelDefaultHeight = _moreOptionsPanel.sizeDelta.y;
+            _moreOptionsPanel.gameObject.SetActive(false);
+            _moreOptionsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
+        }
 
         HidePopup(_networkPopup);
         HidePopup(_registerPopup);
@@ -104,9 +131,70 @@ public class StartPageController : MonoBehaviour
     private void ShowStartPage()
     {
         var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
-        cg.alpha = 0f;
+        cg.alpha = 1f;
         gameObject.SetActive(true);
-        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
+
+        if (_titleImage != null)
+        {
+            var c = _titleImage.color;
+            c.a = 0f;
+            _titleImage.color = c;
+            _titleImage.raycastTarget = false;
+        }
+        if (_backgroundGroup != null)
+        {
+            _backgroundGroup.alpha = 0f;
+            _backgroundGroup.blocksRaycasts = false;
+        }
+        if (_uiGroup != null)
+        {
+            _uiGroup.alpha = 0f;
+            _uiGroup.blocksRaycasts = false;
+        }
+
+        StartCoroutine(StartupSequenceRoutine());
+    }
+
+    private IEnumerator StartupSequenceRoutine()
+    {
+        if (_titleImage != null)
+            yield return StartCoroutine(FadeInGraphic(_titleImage, _titleFadeDuration));
+
+        yield return new WaitForSeconds(_bgDelay);
+
+        AudioManager.PlayLoginMusic();
+        if (_backgroundGroup != null)
+        {
+            _backgroundGroup.alpha = 0f;
+            _backgroundGroup.gameObject.SetActive(true);
+            StartCoroutine(UIAnimationHelper.FadeIn(_backgroundGroup, _bgFadeDuration));
+        }
+
+        yield return new WaitForSeconds(_bgFadeDuration + _uiDelay);
+
+        if (_uiGroup != null)
+        {
+            _uiGroup.alpha = 0f;
+            _uiGroup.gameObject.SetActive(true);
+            _uiGroup.blocksRaycasts = true;
+            yield return UIAnimationHelper.FadeIn(_uiGroup, _uiFadeDuration);
+        }
+    }
+
+    private IEnumerator FadeInGraphic(Graphic graphic, float duration)
+    {
+        float elapsed = 0f;
+        Color c = graphic.color;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
+            c.a = Mathf.Lerp(0f, 1f, t);
+            graphic.color = c;
+            yield return null;
+        }
+        c.a = 1f;
+        graphic.color = c;
     }
 
     private void ActivateAllCanvases()
@@ -143,6 +231,33 @@ public class StartPageController : MonoBehaviour
             _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
             {
                 _settingsPanel.gameObject.SetActive(false);
+            }));
+        }
+    }
+
+    private void BindMoreOptionsButton()
+    {
+        if (_moreOptionsButton == null || _moreOptionsPanel == null) return;
+        _moreOptionsButton.onClick.AddListener(ToggleMoreOptions);
+    }
+
+    private void ToggleMoreOptions()
+    {
+        _moreOptionsOpen = !_moreOptionsOpen;
+
+        if (_moreOptionsCoroutine != null)
+            StopCoroutine(_moreOptionsCoroutine);
+
+        if (_moreOptionsOpen)
+        {
+            _moreOptionsPanel.gameObject.SetActive(true);
+            _moreOptionsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_moreOptionsPanel, 0f, _moreOptionsPanelDefaultHeight, _expandDuration));
+        }
+        else
+        {
+            _moreOptionsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_moreOptionsPanel, _moreOptionsPanelDefaultHeight, 0f, _expandDuration, () =>
+            {
+                _moreOptionsPanel.gameObject.SetActive(false);
             }));
         }
     }
@@ -325,7 +440,7 @@ public class StartPageController : MonoBehaviour
             {
                 _isAutoLogin = false;
                 if (_hintText != null)
-                    _hintText.text = $"欢迎回来，{_loginController.PlayerName}";
+                    _hintText.text = $"欢迎回来,{_loginController.PlayerName}";
                 return;
             }
         }
@@ -409,8 +524,21 @@ public class StartPageController : MonoBehaviour
     private void ProceedToNextPage()
     {
         AudioManager.PlayLobbyMusic(AudioManager.SwitchDelay);
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoProceedToNextPage);
+        }
+        else
+        {
+            DoProceedToNextPage();
+        }
+    }
+
+    private void DoProceedToNextPage()
+    {
         if (_nextPage != null)
         {
+            AudioManager.PlayLobbyEnterSFX();
             LobbyController.SetSharedClient(_loginController != null ? _loginController.Client : null);
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
@@ -418,7 +546,7 @@ public class StartPageController : MonoBehaviour
         }
         else
         {
-            Debug.LogError("[StartPage] _nextPage 未赋值！请在 Inspector 中将大厅页面拖入 StartPageController 的 Next Page 字段");
+            Debug.LogError("[StartPage] _nextPage 未赋值! 请在 Inspector 中将大厅页面拖入 StartPageController 的 Next Page 字段");
             ShowLoginStatus("系统错误: 缺少大厅页面, 请检查场景设置");
             if (_hintText != null) _hintText.text = "请在Inspector设置 Next Page";
         }
@@ -504,11 +632,27 @@ public class StartPageController : MonoBehaviour
 
     private void ApplyStyles()
     {
-        UIStyleConfig.ApplyTextStyle(_hintText, isTitle: true);
-
         StylePopup(_networkPopup);
         StylePopup(_registerPopup);
         StylePopup(_loginPopup);
+
+        UIHelper.ApplyButtonFeedback(_settingsButton);
+        UIHelper.ApplyButtonFeedback(_moreOptionsButton);
+        UIHelper.ApplyButtonFeedback(_networkButton);
+        UIHelper.ApplyButtonFeedback(_networkSaveButton);
+        UIHelper.ApplyButtonFeedback(_networkCloseButton);
+        UIHelper.ApplyButtonFeedback(_registerButton);
+        UIHelper.ApplyButtonFeedback(_registerSaveButton);
+        UIHelper.ApplyButtonFeedback(_registerCloseButton);
+        UIHelper.ApplyButtonFeedback(_loginButton);
+        UIHelper.ApplyButtonFeedback(_loginSaveButton);
+        UIHelper.ApplyButtonFeedback(_loginCloseButton);
+
+        if (_moreOptionsPanel != null)
+        {
+            var img = _moreOptionsPanel.GetComponent<Image>();
+            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+        }
     }
 
     private void StylePopup(GameObject popup)
@@ -526,22 +670,15 @@ public class StartPageController : MonoBehaviour
             rt.pivot = new Vector2(0.5f, 0.5f);
         }
 
-        var cg = UIHelper.GetOrAddCanvasGroup(popup);
-
-        var texts = popup.GetComponentsInChildren<TMP_Text>(true);
-        foreach (var t in texts) UIStyleConfig.ApplyTextStyle(t);
-
         var inputs = popup.GetComponentsInChildren<TMP_InputField>(true);
         foreach (var input in inputs)
         {
-            if (input.textComponent != null) UIStyleConfig.ApplyTextStyle(input.textComponent);
             if (input.placeholder != null)
             {
                 var placeholderText = input.placeholder.GetComponent<TMP_Text>();
                 if (placeholderText != null)
                 {
                     placeholderText.color = UIStyleConfig.SecondaryTextColor;
-                    placeholderText.fontSize = UIStyleConfig.BodyFontSize;
                 }
             }
         }

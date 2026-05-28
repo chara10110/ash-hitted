@@ -23,6 +23,9 @@ public class PlayerBuff
     public int magicDamageTakenReduction;
     public bool speedTrigger;
     public int magicDamageDealtBonus;
+    public bool poisonOnDamage;
+    public bool poisonOnSpell;
+    public bool poisonImmune;
 }
 
 public static class BuffDefs
@@ -154,48 +157,89 @@ public static class BuffDefs
         return new PlayerBuff
         {
             buffName = "集中",
-            magicDamageDealtBonus = 3,
+            magicDamageDealtBonus = 1,
             physicalDamageDealtReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreatePoisonCoat()
+    {
+        return new PlayerBuff
+        {
+            buffName = "涂毒",
+            poisonOnDamage = true
+        };
+    }
+
+    public static PlayerBuff CreateInsectBreath()
+    {
+        return new PlayerBuff
+        {
+            buffName = "虫呼",
+            poisonOnSpell = true,
+            poisonImmune = true
         };
     }
 }
 
 public static class BuffSystem
 {
+    public static void AddShieldToPlayer(GamePlayerState player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+        if (player.buffs == null)
+            player.buffs = new List<PlayerBuff>();
+
+        var existing = player.buffs.Find(b => b.buffName == "盾");
+        if (existing != null)
+        {
+            existing.shieldStacks += amount;
+        }
+        else
+        {
+            player.buffs.Add(BuffDefs.CreateShield(amount));
+        }
+    }
+
     public static void ApplyBuffEffects(GameStats stats, GamePlayerState attacker, GamePlayerState defender)
     {
+        int physicalBonus = 0;
+        int magicBonus = 0;
+        int physicalReduction = 0;
+        int magicReduction = 0;
+
         if (attacker != null && attacker.buffs != null)
         {
             foreach (var buff in attacker.buffs)
             {
-                if (stats.physicalDamage > 0)
-                    stats.AddPhysicalDamage(buff.physicalDamageDealtBonus);
-                if (stats.magicDamage > 0)
-                    stats.AddMagicDamage(buff.magicDamageDealtBonus);
-                if (buff.physicalDamageDealtReduction > 0)
-                {
-                    stats.AddPhysicalDamage(-buff.physicalDamageDealtReduction);
-                    if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
-                }
-                if (buff.magicDamageDealtReduction > 0)
-                {
-                    stats.AddMagicDamage(-buff.magicDamageDealtReduction);
-                    if (stats.magicDamage < 0) stats.SetMagicDamage(0);
-                }
+                physicalBonus += buff.physicalDamageDealtBonus;
+                magicBonus += buff.magicDamageDealtBonus;
+                physicalReduction += buff.physicalDamageDealtReduction;
+                magicReduction += buff.magicDamageDealtReduction;
             }
         }
+
         if (defender != null && defender.buffs != null)
         {
             foreach (var buff in defender.buffs)
             {
-                stats.AddPhysicalDamage(-buff.physicalDamageTakenReduction);
-                stats.AddMagicDamage(-buff.magicDamageTakenReduction);
+                physicalReduction += buff.physicalDamageTakenReduction;
+                magicReduction += buff.magicDamageTakenReduction;
             }
         }
-        if (stats.physicalDamage < 0)
-            stats.SetPhysicalDamage(0);
-        if (stats.magicDamage < 0)
-            stats.SetMagicDamage(0);
+
+        if (stats.physicalDamage > 0)
+        {
+            stats.AddPhysicalDamage(physicalBonus);
+            stats.AddPhysicalDamage(-physicalReduction);
+            if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+        }
+        if (stats.magicDamage > 0)
+        {
+            stats.AddMagicDamage(magicBonus);
+            stats.AddMagicDamage(-magicReduction);
+            if (stats.magicDamage < 0) stats.SetMagicDamage(0);
+        }
     }
 
     public static void ApplyShieldBlock(GameStats stats, GamePlayerState defender)
@@ -240,7 +284,10 @@ public static class BuffSystem
             && !b.selfDamageDrawOne
             && !b.concludeTrigger
             && !b.chaosBuff
-            && !b.speedTrigger);
+            && !b.speedTrigger
+            && !b.poisonOnDamage
+            && !b.poisonOnSpell
+            && !b.poisonImmune);
     }
 
     public static void ResolvePoisonDamage(GameState state)
@@ -258,12 +305,16 @@ public static class BuffSystem
     private static void ResolvePlayerPoison(GamePlayerState player)
     {
         if (player == null || player.buffs == null) return;
+        foreach (var buff in player.buffs)
+        {
+            if (buff.poisonImmune) return;
+        }
         int totalPoison = 0;
         foreach (var buff in player.buffs)
         {
             totalPoison += buff.poisonStacks;
         }
-        player.score -= totalPoison;
-        if (player.score < 0) player.score = 0;
+        player.hp -= totalPoison;
+        if (player.hp < 0) player.hp = 0;
     }
 }

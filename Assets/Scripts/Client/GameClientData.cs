@@ -6,13 +6,16 @@ public class ClientPlayerState
 {
     public int playerId;
     public string playerName;
-    public int score;
+    public int hp;
     public int handCardCount;
     public List<int> handCardIds;
     public int discardPileCount;
     public int playCount;
     public int damageTakenLastTurn;
     public bool nullifySpecialThisTurn;
+    public bool damageDealtThisTurn;
+    public int cardsPlayedThisTurn;
+    public bool lastPlayedWasResponded;
     public List<PlayerBuff> buffs;
 }
 
@@ -27,6 +30,7 @@ public class ClientGameState
     public ClientPlayerState playerA;
     public ClientPlayerState playerB;
     public int fieldCardId;
+    public int gameStage;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {
@@ -87,4 +91,22 @@ public class ChoiceRequestInfo
     public string cardName;
     public int cardType;
     public List<ClientChoiceOption> options;
+    public int supplyIndex;
+    public bool revealMode;
+}
+
+public class GameHistoryEntry
+{
+    public int round;
+    public string type;
+    public string playerName;
+    public string description;
+
+    public GameHistoryEntry(int round, string type, string playerName, string description)
+    {
+        this.round = round;
+        this.type = type;
+        this.playerName = playerName;
+        this.description = description;
+    }
 }
