@@ -69,6 +69,10 @@ public static class CardLibrary
             new GameCard { cardId = 47, cardName = "磨蚀", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "poison_equal_opponent_shield", value = 1 } }, deckCount = 1 },
             new GameCard { cardId = 48, cardName = "布阵", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Return, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateShield(1) }, deckCount = 1 },
             new GameCard { cardId = 49, cardName = "最后的绿宝石水花", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "discard_count_damage", value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "discard_count_gte_4", enhanceEffects = new List<CardEffect> { new CardEffect { key = "reveal_opponent_card", value = 1 } }, deckCount = 1 },
+            new GameCard { cardId = 50, cardName = "大沉默术", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, keyword = CardKeyword.Response, keywordParam = "skill", deckCount = 1 },
+            new GameCard { cardId = 51, cardName = "哈", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "opponent_damaged_you_last_turn", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, deckCount = 1 },
+            new GameCard { cardId = 52, cardName = "寸劲", cardType = CardType.Action, effects = new List<CardEffect>(), deckCount = 1 },
+            new GameCard { cardId = 53, cardName = "路边的压路机", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "hp_difference", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, deckCount = 1 },
         };
 
         _cardById = new Dictionary<int, GameCard>();

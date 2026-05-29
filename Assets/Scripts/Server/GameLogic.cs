@@ -25,6 +25,8 @@ public class GamePlayerState
     public Dictionary<int, int> cardPlayCounts;
     public bool pendingSpeedBuff;
     public bool stoneMaskBuff;
+    public int nextTurnPlayCountBonus;
+    public int nextTurnPhysicalDamageBonus;
 
     public GamePlayerState()
     {
@@ -296,7 +298,10 @@ public static class GameLogic
             player.pendingSpeedBuff = false;
         }
 
-        player.playCount = 1;
+        player.playCount = 1 + player.nextTurnPlayCountBonus;
+        player.nextTurnPlayCountBonus = 0;
+        player.physicalDamageBonusThisTurn += player.nextTurnPhysicalDamageBonus;
+        player.nextTurnPhysicalDamageBonus = 0;
         state.phase = GamePhase.Playing;
         player.cardsPlayedThisTurn = 0;
         player.lastPlayedWasResponded = false;
@@ -592,9 +597,7 @@ public static class GameLogic
                         BuffSystem.ApplyBuffEffects(stats, attacker, opponent);
                         if (card.keyword.HasFlag(CardKeyword.Enhance) && EnhanceSystem.EvaluateEnhanceCondition(state, attacker, card))
                         {
-                            int multiplier = 1;
-                            if (card.enhanceCondition == "each_played" && attacker != null && attacker.cardPlayCounts != null && attacker.cardPlayCounts.TryGetValue(card.cardId, out int count))
-                                multiplier = count - 1;
+                            int multiplier = EnhanceSystem.GetEnhanceMultiplier(state, attacker, card);
                             EnhanceSystem.ApplyEnhanceEffects(stats, card, multiplier);
                         }
                         BuffSystem.ApplyShieldBlock(stats, opponent);
@@ -758,9 +761,7 @@ public static class GameLogic
 
         if (card.keyword.HasFlag(CardKeyword.Enhance) && EnhanceSystem.EvaluateEnhanceCondition(state, attacker, card))
         {
-            int multiplier = 1;
-            if (card.enhanceCondition == "each_played" && attacker != null && attacker.cardPlayCounts != null && attacker.cardPlayCounts.TryGetValue(card.cardId, out int count))
-                multiplier = count - 1;
+            int multiplier = EnhanceSystem.GetEnhanceMultiplier(state, attacker, card);
             EnhanceSystem.ApplyEnhanceEffects(stats, card, multiplier);
         }
 
@@ -925,6 +926,12 @@ public static class GameLogic
                 if (cardId == 43)
                 {
                     attacker.playCount += 1;
+                }
+
+                if (cardId == 52)
+                {
+                    attacker.nextTurnPlayCountBonus += 1;
+                    attacker.nextTurnPhysicalDamageBonus += 2;
                 }
 
                 if (card != null && card.effects != null)

@@ -8,7 +8,21 @@ public static class EnhanceSystem
             "no_damage_last_turn" => CheckNoDamageLastTurn(attacker),
             "each_played" => CheckEachPlayed(attacker, card),
             "discard_count_gte_4" => CheckDiscardCountGte4(attacker),
+            "opponent_damaged_you_last_turn" => CheckOpponentDamagedYouLastTurn(attacker),
+            "hp_difference" => CheckHpDifference(state, attacker),
             _ => false
+        };
+    }
+
+    public static int GetEnhanceMultiplier(GameState state, GamePlayerState attacker, GameCard card)
+    {
+        if (card == null || !card.keyword.HasFlag(CardKeyword.Enhance)) return 0;
+        if (!EvaluateEnhanceCondition(state, attacker, card)) return 0;
+        return card.enhanceCondition switch
+        {
+            "each_played" => attacker != null && attacker.cardPlayCounts != null && attacker.cardPlayCounts.TryGetValue(card.cardId, out int count) ? count - 1 : 0,
+            "hp_difference" => GetHpDifferenceMultiplier(state, attacker),
+            _ => 1
         };
     }
 
@@ -36,5 +50,26 @@ public static class EnhanceSystem
     private static bool CheckDiscardCountGte4(GamePlayerState player)
     {
         return player != null && player.discardPileCardIds != null && player.discardPileCardIds.Count >= 4;
+    }
+
+    private static bool CheckOpponentDamagedYouLastTurn(GamePlayerState player)
+    {
+        return player != null && player.damageTakenLastTurn > 0;
+    }
+
+    private static bool CheckHpDifference(GameState state, GamePlayerState attacker)
+    {
+        if (state == null || attacker == null) return false;
+        var opponent = state.GetOpponent(attacker.playerId);
+        if (opponent == null) return false;
+        return System.Math.Abs(attacker.hp - opponent.hp) > 0;
+    }
+
+    private static int GetHpDifferenceMultiplier(GameState state, GamePlayerState attacker)
+    {
+        if (state == null || attacker == null) return 0;
+        var opponent = state.GetOpponent(attacker.playerId);
+        if (opponent == null) return 0;
+        return System.Math.Abs(attacker.hp - opponent.hp) / 2;
     }
 }
