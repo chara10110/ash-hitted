@@ -17,6 +17,8 @@ public class ClientPlayerState
     public int cardsPlayedThisTurn;
     public bool lastPlayedWasResponded;
     public List<PlayerBuff> buffs;
+    public List<int> revealedCardIds;
+    public List<int> enhanceActiveCardIds;
 }
 
 [Serializable]
@@ -30,7 +32,7 @@ public class ClientGameState
     public ClientPlayerState playerA;
     public ClientPlayerState playerB;
     public int fieldCardId;
-    public int gameStage;
+    public string startlingDanceNotification;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {
@@ -82,6 +84,7 @@ public class ClientChoiceOption
 {
     public string description;
     public List<CardEffect> effects;
+    public int revealedCardId;
 }
 
 [Serializable]
@@ -91,8 +94,8 @@ public class ChoiceRequestInfo
     public string cardName;
     public int cardType;
     public List<ClientChoiceOption> options;
-    public int supplyIndex;
     public bool revealMode;
+    public List<int> revealedCardIds;
 }
 
 public class GameHistoryEntry

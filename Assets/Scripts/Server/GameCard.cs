@@ -55,6 +55,8 @@ public class GameCard
     public string enhanceCondition;
     public string cancelCondition;
     public bool mustPlayFirst;
+    public bool responseNullifies = true;
+    public bool responseOnly;
 
     public int GetEffectValue(string key)
     {
@@ -93,7 +95,9 @@ public class GameCard
             enhanceEffects = this.enhanceEffects,
             enhanceCondition = this.enhanceCondition,
             cancelCondition = this.cancelCondition,
-            mustPlayFirst = this.mustPlayFirst
+            mustPlayFirst = this.mustPlayFirst,
+            responseNullifies = this.responseNullifies,
+            responseOnly = this.responseOnly
         };
         return clone;
     }

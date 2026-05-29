@@ -1,50 +1,71 @@
 cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEffects,cancelCondition,choiceOptions,deckCount,grantBuffs,grantBuffsToOpponent,mustPlayFirst,备注
-1,欧拉,Action,Enhance,,物理伤害2,each_played,物理伤害1,,,6,,False,False,
+1,欧拉,Action,Enhance,,物理伤害2,each_played,物理伤害1,,,8,,False,False,
 2,奥术飞弹,Spell,,,,,,,,4,,False,False,
 3,木大,Action,Response,action,物理伤害1,,,,,3,,False,False,
 4,一闪,Action,Instant,,物理伤害2,,,,,3,,False,False,
-5,擂响战鼓,Skill,,,,,,,,"战鼓:物理伤害+1,物理受伤-1",5,战鼓,False,False,
+5,擂响战鼓,Skill,,,,,,,,"战鼓:物理造成+1,物理受伤-1",1,战鼓,False,False,
 6,悬壶,Spell,,,,,,,,"对手淬毒2",2,淬毒x2,True,False,
 7,不动如山,Action,,,,,,,,"护盾2",2,盾x2,False,False,
-8,唯物之光,Spell,Field,spell,,,,,,,1,,False,False,场地:禁止打出法术牌
+8,唯物之光,Spell,Field,spell,,,,,,1,,False,False,场地:禁止打出法术牌
 9,净化,Action,Choice,,,,,"1.消除自身所有效果 2.消除对方所有效果 3.消除场地",3,,False,False,
-10,偷袭,Action,Enhance,,物理伤害1,no_damage_last_turn,物理伤害2,,,1,,False,False,上回合未造成伤害则额外+2物理
+10,偷袭,Action,Enhance,,物理伤害1,no_damage_last_turn,物理伤害2,,,1,,False,False,
 11,打断施法,Spell,Response,spell,法术伤害1,,,,,3,,False,False,
 12,UT,Skill,Choice,,,,,"1.双方物理和法术伤害+1 2.双方物理和法术伤害-1",0,,False,False,不洗入牌库
-13,白金之星,Action,,,,,,,,"抽1, ""白金:欧拉获得瞬发""",1,白金,False,False,
-14,轻装上阵,Skill,,,弃牌2张并加入2张欧拉,,,,,1,,False,False,
-15,流醉拳,Action,Instant,,翻牌库顶3张并筛选,,,,,1,,False,False,
-16,枪口消音器,Skill,,,,,,,,"消音:欧拉给予护盾",1,消音,False,False,
-17,九日凌空,Skill,Choice,,不可被响应,,,,"1.对对手造成2真伤 2.自身回复2生命",1,,False,False,
-18,烈阳之子,Skill,Choice,,,,,"1.回合开始对手损失1生命 2.回合结束自身回复1生命",0,,False,False,不洗入牌库;设置场地持续效果
-19,肃穆,Action,,,回复1,,,,护盾1,1,盾x1,False,False,
-20,挥舞自然,Spell,Instant,,,,,,,"自然:回复+1,生命损失免疫",1,自然,False,False,
-21,日升之屋,Action,,,"日升之屋综合结算:对手淬毒>自身盾→拆盾等量物理;对手盾>自身毒→拆盾等量法术;对手无盾→1真伤/1法术",,,,,0,,False,False,不洗入牌库
-22,焦土郑策,Skill,,,自身生命损失2,,,,,"焦土:物理→真实,伤害+1",1,焦土,False,False,
-23,燃烧契约,Skill,,,"自身生命损失4,抽2",,,,,1,,False,False,
-24,舍吾皮肉,Action,Instant,,不可被响应/自身生命损失2,,,,,2,,False,False,
-25,断汝筋骨,Action,Instant,,弃1张牌,若弃的是瞬发则本回合出牌+1,,,,,1,,False,False,
+13,白金之星,Action,,,,抽1,,,,1,白金,False,False,欧拉获得瞬发
+14,轻装上阵,Skill,,,弃1张牌并加2张欧拉入手,,,,,1,,False,False,
+15,流醉拳,Action,Instant,,牌库顶翻3张选任意张入手余弃置,,,,,1,,False,False,
+16,枪口消音器,Skill,,,,,,,,"消音:打出欧拉时获1层盾",1,消音,False,False,
+17,九日凌空,Skill,Choice,,不可被响应,,,,"1.对对手造成2真伤 2.自身回复2HP",1,,False,False,
+18,烈阳之子,Skill,Choice,,,,,"1.回合开始对手损1HP 2.回合结束自身回1HP",0,,False,False,不洗入牌库
+19,肃穆,Action,,,,回复1,,,,1,盾x1,False,False,
+20,挥舞自然,Spell,Instant,,,,,,,"自然:回复+1,免疫HP损失",1,自然,False,False,
+21,日升之屋,Action,,,物伤=回合数 自伤=回合/2 抽牌=min(自伤,2),,,,0,,False,False,不洗入牌库
+22,焦土郑策,Skill,,,自身HP损失2,,,,"焦土:物法转真伤+1",1,焦土,False,False,
+23,燃烧契约,Skill,,,自身HP损失3/抽2,,,,1,,False,False,
+24,舍吾皮肉,Action,Instant,,不可被响应/自身HP损失2,,,,,2,,False,False,
+25,断汝筋骨,Action,Instant,,弃1张牌若为Instant则物伤3,,,,"无牌可弃时:直接3物伤",1,,False,False,
 26,枪火击溃,Action,Return,,物理伤害2,,,,,0,,False,False,不洗入牌库;打出后回手
-27,抵近射击,Action,Instant,,自身生命损失1/物理伤害3,,,,,1,,False,False,
-28,坚毅不倒,Skill,,,自身生命损失5,,,,,"坚毅:自身受伤害时抽1",1,坚毅,False,False,
+27,抵近射击,Action,Instant,,自身HP损失1/物理伤害3,,,,,1,,False,False,
+28,坚毅不倒,Skill,,,自身HP损失3,,,,"坚毅:受到HP损失时抽1",1,坚毅,False,False,
 29,今晚的康桥,Skill,Field,skill,,,,,,1,,False,False,场地:禁止打出技能牌
 30,哲学六边形,Action,Field,action,,,,,,1,,False,False,场地:禁止打出行动牌
 31,鲁莽,Action,,,物理伤害4,,,,,1,,False,True,必须优先打出
-32,我这把刀可是涂了毒的,Spell,,,自身生命损失1,,,,,"对手淬毒4",1,淬毒x4,True,False,
-33,让我看看,Skill,,,,,,,,"对手虚弱:物理/法术伤害-1",1,虚弱,True,False,
-34,终天的闭幕曲,Spell,,,,,,,,"闭幕曲:对手出牌时触发扣血",1,闭幕曲,False,False,
-35,源石病,Spell,,,法术伤害5,,,,,"自身淬毒2",1,淬毒x2,False,False,
-36,The World!,Special,,,抽1/不可被响应,,,,,1,,False,False,
-37,开摆,Skill,,,,,,,,"混乱+摆:物理/法术受伤-1",1,"混乱,摆",False,False,
-38,高速神言,Spell,,,,,,,,"混乱+极速:抽牌时多抽1张瞬发",1,"混乱,极速",False,False,
-39,偏差认知,Spell,,,抽1,,,,,"集中:法术伤害+1,物理伤害-1",1,集中,False,False,
-40,冰汽凝棘,Spell,Return,,法术伤害1,,,,,2,,False,False,打出后回手
-41,回环连击,Action,"Return, Cancel",,物理伤害1,,,damage_dealt,,2,,False,False,造成伤害时触发Cancel抽牌
-42,燃烧指节,Spell,Cancel,,按已打出卡牌数x2法术伤害,,,played_two_cards,,1,,False,False,本回合打出2张牌时触发Cancel抽牌
-43,"PUSH!",Skill,Cancel,,自身生命损失1/抽1,,,last_responded,,2,,False,False,上一张打出的是响应牌时触发Cancel抽牌
-44,蜃景,Spell,,,获盾=对手毒层数,,,,,"对手淬毒1",1,淬毒x1,True,False,
-45,涂毒,Spell,,,,,,,,"涂毒:造成伤害时追加淬毒",1,涂毒,False,False,
-46,虫之呼吸,Spell,,,,,,,,"虫呼:打出法术时淬毒,免疫淬毒",1,虫呼,False,False,
-47,磨蚀,Spell,,,毒伤=对手盾层数,,,,,1,,False,False,
-48,布阵,Spell,Return,,,,,,护盾1,1,盾x1,False,False,打出后回手
-49,最后的绿宝石水花,Spell,Enhance,,按弃牌数造成法术伤害,discard_count_gte_4,揭示对手1张手牌,,,1,,False,False,弃牌数≥4时增强:揭示对手手牌
+32,我这把刀可是涂了毒的,Spell,,,自身HP损失1,,,,"对手淬毒4",1,淬毒x4,True,False,
+33,让我看看,Skill,,,,,,,,"对手虚弱:造成物伤-1法伤-1",1,虚弱,True,False,
+34,终天的闭幕曲,Spell,,,,,,,,"闭幕曲:回合结束未造伤则对对手1法伤",1,闭幕曲,False,False,
+35,源石病,Spell,,,法术伤害5,,,,"自身淬毒2",1,淬毒x2,False,False,
+36,The World!,Special,,,抽1/不可被响应/额外回合,,,,,1,,False,False,
+37,开摆,Skill,,,,,,,"混乱+摆:物法受伤-1",1,"混乱,摆",False,False,
+38,高速神言,Spell,,,,,,,"混乱+极速:首张Action=Instant",0,"混乱,极速",False,False,不洗入牌库
+39,偏差认知,Spell,,,抽1,,,,"集中:法伤+3物伤-1",1,集中,False,False,
+40,冰汽凝棘,Spell,Return,,法术伤害1,,,,,2,,False,False,打出后回手;法伤值转化盾
+41,回环连击,Action,"Return, Cancel",,物理伤害1,,,damage_dealt,,2,,False,False,已造伤触发Cancel抽1
+42,燃烧指节,Spell,Cancel,,法伤=已出牌数×2,,,played_two_cards,,1,,False,False,≥2张触发Cancel抽1
+43,PUSH!,Skill,Cancel,,自身HP损失1/抽1,,,last_responded,,2,,False,False,被响应触发Cancel抽1
+44,蜃景,Spell,,,,,,,"盾=对手毒层数;对手淬毒1",1,淬毒x1,True,False,
+45,涂毒,Spell,,,,,,,"涂毒:造成物/法伤时给对手1淬毒",1,涂毒,False,False,
+46,虫之呼吸,Spell,,,,,,,"虫呼:用法术时叠毒;自身毒免疫",1,虫呼,False,False,
+47,磨蚀,Spell,,,对手淬毒=对手盾层数,,,,,1,,False,False,
+48,布阵,Spell,Return,,,,,"护盾1",1,盾x1,False,False,打出后回手
+49,最后的绿宝石水花,Spell,Enhance,,弃牌数法伤,discard_count_gte_4,公开对手1张手牌,,,1,,False,False,
+50,大沉默术,Spell,Response,skill,法术伤害1,,,,,2,,False,False,响应Skill
+51,哈,Action,Enhance,,物理伤害1,opponent_damaged_you_last_turn,物理伤害2,,,1,,False,False,
+52,寸劲,Action,,,,,,,,1,,False,False,
+53,路边的压路机,Action,Enhance,,物理伤害1,hp_difference,物理伤害1,,,1,,False,False,
+54,乌鸦坐飞机,Action,Enhance,,物理伤害1,skill_cards_played_this_game,物理伤害1,,,1,,False,False,
+55,蛊爆,Spell,,,立即结算对手淬毒伤害,,,,"对手淬毒1",1,淬毒x1,True,False,
+56,闪电袭击,Action,Response,card_draw,物理伤害3,,,,,1,,False,False,响应抽牌
+57,恩李格码,Skill,,,抽牌直到手牌数与对手相同,,,,,1,,False,False,
+58,紫色隐者,Skill,,,公开对手全部手牌,,,,"对手紫隐:不可反制",1,紫隐,True,False,
+59,吔屎啦你,Skill,,,选择对手手牌替换为李志银的祝福(id=60),,,,,1,,False,False,
+60,李志银的祝福,Spell,,,打出时若无其他手牌则自身1法伤,,,,,0,,False,False,不洗入牌库
+61,睿见墟谋,Skill,Choice,,猜错=2真伤 猜对=公开全部+抽2,,,,"1.行动 2.法术 3.技能",1,,False,False,
+62,计划妥当,Spell,,,选择对手手牌公开;真伤=已公开手牌数,,,,,1,,False,False,
+63,万事俱备,Spell,,,,,,,"万事:响应时对已公开牌无视条件",1,万事,False,False,
+64,火之神神乐,Skill,,,,,,,"火神:物法转真伤;对手有盾真伤+1",1,火神,False,False,
+65,保护费,Action,,,给对手回1HP,,,,"护盾4",1,盾x4,False,False,
+66,钙质化,Spell,,,,,,,"盾1+钙质化:回合开始淬毒1回2HP",1,"盾x1,钙质化",False,False,
+67,狮子之子,Skill,,,不可被响应/1真伤,,,,,1,,False,False,
+68,极限火花,Spell,,,法术伤害5;打出时弃置手牌所有法术牌,,,,,1,,False,False,
+69,A级记忆删除,Skill,,,抽1;对手手牌+净化(id=9),,,"对手删除:增强失效",1,删除,True,False,
+70,惊鸿之舞,Special,,,,,,,"惊鸿:回合结束随机效果(15%物伤1/15%法伤1/15%回1/15%盾1/10%抽1/10%下牌不可响应/7%下回合物伤+1/7%对方下回合物伤-1/5%下对方回合己方免疫结附/1%回满血)",1,惊鸿,False,False,

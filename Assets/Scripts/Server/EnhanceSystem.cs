@@ -3,6 +3,11 @@ public static class EnhanceSystem
     public static bool EvaluateEnhanceCondition(GameState state, GamePlayerState attacker, GameCard card)
     {
         if (card == null || string.IsNullOrEmpty(card.enhanceCondition)) return false;
+        if (attacker != null && attacker.buffs != null)
+        {
+            foreach (var b in attacker.buffs)
+                if (b.enhanceDisabled) return false;
+        }
         return card.enhanceCondition switch
         {
             "no_damage_last_turn" => CheckNoDamageLastTurn(attacker),
@@ -10,6 +15,7 @@ public static class EnhanceSystem
             "discard_count_gte_4" => CheckDiscardCountGte4(attacker),
             "opponent_damaged_you_last_turn" => CheckOpponentDamagedYouLastTurn(attacker),
             "hp_difference" => CheckHpDifference(state, attacker),
+            "skill_cards_played_this_game" => CheckSkillCardsPlayedThisGame(attacker),
             _ => false
         };
     }
@@ -22,6 +28,7 @@ public static class EnhanceSystem
         {
             "each_played" => attacker != null && attacker.cardPlayCounts != null && attacker.cardPlayCounts.TryGetValue(card.cardId, out int count) ? count - 1 : 0,
             "hp_difference" => GetHpDifferenceMultiplier(state, attacker),
+            "skill_cards_played_this_game" => attacker != null ? attacker.skillCardsPlayedThisGame : 0,
             _ => 1
         };
     }
@@ -71,5 +78,10 @@ public static class EnhanceSystem
         var opponent = state.GetOpponent(attacker.playerId);
         if (opponent == null) return 0;
         return System.Math.Abs(attacker.hp - opponent.hp) / 2;
+    }
+
+    private static bool CheckSkillCardsPlayedThisGame(GamePlayerState player)
+    {
+        return player != null && player.skillCardsPlayedThisGame > 0;
     }
 }

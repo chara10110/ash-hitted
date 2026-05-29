@@ -240,15 +240,8 @@ public class GameManager
             GameLogic.StartPlayingPhase(state);
             SendGameStart(state);
 
-            if (state.phase == GamePhase.Supply)
-            {
-                StartSupplyFlow(state);
-            }
-            else
-            {
-                SendTurnStart(state, state.currentTurnPlayerId);
-                SendActionRequestToTurnPlayer(state);
-            }
+            SendTurnStart(state, state.currentTurnPlayerId);
+            SendActionRequestToTurnPlayer(state);
         }
 
         SendAck(connection, message.seq);
@@ -348,6 +341,13 @@ public class GameManager
             state.preResolvedChoiceIndex = message.choiceIndex;
         }
 
+        var pendingPlayer = state.GetPlayer(state.pendingPlayedByPlayerId);
+        if (pendingPlayer != null && pendingPlayer.startlingDanceNextCardUnresponsive)
+        {
+            state.startlingDancePendingUnresponsive = true;
+            pendingPlayer.startlingDanceNextCardUnresponsive = false;
+        }
+
         {
             var opponent = state.GetOpponent(connection.PlayerId);
             var cardData = new CardInfo
@@ -422,6 +422,7 @@ public class GameManager
 
     private void SendResolveResult(GameState state, GameStats stats, int resolvedCardId)
     {
+        state.startlingDancePendingUnresponsive = false;
         state.resolveCompleteFromPlayerA = false;
         state.resolveCompleteFromPlayerB = false;
         for (int i = 0; i < 2; i++)
@@ -505,13 +506,6 @@ public class GameManager
 
         TrimProcessedSeqs(connection.Id);
 
-        if (state.phase == GamePhase.Supply)
-        {
-            StartSupplyFlow(state);
-            SendAck(connection, message.seq);
-            return;
-        }
-
         if (state.phase == GamePhase.Ended)
         {
             SendGameEnd(state);
@@ -521,6 +515,8 @@ public class GameManager
             SendTurnStart(state, state.currentTurnPlayerId);
             SendActionRequestToTurnPlayer(state);
         }
+
+        state.startlingDanceNotification = null;
 
         SendAck(connection, message.seq);
     }
@@ -628,26 +624,38 @@ public class GameManager
             currentTurnPlayerId = state.currentTurnPlayerId,
             firstPlayerId = state.firstPlayerId,
             sharedDrawPileCount = state.sharedDrawPileCardIds?.Count ?? 0,
-            playerA = PlayerStateToData(state.playerA, targetPlayerId),
-            playerB = PlayerStateToData(state.playerB, targetPlayerId),
+            playerA = PlayerStateToData(state.playerA, targetPlayerId, state),
+            playerB = PlayerStateToData(state.playerB, targetPlayerId, state),
             fieldCardId = state.fieldCardId,
-            gameStage = state.gameStage
+            startlingDanceNotification = state.startlingDanceNotification
         };
         return JsonUtility.ToJson(data);
     }
 
     private static readonly List<int> _emptyCardIds = new List<int>();
 
-    private PlayerStateData PlayerStateToData(GamePlayerState player, int targetPlayerId)
+    private PlayerStateData PlayerStateToData(GamePlayerState player, int targetPlayerId, GameState state)
     {
         if (player == null) return null;
+        var isSelf = player.playerId == targetPlayerId;
+        var enhanceActive = new List<int>();
+        if (isSelf && player.handCardIds != null)
+        {
+            foreach (int cid in player.handCardIds)
+            {
+                var card = CardLibrary.GetCardById(cid);
+                if (card != null && card.keyword.HasFlag(CardKeyword.Enhance)
+                    && EnhanceSystem.EvaluateEnhanceCondition(state, player, card))
+                    enhanceActive.Add(cid);
+            }
+        }
         return new PlayerStateData
         {
             playerId = player.playerId,
             playerName = player.playerName,
             hp = player.hp,
             handCardCount = player.handCardIds?.Count ?? 0,
-            handCardIds = (player.playerId == targetPlayerId) ? player.handCardIds : _emptyCardIds,
+            handCardIds = isSelf ? player.handCardIds : _emptyCardIds,
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
             playCount = player.playCount,
             damageTakenLastTurn = player.damageTakenLastTurn,
@@ -655,7 +663,9 @@ public class GameManager
             nullifySpecialThisTurn = player.nullifySpecialThisTurn,
             damageDealtThisTurn = player.damageDealtThisTurn,
             cardsPlayedThisTurn = player.cardsPlayedThisTurn,
-            lastPlayedWasResponded = player.lastPlayedWasResponded
+            lastPlayedWasResponded = player.lastPlayedWasResponded,
+            revealedCardIds = player.revealedCardIds,
+            enhanceActiveCardIds = enhanceActive
         };
     }
 
@@ -878,41 +888,6 @@ public class GameManager
             return;
         }
 
-        if (state.phase == GamePhase.Supply)
-        {
-            if (connection.PlayerId == state.playerA.playerId)
-                state.supplyResolveCompleteFromPlayerA = true;
-            else if (connection.PlayerId == state.playerB.playerId)
-                state.supplyResolveCompleteFromPlayerB = true;
-
-            if (state.supplyResolveCompleteFromPlayerA && state.supplyResolveCompleteFromPlayerB)
-            {
-                GameLogic.MarkSupplyPointUsed(state, state.supplyIndex);
-                state.supplyIndex = 0;
-                state.supplyResolveCompleteFromPlayerA = false;
-                state.supplyResolveCompleteFromPlayerB = false;
-
-                int nextSupply = GameLogic.PopNextSupplyPoint(state);
-                if (nextSupply > 0)
-                {
-                    GameLogic.InitializeSupplyPhase(state, nextSupply);
-                    SendStateUpdate(state);
-                    SendSupplyChoiceRequest(state, nextSupply);
-                }
-                else
-                {
-                    CompleteSupplyFlow(state);
-                }
-            }
-            else
-            {
-                SendStateUpdate(state);
-            }
-
-            SendAck(connection, message.seq);
-            return;
-        }
-
         if (connection.PlayerId == state.playerA.playerId)
             state.resolveCompleteFromPlayerA = true;
         else if (connection.PlayerId == state.playerB.playerId)
@@ -991,89 +966,27 @@ public class GameManager
         }
     }
 
-    private void StartSupplyFlow(GameState state)
-    {
-        var nextSupply = GameLogic.PopNextSupplyPoint(state);
-        if (nextSupply <= 0) return;
-
-        GameLogic.InitializeSupplyPhase(state, nextSupply);
-        SendStateUpdate(state);
-
-        SendSupplyChoiceRequest(state, nextSupply);
-    }
-
-    private void SendSupplyChoiceRequest(GameState state, int supplyIndex)
-    {
-        var options = GetSupplyChoiceOptions(supplyIndex);
-
-        for (int i = 0; i < 2; i++)
-        {
-            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
-
-            var choiceInfo = new ChoiceRequestInfo
-            {
-                cardId = -supplyIndex,
-                cardName = "补给点 " + supplyIndex,
-                cardType = 0,
-                options = options,
-                supplyIndex = supplyIndex
-            };
-
-            var choiceMsg = new NetworkMessage
-            {
-                type = NetworkMessage.TYPE_GAME_CHOICE_REQUEST,
-                gameId = state.gameId,
-                data = JsonUtility.ToJson(choiceInfo)
-            };
-
-            _server.SendToClientById(targetId, JsonUtility.ToJson(choiceMsg));
-        }
-    }
-
-    private List<ClientChoiceOption> GetSupplyChoiceOptions(int supplyIndex)
-    {
-        switch (supplyIndex)
-        {
-            case 1:
-                return new List<ClientChoiceOption>
-                {
-                    new ClientChoiceOption { description = "弃置一张手牌, 抽两张牌", effects = null },
-                    new ClientChoiceOption { description = "血量+4", effects = null },
-                    new ClientChoiceOption { description = "获得效果[瞬]: 你的下一个回合不会被响应", effects = null }
-                };
-            case 2:
-            case 3:
-                return new List<ClientChoiceOption>
-                {
-                    new ClientChoiceOption { description = "再抽一张牌", effects = null },
-                    new ClientChoiceOption { description = "血量+3", effects = null }
-                };
-            case 4:
-                return new List<ClientChoiceOption>
-                {
-                    new ClientChoiceOption { description = "获得效果[石鬼面]: 造成伤害时回复等量生命", effects = null },
-                    new ClientChoiceOption { description = "再抽二张牌", effects = null }
-                };
-            default:
-                return new List<ClientChoiceOption>();
-        }
-    }
-
     private void SendRevealChoiceRequest(GameState state)
     {
         var opponent = state.GetOpponent(state.pendingRevealChoiceByPlayerId);
         int count = opponent?.handCardIds?.Count ?? 0;
         var options = new List<ClientChoiceOption>();
         for (int i = 0; i < count; i++)
-            options.Add(new ClientChoiceOption { description = "" });
+        {
+            int cid = opponent.handCardIds[i];
+            int revealedCid = (opponent.revealedCardIds != null && opponent.revealedCardIds.Contains(cid)) ? cid : 0;
+            options.Add(new ClientChoiceOption { description = "", revealedCardId = revealedCid });
+        }
 
+        var card = CardLibrary.GetCardById(state.pendingRevealChoiceCardId);
         var choiceInfo = new ChoiceRequestInfo
         {
             cardId = state.pendingRevealChoiceCardId,
-            cardName = "最后的绿宝石水花",
-            cardType = (int)CardType.Spell,
+            cardName = card != null ? card.cardName : "选择手牌",
+            cardType = card != null ? (int)card.cardType : 0,
             options = options,
-            revealMode = true
+            revealMode = true,
+            revealedCardIds = opponent?.revealedCardIds ?? new List<int>()
         };
 
         var msg = new NetworkMessage
@@ -1114,95 +1027,9 @@ public class GameManager
             return;
         }
 
-        if (state.phase != GamePhase.Supply)
-        {
-            SendAck(connection, message.seq);
-            return;
-        }
-
-        if (connection.PlayerId == state.playerA.playerId)
-        {
-            if (state.supplyPlayerAChoice < 0)
-                state.supplyPlayerAChoice = message.choiceIndex;
-        }
-        else if (connection.PlayerId == state.playerB.playerId)
-        {
-            if (state.supplyPlayerBChoice < 0)
-                state.supplyPlayerBChoice = message.choiceIndex;
-        }
-
-        if (state.supplyPlayerAChoice >= 0 && state.supplyPlayerBChoice >= 0)
-        {
-            SendSupplyResolve(state);
-        }
-        else
-        {
-            SendStateUpdate(state);
-        }
-
         SendAck(connection, message.seq);
     }
 
-    private void SendSupplyResolve(GameState state)
-    {
-        GameLogic.ApplySupplyChoiceEffect(state, state.supplyIndex, state.playerA.playerId, state.supplyPlayerAChoice);
-        GameLogic.ApplySupplyChoiceEffect(state, state.supplyIndex, state.playerB.playerId, state.supplyPlayerBChoice);
-
-        state.supplyResolveCompleteFromPlayerA = false;
-        state.supplyResolveCompleteFromPlayerB = false;
-
-        for (int i = 0; i < 2; i++)
-        {
-            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
-            int myChoice = i == 0 ? state.supplyPlayerAChoice : state.supplyPlayerBChoice;
-            int opponentChoice = i == 0 ? state.supplyPlayerBChoice : state.supplyPlayerAChoice;
-
-            var resolveData = new ResolveDTO
-            {
-                cardId = -state.supplyIndex,
-                physicalDamage = 0,
-                magicDamage = 0,
-                trueDamage = 0,
-                poison = 0,
-                shield = 0,
-                heal = 0,
-                hpLoss = 0,
-                playerAHp = state.playerA.hp,
-                playerBHp = state.playerB.hp,
-                stateJson = SerializeGameState(state, targetId),
-                pendingDiscardCount = 0,
-                supplyIndex = state.supplyIndex,
-                supplyYourChoice = myChoice,
-                supplyOpponentChoice = opponentChoice
-            };
-
-            var resolveMsg = new NetworkMessage
-            {
-                type = NetworkMessage.TYPE_GAME_RESOLVE,
-                gameId = state.gameId,
-                data = JsonUtility.ToJson(resolveData)
-            };
-            _server.SendToClientById(targetId, JsonUtility.ToJson(resolveMsg));
-        }
-    }
-
-    private void CompleteSupplyFlow(GameState state)
-    {
-        state.phase = GamePhase.Playing;
-        string error;
-        GameLogic.CompleteTurnTransition(state, out error);
-        SendStateUpdate(state);
-
-        if (state.phase == GamePhase.Ended)
-        {
-            SendGameEnd(state);
-        }
-        else
-        {
-            SendTurnStart(state, state.currentTurnPlayerId);
-            SendActionRequestToTurnPlayer(state);
-        }
-    }
 
     [Serializable]
     private class InitialDrawData
@@ -1246,7 +1073,7 @@ public class GameManager
         public PlayerStateData playerA;
         public PlayerStateData playerB;
         public int fieldCardId;
-        public int gameStage;
+        public string startlingDanceNotification;
     }
 
     [Serializable]
@@ -1265,5 +1092,7 @@ public class GameManager
         public bool damageDealtThisTurn;
         public int cardsPlayedThisTurn;
         public bool lastPlayedWasResponded;
+        public List<int> revealedCardIds;
+        public List<int> enhanceActiveCardIds;
     }
 }

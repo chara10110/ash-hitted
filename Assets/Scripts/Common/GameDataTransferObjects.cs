@@ -35,8 +35,5 @@ public class ResolveDTO
     public int playerBHp;
     public string stateJson;
     public int pendingDiscardCount;
-    public int supplyIndex;
-    public int supplyYourChoice;
-    public int supplyOpponentChoice;
     public int revealedCardId;
 }

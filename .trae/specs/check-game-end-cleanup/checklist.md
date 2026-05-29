@@ -1,0 +1,11 @@
+- [x] 服务端 SendGameEnd 从 _games 移除 GameState
+- [x] 服务端 SendGameEnd 清理 _processedSeqs 中去重记录
+- [x] 服务端 HandleGameStartRequest 拒绝已存在游戏的房间
+- [x] 服务端 InitializeGame 创建全新 GameState 和 GamePlayerState（不携带旧数据）
+- [x] 客户端 ResetAllGameState 方法存在且包含所有必要清理
+- [x] 客户端 OnPlayAgainClicked 先清理再发送 RequestGameStart
+- [x] 客户端 ReturnToLobby 复用 ResetAllGameState（不重复代码）
+- [x] 客户端清理包括 _currentState / _initialDrawCards / _handCardIds / _selectedIndices
+- [x] 客户端清理包括控制标志 _canRespond / _playRequestPending / _respondableHandIndices
+- [x] 客户端清理包括销毁手牌区所有 GameObject 子节点
+- [x] 客户端清理包括 HideAllPanels

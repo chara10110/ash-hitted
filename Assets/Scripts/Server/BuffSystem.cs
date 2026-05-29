@@ -26,6 +26,12 @@ public class PlayerBuff
     public bool poisonOnDamage;
     public bool poisonOnSpell;
     public bool poisonImmune;
+    public bool preventCounter;
+    public bool endIgnoreResponseCondition;
+    public bool fireGod;
+    public bool calcifyStartTurn;
+    public bool enhanceDisabled;
+    public bool startlingDance;
 }
 
 public static class BuffDefs
@@ -180,6 +186,60 @@ public static class BuffDefs
             poisonImmune = true
         };
     }
+
+    public static PlayerBuff CreateForbiddenCounter()
+    {
+        return new PlayerBuff
+        {
+            buffName = "紫隐",
+            preventCounter = true
+        };
+    }
+
+    public static PlayerBuff CreateEndBuff()
+    {
+        return new PlayerBuff
+        {
+            buffName = "万事",
+            endIgnoreResponseCondition = true
+        };
+    }
+
+    public static PlayerBuff CreateFireGod()
+    {
+        return new PlayerBuff
+        {
+            buffName = "火神",
+            fireGod = true
+        };
+    }
+
+    public static PlayerBuff CreateCalcify()
+    {
+        return new PlayerBuff
+        {
+            buffName = "钙质化",
+            calcifyStartTurn = true
+        };
+    }
+
+    public static PlayerBuff CreateMemoryDelete()
+    {
+        return new PlayerBuff
+        {
+            buffName = "删除",
+            enhanceDisabled = true
+        };
+    }
+
+    public static PlayerBuff CreateStartlingDance()
+    {
+        return new PlayerBuff
+        {
+            buffName = "惊鸿",
+            startlingDance = true
+        };
+    }
 }
 
 public static class BuffSystem
@@ -198,6 +258,23 @@ public static class BuffSystem
         else
         {
             player.buffs.Add(BuffDefs.CreateShield(amount));
+        }
+    }
+
+    public static void AddPoisonToPlayer(GamePlayerState player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+        if (player.buffs == null)
+            player.buffs = new List<PlayerBuff>();
+
+        var existing = player.buffs.Find(b => b.buffName == "淬毒");
+        if (existing != null)
+        {
+            existing.poisonStacks += amount;
+        }
+        else
+        {
+            player.buffs.Add(BuffDefs.CreatePoison(amount));
         }
     }
 
@@ -287,13 +364,30 @@ public static class BuffSystem
             && !b.speedTrigger
             && !b.poisonOnDamage
             && !b.poisonOnSpell
-            && !b.poisonImmune);
+            && !b.poisonImmune
+            && !b.preventCounter
+            && !b.endIgnoreResponseCondition
+            && !b.fireGod
+            && !b.calcifyStartTurn
+            && !b.enhanceDisabled
+            && !b.startlingDance);
     }
 
-    public static void ResolvePoisonDamage(GameState state)
+    public static void ResolvePlayerPoison(GamePlayerState player)
     {
-        ResolvePlayerPoison(state.playerA);
-        ResolvePlayerPoison(state.playerB);
+        if (player == null || player.buffs == null) return;
+        foreach (var buff in player.buffs)
+        {
+            if (buff.poisonImmune) return;
+        }
+        int totalPoison = 0;
+        foreach (var buff in player.buffs)
+        {
+            totalPoison += buff.poisonStacks;
+            buff.poisonStacks = 0;
+        }
+        player.hp -= totalPoison;
+        if (player.hp < 0) player.hp = 0;
     }
 
     public static void ClearPlayerBuffs(GamePlayerState player)
@@ -302,7 +396,7 @@ public static class BuffSystem
         player.buffs = null;
     }
 
-    private static void ResolvePlayerPoison(GamePlayerState player)
+    private static void ResolvePlayerPoisonInternal(GamePlayerState player)
     {
         if (player == null || player.buffs == null) return;
         foreach (var buff in player.buffs)
@@ -316,5 +410,11 @@ public static class BuffSystem
         }
         player.hp -= totalPoison;
         if (player.hp < 0) player.hp = 0;
+    }
+
+    public static void ResolvePoisonDamage(GameState state)
+    {
+        ResolvePlayerPoisonInternal(state.playerA);
+        ResolvePlayerPoisonInternal(state.playerB);
     }
 }
