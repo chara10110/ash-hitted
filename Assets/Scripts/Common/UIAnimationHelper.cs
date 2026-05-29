@@ -32,6 +32,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator ExpandPanel(RectTransform panel, float from, float to, float duration, Action onDone = null)
     {
+        if (panel == null) yield break;
         float elapsed = 0f;
         while (elapsed < duration)
         {
@@ -48,6 +49,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator FadeIn(CanvasGroup canvasGroup, float duration = 0.3f, Action onDone = null)
     {
+        if (canvasGroup == null) yield break;
         canvasGroup.alpha = 0f;
         canvasGroup.gameObject.SetActive(true);
 
@@ -66,6 +68,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator FadeOut(CanvasGroup canvasGroup, float duration = 0.3f, Action onDone = null)
     {
+        if (canvasGroup == null) yield break;
         float startAlpha = canvasGroup.alpha;
 
         float elapsed = 0f;
@@ -84,6 +87,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator ScalePopIn(RectTransform target, float duration = 0.3f, Action onDone = null)
     {
+        if (target == null) yield break;
         target.localScale = Vector3.one * 0.1f;
         target.gameObject.SetActive(true);
 
@@ -102,6 +106,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator ScalePopOut(RectTransform target, float duration = 0.25f, Action onDone = null)
     {
+        if (target == null) yield break;
         Vector3 startScale = target.localScale;
 
         float elapsed = 0f;
@@ -120,12 +125,14 @@ public static class UIAnimationHelper
 
     public static IEnumerator FadeInPanel(GameObject panel, float duration = 0.3f, Action onDone = null)
     {
+        if (panel == null) yield break;
         CanvasGroup cg = GetOrAddCanvasGroup(panel);
         yield return FadeIn(cg, duration, onDone);
     }
 
     public static IEnumerator FadeOutPanel(GameObject panel, float duration = 0.3f, Action onDone = null)
     {
+        if (panel == null) yield break;
         CanvasGroup cg = GetOrAddCanvasGroup(panel);
         yield return FadeOut(cg, duration, onDone);
     }
@@ -156,6 +163,7 @@ public static class UIAnimationHelper
 
     public static IEnumerator FadePageIn(GameObject go, float duration = 0.35f)
     {
+        if (go == null) yield break;
         CanvasGroup cg = go.GetComponent<CanvasGroup>();
         if (cg == null)
             cg = go.AddComponent<CanvasGroup>();

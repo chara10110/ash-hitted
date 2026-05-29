@@ -1,0 +1,21 @@
+# Checklist
+
+- [x] 网络层连接状态守卫：`SendTracked` / `SendJson` 均在 `IsConnected==false` 时提前 return，游戏操作额外检查 `IsLoggedIn`
+- [x] ACK 确认-重试机制：重要操作使用 `SendTracked`，超时 3s 重试最多 2 次，2 次失败后断线
+- [x] DropAllowed 全局拖拽开关：仅在 `Playing+isMyTurn+playCount>0` 或 `WaitingConfirm+_canRespond` 时允许拖拽
+- [x] _canRespond 权限隔离：出牌方 `_canRespond=false`（自动确认），防守方从服务端接收真实值
+- [x] _playRequestPending 防重复：出牌/确认时设为 true，`HandleStateUpdate`/`HandleTurnStart`/`HandlePlayCardRequest` 中重置
+- [x] CanEndTurn 条件正确：`phase==Playing && isMyTurn && (playCount<=0 || handCount<=0)`
+- [x] DraggableCard.OnBeginDrag 双层检查：先 `DropAllowed`，再 `CanDragCard(handIndex)`，不满足直接 return
+- [x] CardCanBeDragged 各分支正确：chaosBuff 禁用、mustPlayFirst 限制、playCount<=0 非 Cancel 禁用
+- [x] 归还动画中断处理：`_isReturning` 状态下再次拖拽正确还原状态后重新拾取
+- [x] OnEndDrag 中心碰撞检测：落在中心触发出牌回调，未落在中心执行归还动画
+- [x] FloatingCard.Paused 管理：拖拽/排列时暂停，拖拽结束/归还完成/排列完成恢复
+- [x] HoverableCard 状态管理：拖拽中 `_isDragging` 跳过 Update，排列时 `HoverPaused` 暂停
+- [x] OnEnable/OnDisable 事件管理：订阅/取消成对，静态状态（`DropAllowed`/`CanDragCard`）清理
+- [x] DrawConfirmButton 门控：`interactable` 仅 `_selectedIndices.Count==5` 时为 true
+- [x] DiscardSelect 面板：确认按钮在选中数量等于 `_pendingDiscardCount` 前不可交互
+- [x] ChoicePanel 设计：无取消按钮（游戏规则强制抉择）
+- [x] EndTurnButton 刷新：`RefreshTurnIndicator` 中根据 `CanEndTurn()` 更新 `interactable`
+- [x] ReconcileHandWithServer：以服务端 `handCardIds` 为准重建客户端手牌
+- [x] _handCardIds 追踪：`AddCardToHand`/`DeleteCardFromHand`/`ReindexHandCards` 中正确同步

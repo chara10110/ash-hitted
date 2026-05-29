@@ -294,6 +294,19 @@ public class HoverableCard : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        _isHovered = false;
+        _previewShown = false;
+        _previewTimer = -1f;
+        HoverPaused = false;
+        if (_hoverCoroutine != null)
+        {
+            StopCoroutine(_hoverCoroutine);
+            _hoverCoroutine = null;
+        }
+    }
+
     private void OnDestroy()
     {
         if (_hoverCoroutine != null)

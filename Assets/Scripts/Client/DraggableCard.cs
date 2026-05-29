@@ -64,10 +64,10 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     private Image _dragGlowImage;
     private Coroutine _dragGlowCoroutine;
 
-    private GameObject _playableGlowGo;
-    private Image _playableGlowImage;
+
 
     public static readonly Color InstantPlayableGlowColor = new Color(0.1f, 0.4f, 1f, 1f);
+    public static readonly Color RespondFlameColor = new Color(1f, 0.35f, 0.02f, 1f);
 
     private void Awake()
     {
@@ -91,7 +91,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public void SetRespondFlame(bool active)
     {
         if (_floatingCard != null)
-            _floatingCard.SetRespondFlame(active);
+            _floatingCard.SetPlayableGlow(active, RespondFlameColor);
     }
 
     public void OnBeginDrag(PointerEventData eventData)
@@ -195,6 +195,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         float elapsed = 0f;
         while (elapsed < _pickupDuration)
         {
+            if (this == null || gameObject == null) yield break;
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutBack(Mathf.Clamp01(elapsed / _pickupDuration));
 
@@ -255,6 +256,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     private IEnumerator ReturnToOriginalPosition()
     {
         _isReturning = true;
+        float startTime = Time.time;
         Vector2 startPos = _rectTransform.anchoredPosition;
         Vector2 targetPos = _originalCanvasPosition;
         Vector3 startScale = transform.localScale;
@@ -267,6 +269,8 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         float elapsed = 0f;
         while (elapsed < _returnDuration)
         {
+            if (this == null || gameObject == null) yield break;
+            if (Time.time - startTime > 3f) break;
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / _returnDuration));
 
@@ -275,6 +279,12 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(startRotationZ, 0f, t));
 
             yield return null;
+        }
+
+        if (_originalParent == null)
+        {
+            Destroy(gameObject);
+            yield break;
         }
 
         transform.SetParent(_originalParent, false);
@@ -466,108 +476,17 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void SetPlayableGlow(bool show, Color? glowColor = null)
     {
-        DestroyPlayableGlow();
-        if (show)
-        {
-            Color color = glowColor ?? InstantPlayableGlowColor;
-            CreateGlow(out _playableGlowGo, out _playableGlowImage, color, 14f, 0.7f);
-        }
+        if (_floatingCard != null)
+            _floatingCard.SetPlayableGlow(show, glowColor);
     }
 
-    private void CreateGlow(out GameObject glowGo, out Image glowImage, Color glowColor, float extend, float alpha)
-    {
-        Canvas.ForceUpdateCanvases();
-        float cardW = _rectTransform.sizeDelta.x;
-        float cardH = _rectTransform.sizeDelta.y;
-        if (cardW < 1f) cardW = 180f;
-        if (cardH < 1f) cardH = 234f;
 
-        float glowW = cardW + extend * 2f;
-        float glowH = cardH + extend * 2f;
 
-        int texSize = 256;
-        var tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, false);
-        tex.filterMode = FilterMode.Bilinear;
-        tex.wrapMode = TextureWrapMode.Clamp;
 
-        float hs = (texSize - 1) * 0.5f;
-        float hW = cardW / glowW * hs;
-        float hH = cardH / glowH * hs;
-        float inFade = 18f;
-        float outGlow = 25f;
-
-        Color[] pixels = new Color[texSize * texSize];
-        for (int py = 0; py < texSize; py++)
-        {
-            for (int px = 0; px < texSize; px++)
-            {
-                float fx = px - hs;
-                float fy = py - hs;
-                float ax = Mathf.Abs(fx);
-                float ay = Mathf.Abs(fy);
-                float dx = ax - hW;
-                float dy = ay - hH;
-                float edgeDist = Mathf.Max(dx, dy);
-
-                if (edgeDist < -inFade || edgeDist > outGlow)
-                {
-                    pixels[py * texSize + px] = Color.clear;
-                    continue;
-                }
-
-                float a;
-                if (edgeDist <= 0f)
-                {
-                    float t = Mathf.Clamp01(-edgeDist / inFade);
-                    a = Mathf.Pow(1f - t, 1.3f);
-                }
-                else
-                {
-                    float t = Mathf.Clamp01(edgeDist / outGlow);
-                    a = Mathf.Pow(1f - t, 5f) * 0.1f;
-                }
-
-                Color col = glowColor;
-                col.a = a;
-                pixels[py * texSize + px] = col;
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        var glowSprite = Sprite.Create(tex, new Rect(0, 0, texSize, texSize), new Vector2(0.5f, 0.5f));
-
-        glowGo = new GameObject("PlayableGlow", typeof(RectTransform), typeof(Image));
-        glowGo.transform.SetParent(transform, false);
-        glowGo.transform.SetAsFirstSibling();
-
-        var glowRt = glowGo.GetComponent<RectTransform>();
-        glowRt.anchorMin = new Vector2(0.5f, 0.5f);
-        glowRt.anchorMax = new Vector2(0.5f, 0.5f);
-        glowRt.pivot = new Vector2(0.5f, 0.5f);
-        glowRt.sizeDelta = new Vector2(glowW, glowH);
-        glowRt.anchoredPosition = Vector2.zero;
-
-        glowImage = glowGo.GetComponent<Image>();
-        glowImage.sprite = glowSprite;
-        glowImage.raycastTarget = false;
-        glowImage.color = new Color(1f, 1f, 1f, alpha);
-    }
-
-    private void DestroyPlayableGlow()
-    {
-        if (_playableGlowGo != null)
-        {
-            Destroy(_playableGlowGo);
-            _playableGlowGo = null;
-            _playableGlowImage = null;
-        }
-    }
 
     private void OnDestroy()
     {
         DestroyDragGlow();
-        DestroyPlayableGlow();
         _isReturning = false;
         if (_returnCoroutine != null)
             StopCoroutine(_returnCoroutine);

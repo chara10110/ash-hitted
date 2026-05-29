@@ -1,0 +1,41 @@
+# Checklist
+
+- [x] UIAnimationHelper.FadeIn/FadeOut：参数 CanvasGroup 无 null 检查 ✅ 已验证 [UIAnimationHelper.cs:L51,L69](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L49-L83)
+- [x] UIAnimationHelper.ScalePopIn/ScalePopOut：参数 RectTransform 无 null 检查 ✅ 已验证 [UIAnimationHelper.cs:L87,L105](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L85-L119)
+- [x] UIAnimationHelper.ExpandPanel：参数 RectTransform 无 null 检查 ✅ 已验证 [UIAnimationHelper.cs:L41](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L33-L47)
+- [x] UIAnimationHelper.SwitchPanel：from 有 null 检查，to 无 null 检查 ✅ 已验证 [UIAnimationHelper.cs:L135-L138](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L133-L140)
+- [x] UIAnimationHelper.FadeInPanel/FadeOutPanel：GetOrAddCanvasGroup 存在但不容忍 null ⚠️ 原 spec 称"可容忍 null"不准确 [L218-L224](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L218-L224)
+- [x] UIAnimationHelper.ShowTempText/ScoreBounce：text == null 时 yield break ✅ 已验证 [L150,L176](file:///d:/ugame/b001/Assets/Scripts/Common/UIAnimationHelper.cs#L148-L216)
+- [x] GameController.AnimateHealthBars：_healthBarCoroutine 先停后启 ✅ 已验证 [L1213-L1214](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1213-L1214)
+- [x] GameController.AnimateDrawBatch：_drawAnimCoroutine 先停后启 ✅ 已验证 [L1865-L1869](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1865-L1869)
+- [x] GameController.AnimateResolveCard：_centerFadeCoroutine 先停后启 ✅ 已验证 [L2414-L2416](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L2414-L2416) （注：AnimateResolveCard 本身不使用 _centerFadeCoroutine，但 ShowCardInCenter 使用且先停后启）
+- [x] GameController.TheWorldOverlayRoutine：_theWorldOverlayCoroutine 先停后启 ✅ 已验证 [L3332-L3334](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L3332-L3334)
+- [x] GameController.RefreshDiscardButtonState：_discardUIUpdateCoroutine 管理 ✅ 已验证 [L2888,L2939](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L2888-L2940)
+- [x] GameController.TryAutoPlayChaos：无防重复标记，可并行触发 ⚠️ 已验证 [L1024-L1056](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1024-L1056) 无 _isChaosPlaying 等布尔守卫
+- [x] GameController.ShowTurnBanner：无协程引用，可并行触发 ⚠️ 已验证 [L998](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L998) 无 StopCoroutine
+- [x] GameController.AnimateOpponentDrawBatch：调用方未先停旧协程 ⚠️ 已验证 [L1165](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1165) 无 StopCoroutine
+- [x] GameController.ShakeScreen：调用方未先停旧协程 ⚠️ 已验证 [L1769](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1769) 无 StopCoroutine
+- [x] GameController.FlyOpponentCardAndReveal：调用方未先停旧协程 ⚠️ 已验证 [L2350](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L2350) 无 StopCoroutine
+- [x] GameController.PlayDiscardAnimationAndSend：调用方未先停旧协程 ⚠️ 已验证 [L2952](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L2952) 无 StopCoroutine
+- [x] GameController.ReconcileHandCoroutine：调用方未先停旧协程 ⚠️ 已验证 [L1775](file:///d:/ugame/b001/Assets/Scripts/Client/GameController.cs#L1775)（yield return 故安全，但仍无停止保护）
+- [x] GameController 无引用 StartCoroutine 调用：23 个即发即弃存在对象销毁风险 ⚠️ 已验证，OnDisable 仅停止 1/7 个已跟踪协程
+- [x] DraggableCard.ReturnToOriginalPosition：_returnCoroutine 先停后启 + _isReturning 守卫 + OnDestroy 清理 ✅ 已验证 [L250-L252,L257,L299,L571-L573](file:///d:/ugame/b001/Assets/Scripts/Client/DraggableCard.cs#L250-L299)
+- [x] DraggableCard.PickupAnimation：依赖 _isReturning 间接保护但无显式守卫 ✅ 已验证 [L182](file:///d:/ugame/b001/Assets/Scripts/Client/DraggableCard.cs#L182) 共享 _returnCoroutine
+- [x] DraggableCard.AnimateDragGlow：while 循环中检查 null ✅ 已验证 [L449](file:///d:/ugame/b001/Assets/Scripts/Client/DraggableCard.cs#L449)
+- [x] HoverableCard.HoverUp/HoverDown：_hoverCoroutine 先停后启 + OnDestroy 停止 ✅ 已验证 [L141-L143,L159-L161,L300](file:///d:/ugame/b001/Assets/Scripts/Client/HoverableCard.cs#L141-L300)
+- [x] HoverableCard.HoverPaused / _isDragging：Update 中双重守卫 ✅ 已验证 [L111](file:///d:/ugame/b001/Assets/Scripts/Client/HoverableCard.cs#L111)
+- [x] FloatingCard.Update：Enabled && !Paused 双重守卫 ✅ 已验证 [L131](file:///d:/ugame/b001/Assets/Scripts/Client/FloatingCard.cs#L131)
+- [x] FloatingCard.AnimateBorderGlow：_borderGlowCoroutine 引用 + OnDestroy 停止 ✅ 已验证 [L321,L361,L432](file:///d:/ugame/b001/Assets/Scripts/Client/FloatingCard.cs#L321-L432)
+- [x] HandCardArranger.ArrangeSequence：_arrangeCoroutine 先停后启 + PauseAllFloating/Hover ✅ 已验证 [L48-L49,L93-L94,L153,L157](file:///d:/ugame/b001/Assets/Scripts/Client/HandCardArranger.cs#L46-L157)
+- [x] HandCardArranger.MoveCardTo：List<Coroutine> 跟踪 + card null 检查 ✅ 已验证 [L162](file:///d:/ugame/b001/Assets/Scripts/Client/HandCardArranger.cs#L162)
+- [x] HandCardArranger.CancelArrange/OnDestroy：停止所有协程 + 恢复暂停 ✅ 已验证 [L52-L59,L261-L268](file:///d:/ugame/b001/Assets/Scripts/Client/HandCardArranger.cs#L52-L268)
+- [x] UIButtonFeedback.ScaleAnimation：_scaleCoroutine 先停后启 + OnDisable 重置 ✅ 已验证 [L54-L56,L78-L82](file:///d:/ugame/b001/Assets/Scripts/Common/UIButtonFeedback.cs#L52-L84)
+- [x] TransitionOverlay.StopAllCoroutines：粗粒度，可能误杀非动画协程 ⚠️ 已验证 [L39](file:///d:/ugame/b001/Assets/Scripts/Common/TransitionOverlay.cs#L39)
+- [x] TransitionOverlay.SlideTo：无参数 null 检查，无状态守卫 ⚠️ 已验证 [L116-L129](file:///d:/ugame/b001/Assets/Scripts/Common/TransitionOverlay.cs#L116-L129)
+- [x] AudioManager.CrossfadeRoutine：_crossfadeCoroutine 先停后启 ✅ 已验证 [L93-L95](file:///d:/ugame/b001/Assets/Scripts/Common/AudioManager.cs#L91-L98)
+- [x] AudioManager.FadeMusicInRoutine：静态方法启动无法停止 ⚠️ 已验证 [L197](file:///d:/ugame/b001/Assets/Scripts/Common/AudioManager.cs#L197)
+- [x] StartPageController.StartupSequenceRoutine：无引用，无守卫 ⚠️ 已验证 [L155](file:///d:/ugame/b001/Assets/Scripts/Network/StartPageController.cs#L155)
+- [x] StartPageController.WaitForConnection：5 秒超时内无法取消 ⚠️ 已验证 [L293,L299](file:///d:/ugame/b001/Assets/Scripts/Network/StartPageController.cs#L293-L317)
+- [x] StartPageController.ToggleSettings/ToggleMoreOptions：先停后启 + 布尔守卫 ✅ 已验证 [L219-L222,L246-L249](file:///d:/ugame/b001/Assets/Scripts/Network/StartPageController.cs#L217-L263)
+- [x] LobbyController.RequestRoomListRoutine：无引用，无守卫 ⚠️ 已验证 [L139](file:///d:/ugame/b001/Assets/Scripts/Network/LobbyController.cs#L139)
+- [x] LobbyController.ToggleSettings：先停后启 + 布尔守卫 ✅ 已验证 [L420-L423](file:///d:/ugame/b001/Assets/Scripts/Network/LobbyController.cs#L418-L437)

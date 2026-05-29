@@ -37,6 +37,11 @@ public class FloatingCard : MonoBehaviour
     private static Sprite _cachedGlowParticleSprite;
     private GlowParticle[] _glowParticles;
 
+    private GameObject _playableGlowGo;
+    private Image _playableGlowImage;
+    private Coroutine _playableGlowCoroutine;
+    private Color _playableGlowColor = new Color(1f, 0.85f, 0.35f, 1f);
+
     private struct GlowParticle
     {
         public GameObject go;
@@ -190,6 +195,138 @@ public class FloatingCard : MonoBehaviour
             CreateBorderGlow();
         else
             DestroyBorderGlow();
+    }
+
+    public void SetPlayableGlow(bool active, Color? glowColor = null)
+    {
+        Color targetColor = glowColor ?? new Color(1f, 0.85f, 0.35f, 1f);
+
+        if (active)
+        {
+            if (_playableGlowGo != null && _playableGlowColor == targetColor) return;
+
+            if (_playableGlowGo != null)
+            {
+                if (_playableGlowCoroutine != null) { StopCoroutine(_playableGlowCoroutine); _playableGlowCoroutine = null; }
+                Destroy(_playableGlowGo);
+                _playableGlowGo = null; _playableGlowImage = null;
+            }
+
+            _playableGlowColor = targetColor;
+
+            Canvas.ForceUpdateCanvases();
+
+            float cardW = _rectTransform.sizeDelta.x;
+            float cardH = _rectTransform.sizeDelta.y;
+            if (cardW < 1f) cardW = 180f;
+            if (cardH < 1f) cardH = 234f;
+
+            float extend = _borderGlowExtend;
+
+            _playableGlowGo = new GameObject("PlayableGlow", typeof(RectTransform), typeof(Image));
+            _playableGlowGo.transform.SetParent(transform, false);
+            _playableGlowGo.transform.SetAsFirstSibling();
+            var glowRt = _playableGlowGo.GetComponent<RectTransform>();
+            glowRt.anchorMin = new Vector2(0.5f, 0.5f);
+            glowRt.anchorMax = new Vector2(0.5f, 0.5f);
+            glowRt.pivot = new Vector2(0.5f, 0.5f);
+            glowRt.sizeDelta = new Vector2(cardW + extend * 2f, cardH + extend * 2f);
+            glowRt.anchoredPosition = Vector2.zero;
+
+            _playableGlowImage = _playableGlowGo.GetComponent<Image>();
+            _playableGlowImage.sprite = BuildPlayableGlowSprite(cardW, cardH, extend, targetColor);
+            _playableGlowImage.raycastTarget = false;
+            _playableGlowImage.color = new Color(1f, 1f, 1f, 0.4f);
+
+            _playableGlowCoroutine = StartCoroutine(AnimatePlayableGlow());
+        }
+        else
+        {
+            if (_playableGlowCoroutine != null) { StopCoroutine(_playableGlowCoroutine); _playableGlowCoroutine = null; }
+            if (_playableGlowGo != null) { Destroy(_playableGlowGo); _playableGlowGo = null; _playableGlowImage = null; }
+        }
+    }
+
+    private Sprite BuildPlayableGlowSprite(float cardW, float cardH, float extend, Color glowColor)
+    {
+        float glowW = cardW + extend * 2f;
+        float glowH = cardH + extend * 2f;
+        float ratioW = cardW / glowW * 0.5f;
+        float ratioH = cardH / glowH * 0.5f;
+
+        int size = 256;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+
+        float inFadeTex = 18f;
+        float outGlowTex = 25f;
+
+        Color[] pixels = new Color[size * size];
+        float hs = (size - 1) * 0.5f;
+        float hW = size * ratioW;
+        float hH = size * ratioH;
+
+        for (int py = 0; py < size; py++)
+        {
+            for (int px = 0; px < size; px++)
+            {
+                float fx = px - hs;
+                float fy = py - hs;
+                float ax = Mathf.Abs(fx);
+                float ay = Mathf.Abs(fy);
+                float dx = ax - hW;
+                float dy = ay - hH;
+                float edgeDist = Mathf.Max(dx, dy);
+
+                if (edgeDist < -inFadeTex || edgeDist > outGlowTex) { pixels[py * size + px] = Color.clear; continue; }
+
+                float a;
+                if (edgeDist <= 0f)
+                {
+                    float distIn = -edgeDist;
+                    float t = Mathf.Clamp01(distIn / inFadeTex);
+                    a = Mathf.Pow(1f - t, 2.2f);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(edgeDist / outGlowTex);
+                    a = Mathf.Pow(1f - t, 3f) * 0.9f;
+                }
+
+                Color col = glowColor;
+                col.a = a;
+                pixels[py * size + px] = col;
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
+    private System.Collections.IEnumerator AnimatePlayableGlow()
+    {
+        float t = 0f;
+        float period = 1.8f;
+
+        while (_playableGlowGo != null)
+        {
+            t += Time.deltaTime;
+            float phase = t / period;
+            float sinVal = Mathf.Sin(phase * Mathf.PI * 2f);
+            float normalizedVal = (sinVal + 1f) * 0.5f;
+            float alpha = Mathf.Lerp(0.4f, 0.8f, normalizedVal);
+
+            if (_playableGlowImage != null)
+            {
+                Color c = _playableGlowImage.color;
+                c.a = alpha;
+                _playableGlowImage.color = c;
+            }
+
+            yield return null;
+        }
     }
 
     private Sprite BuildBorderGlowSprite(float cardW, float cardH, float extend)
@@ -429,6 +566,7 @@ public class FloatingCard : MonoBehaviour
 
     private void OnDestroy()
     {
+        SetPlayableGlow(false);
         DestroyBorderGlow();
         Paused = true;
     }

@@ -272,6 +272,8 @@ public class LobbyController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_statusCoroutine != null) { StopCoroutine(_statusCoroutine); _statusCoroutine = null; }
+        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
         if (_client != null)
         {
             _client.OnRoomListReceived -= OnRoomListReceived;

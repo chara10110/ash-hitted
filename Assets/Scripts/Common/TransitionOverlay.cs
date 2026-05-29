@@ -133,4 +133,9 @@ public class TransitionOverlay : MonoBehaviour
         gameObject.SetActive(false);
         _canvasGroup.blocksRaycasts = false;
     }
+
+    private void OnDestroy()
+    {
+        StopAllCoroutines();
+    }
 }

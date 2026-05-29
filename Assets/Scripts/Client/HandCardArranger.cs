@@ -56,6 +56,19 @@ public class HandCardArranger : MonoBehaviour
         StopAllMoveCoroutines();
         PauseAllFloating(false);
         PauseAllHover(false);
+
+        for (int i = 0; i < transform.childCount; i++)
+        {
+            var child = transform.GetChild(i);
+            if (!child.gameObject.activeSelf) continue;
+            var draggable = child.GetComponent<DraggableCard>();
+            if (draggable != null)
+            {
+                var rt = child.GetComponent<RectTransform>();
+                if (rt != null)
+                    rt.anchoredPosition = draggable.HomePosition;
+            }
+        }
     }
 
     private void StopAllMoveCoroutines()

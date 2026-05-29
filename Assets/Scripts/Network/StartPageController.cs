@@ -623,6 +623,8 @@ public class StartPageController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
+        if (_moreOptionsCoroutine != null) { StopCoroutine(_moreOptionsCoroutine); _moreOptionsCoroutine = null; }
         if (_loginController != null)
         {
             _loginController.OnRegisterResult -= HandleRegisterResult;
