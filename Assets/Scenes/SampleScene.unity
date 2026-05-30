@@ -5613,8 +5613,10 @@ MonoBehaviour:
   _resolveCardNameText: {fileID: 0}
   _resolveDetailText: {fileID: 0}
   _errorTipText: {fileID: 475166870}
+  _centerAnnounceText: {fileID: 0}
   _endTurnButton: {fileID: 540460532}
   _historyButton: {fileID: 1705089745}
+  _revealedCardsButton: {fileID: 2013416608}
   _historyPanel: {fileID: 220746925}
   _historyContent: {fileID: 1325462524}
   _closeHistoryButton: {fileID: 147412086}
@@ -5643,7 +5645,6 @@ MonoBehaviour:
   _handCardArranger: {fileID: 1887134210}
   _opponentHandContainer: {fileID: 333643981}
   _opponentCardBackPrefab: {fileID: 2243567434454434425, guid: ae64b2842ec492545b3c9e303d868880, type: 3}
-  _opponentHandSpacing: 3
   _respondFlameSound: {fileID: 8300000, guid: 1a7477e5c349cb245ae44b3b6be710f0, type: 3}
   _respondSounds:
   - {fileID: 8300000, guid: 58669109f3ea4da4bb7276d072aab983, type: 3}
@@ -7472,6 +7473,7 @@ RectTransform:
   - {fileID: 1026406023}
   - {fileID: 1156982920}
   - {fileID: 2068587267}
+  - {fileID: 2013416605}
   m_Father: {fileID: 1604546276}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -11222,9 +11224,23 @@ MonoBehaviour:
   _loginMusic: {fileID: 8300000, guid: 8278ed15b1bcb984aa4eeb0595aa5556, type: 3}
   _lobbyMusic: {fileID: 8300000, guid: 89ec1f9f5117957409b12e5b675a0b5f, type: 3}
   _gameMusicClips:
-  - {fileID: 8300000, guid: ff4c4907419d2924897dc512ca3de9c0, type: 3}
+  - {fileID: 8300000, guid: 2d2a0bdb43574fd4eac6198110b281c7, type: 3}
+  - {fileID: 8300000, guid: d73eff46b784dd44ba3bf04a24043bf5, type: 3}
+  - {fileID: 8300000, guid: 94c7728d6d58f2b40a4338b0cf333c2a, type: 3}
+  - {fileID: 8300000, guid: 3fc636e499e1b1148a692e93fb7ddfc9, type: 3}
+  - {fileID: 8300000, guid: 01b9cdc65113b3f46a9222184ee6d370, type: 3}
+  _midGameMusicClips:
   - {fileID: 8300000, guid: e0077c343bda88849a31e9057ae027b4, type: 3}
   - {fileID: 8300000, guid: 6cfe1109615e7cf45b726dbf08e69474, type: 3}
+  - {fileID: 8300000, guid: 2acccdf3dc1022042b61439072c424aa, type: 3}
+  - {fileID: 8300000, guid: 17bae70f80cf08743879787788b085f2, type: 3}
+  - {fileID: 8300000, guid: b4d3c7e8968421e4a982a9fc56059d36, type: 3}
+  _lateGameMusicClips:
+  - {fileID: 8300000, guid: c9479a8e790f27c40a0b8a0bc307cb88, type: 3}
+  - {fileID: 8300000, guid: 30a284a15b1938b4ead8f48af8b43a93, type: 3}
+  - {fileID: 8300000, guid: 6be35d01807deec45b2ecf51dff8c236, type: 3}
+  - {fileID: 8300000, guid: ee66fdda549184a4ba3321f54299836e, type: 3}
+  - {fileID: 8300000, guid: d23562bc69e08cf4c9b517626a72a7c7, type: 3}
   _drawCardSound: {fileID: 0}
   _playCardSound: {fileID: 8300000, guid: 9fe58a48c4f61ff4c998a0c83120fe77, type: 3}
   _buttonClickSound: {fileID: 8300000, guid: ec02f592cd91a434e832770d5344289b, type: 3}
@@ -16455,6 +16471,126 @@ MonoBehaviour:
     m_DisabledTrigger: Disabled
   m_Interactable: 1
   m_TargetGraphic: {fileID: 2006963202}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!1 &2013416604
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2013416605}
+  - component: {fileID: 2013416607}
+  - component: {fileID: 2013416606}
+  - component: {fileID: 2013416608}
+  m_Layer: 5
+  m_Name: rea
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2013416605
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2013416604}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 764865524}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 674.2, y: 187.09}
+  m_SizeDelta: {x: 71.6073, y: 51.8112}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2013416606
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2013416604}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 21300000, guid: 0645d0bf2e590a74a8f53833cd8aebf9, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &2013416607
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2013416604}
+  m_CullTransparentMesh: 1
+--- !u!114 &2013416608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2013416604}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Navigation:
+    m_Mode: 3
+    m_WrapAround: 0
+    m_SelectOnUp: {fileID: 0}
+    m_SelectOnDown: {fileID: 0}
+    m_SelectOnLeft: {fileID: 0}
+    m_SelectOnRight: {fileID: 0}
+  m_Transition: 1
+  m_Colors:
+    m_NormalColor: {r: 1, g: 1, b: 1, a: 1}
+    m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
+    m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
+    m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
+    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_ColorMultiplier: 1
+    m_FadeDuration: 0.1
+  m_SpriteState:
+    m_HighlightedSprite: {fileID: 0}
+    m_PressedSprite: {fileID: 0}
+    m_SelectedSprite: {fileID: 0}
+    m_DisabledSprite: {fileID: 0}
+  m_AnimationTriggers:
+    m_NormalTrigger: Normal
+    m_HighlightedTrigger: Highlighted
+    m_PressedTrigger: Pressed
+    m_SelectedTrigger: Selected
+    m_DisabledTrigger: Disabled
+  m_Interactable: 1
+  m_TargetGraphic: {fileID: 2013416606}
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []

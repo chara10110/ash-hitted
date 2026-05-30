@@ -11,6 +11,14 @@ public enum CardType
 }
 
 [Serializable]
+public enum GameSituation
+{
+    EarlyGame = 0,
+    MidGame = 1,
+    LateGame = 2
+}
+
+[Serializable]
 [Flags]
 public enum CardKeyword
 {
@@ -57,6 +65,7 @@ public class GameCard
     public bool mustPlayFirst;
     public bool responseNullifies = true;
     public bool responseOnly;
+    public int level = 1;
 
     public int GetEffectValue(string key)
     {
@@ -97,7 +106,8 @@ public class GameCard
             cancelCondition = this.cancelCondition,
             mustPlayFirst = this.mustPlayFirst,
             responseNullifies = this.responseNullifies,
-            responseOnly = this.responseOnly
+            responseOnly = this.responseOnly,
+            level = this.level
         };
         return clone;
     }

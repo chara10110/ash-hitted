@@ -50,6 +50,9 @@ public class NetworkMessage
     public const string TYPE_GAME_RESOLVE_COMPLETE = "game_resolve_complete";
     public const string TYPE_GAME_END_TURN_REQUEST = "game_end_turn_request";
     public const string TYPE_GAME_PLAY_CARD_REQUEST = "game_play_card_request";
+    public const string TYPE_GAME_SITUATION_CHANGE = "game_situation_change";
+    public const string TYPE_GAME_SITUATION_DRAW = "game_situation_draw";
+    public const string TYPE_GAME_SITUATION_SELECT = "game_situation_select";
 
     public string type;
     public string account;
@@ -68,6 +71,7 @@ public class NetworkMessage
     public int maxPlayers;
     public List<string> playerNames;
     public string data;
+    public int situation;
 
     public int gameId;
     public int cardId;

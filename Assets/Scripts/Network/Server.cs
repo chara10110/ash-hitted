@@ -201,8 +201,9 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_DISCARD_SELECT:
                 case NetworkMessage.TYPE_GAME_RESPONSE_ACK:
                 case NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE:
-                    _gameManager.HandleGameMessage(connection, message);
-                    break;
+                case NetworkMessage.TYPE_GAME_SITUATION_SELECT:
+                _gameManager.HandleGameMessage(connection, message);
+                break;
             }
         }
         catch (System.Exception ex)

@@ -46,6 +46,9 @@ public class Client : MainThreadDispatcher
     public event Action OnGameNoResponse;
     public event Action OnGameEndTurnRequest;
     public event Action OnGamePlayCardRequest;
+    public event Action<int> OnGameSituationChange;
+    public event Action<SituationDrawInfo> OnGameSituationDraw;
+    public event Action OnGameSituationSelectConfirm;
 
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
@@ -114,6 +117,9 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE, HandleGameResolveComplete },
                 { NetworkMessage.TYPE_GAME_END_TURN_REQUEST, HandleGameEndTurnRequest },
                 { NetworkMessage.TYPE_GAME_PLAY_CARD_REQUEST, HandleGamePlayCardRequest },
+                { NetworkMessage.TYPE_GAME_SITUATION_CHANGE, HandleGameSituationChange },
+                { NetworkMessage.TYPE_GAME_SITUATION_DRAW, HandleGameSituationDraw },
+                { NetworkMessage.TYPE_GAME_SITUATION_SELECT, HandleGameSituationSelect },
                 { NetworkMessage.TYPE_PING, HandlePing },
                 { NetworkMessage.TYPE_ACK, HandleAck },
             };
@@ -233,6 +239,18 @@ public class Client : MainThreadDispatcher
         var msg = new NetworkMessage
         {
             type = NetworkMessage.TYPE_GAME_INITIAL_SELECT,
+            data = JsonUtility.ToJson(wrapper)
+        };
+        SendTracked(msg);
+    }
+
+    public void SelectSituationHand(List<int> keptIndices)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var wrapper = new InitialSelectWrapper { keptIndices = keptIndices };
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_SITUATION_SELECT,
             data = JsonUtility.ToJson(wrapper)
         };
         SendTracked(msg);
@@ -515,6 +533,31 @@ public class Client : MainThreadDispatcher
     private void HandleGamePlayCardRequest(NetworkMessage message)
     {
         EnqueueAction(() => OnGamePlayCardRequest?.Invoke());
+    }
+
+    private void HandleGameSituationChange(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGameSituationChange?.Invoke(message.situation));
+    }
+
+    private void HandleGameSituationDraw(NetworkMessage message)
+    {
+        ParseSituationDraw(message);
+    }
+
+    private void ParseSituationDraw(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<SituationDrawInfo>(message.data);
+            EnqueueAction(() => OnGameSituationDraw?.Invoke(info ?? new SituationDrawInfo()));
+        }
+        catch { }
+    }
+
+    private void HandleGameSituationSelect(NetworkMessage message)
+    {
+        EnqueueAction(() => OnGameSituationSelectConfirm?.Invoke());
     }
 
     private void HandlePing(NetworkMessage message)

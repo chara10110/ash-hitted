@@ -7,6 +7,7 @@ public class ClientPlayerState
     public int playerId;
     public string playerName;
     public int hp;
+    public int maxHp;
     public int handCardCount;
     public List<int> handCardIds;
     public int discardPileCount;
@@ -18,6 +19,7 @@ public class ClientPlayerState
     public bool lastPlayedWasResponded;
     public List<PlayerBuff> buffs;
     public List<int> revealedCardIds;
+    public bool revealedAll;
     public List<int> enhanceActiveCardIds;
 }
 
@@ -33,6 +35,7 @@ public class ClientGameState
     public ClientPlayerState playerB;
     public int fieldCardId;
     public string startlingDanceNotification;
+    public int currentSituation;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {
@@ -60,6 +63,15 @@ public class InitialDrawInfo
     public int gameId;
     public List<CardInfo> cards;
     public int firstPlayerId;
+}
+
+[Serializable]
+public class SituationDrawInfo
+{
+    public int gameId;
+    public List<CardInfo> cards;
+    public int situation;
+    public int requiredCount;
 }
 
 [Serializable]

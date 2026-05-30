@@ -99,6 +99,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_CHOICE_SELECT:
                 HandleChoiceSelect(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_SITUATION_SELECT:
+                HandleSituationSelect(connection, message);
+                break;
         }
     }
 
@@ -181,6 +184,7 @@ public class GameManager
                     cardId = card.cardId,
                     cardName = card.cardName,
                     cardType = (int)card.cardType,
+                    level = card.level,
                     effects = card.effects
                 });
             }
@@ -355,6 +359,7 @@ public class GameManager
                 cardId = card.cardId,
                 cardName = card.cardName,
                 cardType = (int)card.cardType,
+                level = card.level,
                 effects = card.effects
             };
 
@@ -506,9 +511,30 @@ public class GameManager
 
         TrimProcessedSeqs(connection.Id);
 
+        int newSituation = GameLogic.CheckAndAdvanceSituation(state, connection.PlayerId);
+
         if (state.phase == GamePhase.Ended)
         {
+            if (newSituation >= 0)
+            {
+                SendSituationChange(state, newSituation);
+            }
             SendGameEnd(state);
+        }
+        else if (newSituation >= 0)
+        {
+            SendSituationChange(state, newSituation);
+            state.phase = GamePhase.SituationDraw;
+            GameLogic.ClearSituationDrawState(state);
+            SendSituationDrawToPlayer(state, state.playerA.playerId);
+            SendSituationDrawToPlayer(state, state.playerB.playerId);
+            if (GameLogic.BothSituationSelected(state))
+            {
+                GameLogic.ClearSituationDrawState(state);
+                state.phase = GamePhase.Playing;
+                SendTurnStart(state, state.currentTurnPlayerId);
+                SendActionRequestToTurnPlayer(state);
+            }
         }
         else
         {
@@ -596,6 +622,130 @@ public class GameManager
         }
     }
 
+    private void SendSituationChange(GameState state, int newSituation)
+    {
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_SITUATION_CHANGE,
+            gameId = state.gameId,
+            situation = newSituation
+        };
+
+        BroadcastToPlayers(state, msg);
+        _server.SendToSpectators(state.roomId, JsonUtility.ToJson(msg));
+
+        Debug.Log($"[GameManager] Game {state.gameId} situation changed to {(GameSituation)newSituation}");
+    }
+
+    private void SendSituationDrawToPlayer(GameState state, int playerId)
+    {
+        var drawnCards = GameLogic.DrawSituationCards(state, playerId);
+        var player = state.GetPlayer(playerId);
+        int availableSlots = player != null ? GameLogic.GetAvailableHandSlots(player) : 8;
+        int rawRequired = drawnCards.Count >= 5 ? 5 : drawnCards.Count;
+        int maxSelect = 5 < availableSlots ? 5 : availableSlots;
+        int requiredCount = rawRequired < maxSelect ? rawRequired : maxSelect;
+
+        if (drawnCards.Count < 5 || (player != null && GameLogic.GetAvailableHandSlots(player) == 0))
+        {
+            var allIndices = new List<int>();
+            for (int i = 0; i < drawnCards.Count; i++) allIndices.Add(i);
+            GameLogic.SelectSituationHand(state, playerId, allIndices);
+            return;
+        }
+
+        var cardDataList = new List<CardInfo>();
+
+        foreach (var cardId in drawnCards)
+        {
+            var card = CardLibrary.GetCardById(cardId);
+            if (card != null)
+            {
+                cardDataList.Add(new CardInfo
+                {
+                    cardId = card.cardId,
+                    cardName = card.cardName,
+                    cardType = (int)card.cardType,
+                    level = card.level,
+                    effects = card.effects
+                });
+            }
+        }
+
+        var wrapper = new SituationDrawData
+        {
+            gameId = state.gameId,
+            cards = cardDataList,
+            situation = state.currentSituation,
+            requiredCount = requiredCount
+        };
+
+        var reply = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_SITUATION_DRAW,
+            gameId = state.gameId,
+            data = JsonUtility.ToJson(wrapper)
+        };
+        _server.SendToClientById(playerId, JsonUtility.ToJson(reply));
+    }
+
+    private void HandleSituationSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (state.phase != GamePhase.SituationDraw)
+        {
+            SendGameError(connection, "当前不是局势抽牌阶段");
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        List<int> keptIndices;
+        try
+        {
+            var selectData = JsonUtility.FromJson<InitialSelectData>(message.data);
+            keptIndices = selectData?.keptIndices ?? new List<int>();
+        }
+        catch
+        {
+            SendGameError(connection, "选择的卡牌数据格式错误");
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (!GameLogic.SelectSituationHand(state, connection.PlayerId, keptIndices))
+        {
+            SendGameError(connection, "局势手牌选择失败");
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        var confirmMsg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_SITUATION_SELECT,
+            gameId = state.gameId
+        };
+        _server.SendToClientById(connection.PlayerId, JsonUtility.ToJson(confirmMsg));
+
+        if (GameLogic.BothSituationSelected(state))
+        {
+            GameLogic.ClearSituationDrawState(state);
+            state.phase = GamePhase.Playing;
+            SendTurnStart(state, state.currentTurnPlayerId);
+            SendActionRequestToTurnPlayer(state);
+        }
+
+        SendAck(connection, message.seq);
+    }
+
     private void SendStateUpdate(GameState state)
     {
         var msgPlayerA = new NetworkMessage
@@ -627,12 +777,23 @@ public class GameManager
             playerA = PlayerStateToData(state.playerA, targetPlayerId, state),
             playerB = PlayerStateToData(state.playerB, targetPlayerId, state),
             fieldCardId = state.fieldCardId,
-            startlingDanceNotification = state.startlingDanceNotification
+            startlingDanceNotification = state.startlingDanceNotification,
+            currentSituation = state.currentSituation
         };
         return JsonUtility.ToJson(data);
     }
 
     private static readonly List<int> _emptyCardIds = new List<int>();
+
+    private static List<int> DeriveRevealedCardIdsFromPositions(GamePlayerState player)
+    {
+        var result = new List<int>();
+        if (player.revealedCardIds == null || player.handCardIds == null) return result;
+        foreach (int idx in player.revealedCardIds)
+            if (idx >= 0 && idx < player.handCardIds.Count)
+                result.Add(player.handCardIds[idx]);
+        return result;
+    }
 
     private PlayerStateData PlayerStateToData(GamePlayerState player, int targetPlayerId, GameState state)
     {
@@ -649,13 +810,43 @@ public class GameManager
                     enhanceActive.Add(cid);
             }
         }
+        List<int> handIdsForTarget;
+        if (isSelf)
+        {
+            handIdsForTarget = player.handCardIds;
+        }
+        else
+        {
+            var src = player.handCardIds;
+            if (src == null || src.Count == 0)
+            {
+                handIdsForTarget = _emptyCardIds;
+            }
+            else
+            {
+                handIdsForTarget = new List<int>(src.Count);
+                if (player.revealedAll)
+                {
+                    for (int i = 0; i < src.Count; i++)
+                        handIdsForTarget.Add(src[i]);
+                }
+                else
+                {
+                    var revealedPositions = player.revealedCardIds ?? new List<int>();
+                    for (int i = 0; i < src.Count; i++)
+                        handIdsForTarget.Add(revealedPositions.Contains(i) ? src[i] : 0);
+                }
+            }
+        }
+
         return new PlayerStateData
         {
             playerId = player.playerId,
             playerName = player.playerName,
             hp = player.hp,
+            maxHp = player.maxHp,
             handCardCount = player.handCardIds?.Count ?? 0,
-            handCardIds = isSelf ? player.handCardIds : _emptyCardIds,
+            handCardIds = handIdsForTarget,
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
             playCount = player.playCount,
             damageTakenLastTurn = player.damageTakenLastTurn,
@@ -664,7 +855,8 @@ public class GameManager
             damageDealtThisTurn = player.damageDealtThisTurn,
             cardsPlayedThisTurn = player.cardsPlayedThisTurn,
             lastPlayedWasResponded = player.lastPlayedWasResponded,
-            revealedCardIds = player.revealedCardIds,
+            revealedCardIds = player.revealedAll ? player.handCardIds : DeriveRevealedCardIdsFromPositions(player),
+            revealedAll = player.revealedAll,
             enhanceActiveCardIds = enhanceActive
         };
     }
@@ -756,6 +948,7 @@ public class GameManager
             if (idx < 0 || idx >= player.handCardIds.Count) continue;
             int removedCardId = player.handCardIds[idx];
             player.handCardIds.RemoveAt(idx);
+            GameLogic.ShiftRevealedIndicesAfterRemove(player, idx);
             player.discardPileCardIds.Add(removedCardId);
 
             var card = CardLibrary.GetCardById(state.pendingDiscardCardId);
@@ -815,7 +1008,10 @@ public class GameManager
                         oraCount = e.value;
             }
             for (int i = 0; i < oraCount; i++)
-                player.handCardIds.Add(1);
+            {
+                if (player.handCardIds != null && player.handCardIds.Count < GameLogic.MAX_HAND_SIZE)
+                    player.handCardIds.Add(1);
+            }
             player.playCount--;
 
             var stats = new GameStats();
@@ -971,11 +1167,16 @@ public class GameManager
         var opponent = state.GetOpponent(state.pendingRevealChoiceByPlayerId);
         int count = opponent?.handCardIds?.Count ?? 0;
         var options = new List<ClientChoiceOption>();
-        for (int i = 0; i < count; i++)
+        if (opponent.revealedAll)
         {
-            int cid = opponent.handCardIds[i];
-            int revealedCid = (opponent.revealedCardIds != null && opponent.revealedCardIds.Contains(cid)) ? cid : 0;
-            options.Add(new ClientChoiceOption { description = "", revealedCardId = revealedCid });
+            for (int i = 0; i < count; i++)
+                options.Add(new ClientChoiceOption { description = "", revealedCardId = opponent.handCardIds[i] });
+        }
+        else
+        {
+            var revealedPositions = opponent.revealedCardIds ?? new List<int>();
+            for (int i = 0; i < count; i++)
+                options.Add(new ClientChoiceOption { description = "", revealedCardId = revealedPositions.Contains(i) ? opponent.handCardIds[i] : 0 });
         }
 
         var card = CardLibrary.GetCardById(state.pendingRevealChoiceCardId);
@@ -986,7 +1187,7 @@ public class GameManager
             cardType = card != null ? (int)card.cardType : 0,
             options = options,
             revealMode = true,
-            revealedCardIds = opponent?.revealedCardIds ?? new List<int>()
+            revealedCardIds = DeriveRevealedCardIdsFromPositions(opponent)
         };
 
         var msg = new NetworkMessage
@@ -1040,6 +1241,15 @@ public class GameManager
     }
 
     [Serializable]
+    private class SituationDrawData
+    {
+        public int gameId;
+        public List<CardInfo> cards;
+        public int situation;
+        public int requiredCount;
+    }
+
+    [Serializable]
     private class InitialSelectData
     {
         public List<int> keptIndices;
@@ -1074,6 +1284,7 @@ public class GameManager
         public PlayerStateData playerB;
         public int fieldCardId;
         public string startlingDanceNotification;
+        public int currentSituation;
     }
 
     [Serializable]
@@ -1082,6 +1293,7 @@ public class GameManager
         public int playerId;
         public string playerName;
         public int hp;
+        public int maxHp;
         public int handCardCount;
         public List<int> handCardIds;
         public int discardPileCount;
@@ -1093,6 +1305,7 @@ public class GameManager
         public int cardsPlayedThisTurn;
         public bool lastPlayedWasResponded;
         public List<int> revealedCardIds;
+        public bool revealedAll;
         public List<int> enhanceActiveCardIds;
     }
 }

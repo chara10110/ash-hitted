@@ -7,6 +7,8 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _loginMusic;
     [SerializeField] private AudioClip _lobbyMusic;
     [SerializeField] private AudioClip[] _gameMusicClips;
+    [SerializeField] private AudioClip[] _midGameMusicClips;
+    [SerializeField] private AudioClip[] _lateGameMusicClips;
 
     [Header("SFX Clips")]
     [SerializeField] private AudioClip _drawCardSound;
@@ -34,6 +36,7 @@ public class AudioManager : MonoBehaviour
     private bool _usingSourceA = true;
 
     private Coroutine _crossfadeCoroutine;
+    private int _bgmSeriesIndex;
 
     public static AudioManager Instance
     {
@@ -147,7 +150,33 @@ public class AudioManager : MonoBehaviour
     {
         var inst = Instance;
         if (inst == null || inst._gameMusicClips == null || inst._gameMusicClips.Length == 0) return;
-        var clip = inst._gameMusicClips[Random.Range(0, inst._gameMusicClips.Length)];
+        inst._bgmSeriesIndex = Random.Range(0, inst._gameMusicClips.Length);
+        var clip = inst._gameMusicClips[inst._bgmSeriesIndex];
+        if (clip == null) return;
+        inst.CrossfadeTo(clip, delay);
+    }
+
+    public static void PlaySituationMusic(int situation, float delay = 0f)
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        AudioClip[] clips = null;
+        switch (situation)
+        {
+            case (int)GameSituation.EarlyGame:
+                clips = inst._gameMusicClips;
+                break;
+            case (int)GameSituation.MidGame:
+                clips = inst._midGameMusicClips;
+                break;
+            case (int)GameSituation.LateGame:
+                clips = inst._lateGameMusicClips;
+                break;
+        }
+        if (clips == null || clips.Length == 0) return;
+        int idx = inst._bgmSeriesIndex;
+        if (idx < 0 || idx >= clips.Length) idx = 0;
+        var clip = clips[idx];
         if (clip == null) return;
         inst.CrossfadeTo(clip, delay);
     }

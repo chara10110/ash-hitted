@@ -7,6 +7,7 @@ public class CardInfo
     public int cardId;
     public string cardName;
     public int cardType;
+    public int level;
     public List<CardEffect> effects;
 }
 
