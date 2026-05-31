@@ -29,7 +29,9 @@ public enum CardKeyword
     Return   = 8,
     Choice   = 16,
     Field    = 32,
-    Cancel   = 64
+    Cancel   = 64,
+    Divination = 128,
+    Stance   = 256
 }
 
 [Serializable]

@@ -44,6 +44,7 @@ public class NetworkMessage
     public const string TYPE_GAME_CHOICE_SELECT = "game_choice_select";
     public const string TYPE_GAME_RESPOND = "game_respond";
     public const string TYPE_GAME_DISCARD_SELECT = "game_discard_select";
+    public const string TYPE_GAME_PROJECTION_SELECT = "game_projection_select";
     public const string TYPE_GAME_RESPONSE_INFO = "game_response_info";
     public const string TYPE_GAME_NO_RESPONSE = "game_no_response";
     public const string TYPE_GAME_RESPONSE_ACK = "game_response_ack";
@@ -53,6 +54,9 @@ public class NetworkMessage
     public const string TYPE_GAME_SITUATION_CHANGE = "game_situation_change";
     public const string TYPE_GAME_SITUATION_DRAW = "game_situation_draw";
     public const string TYPE_GAME_SITUATION_SELECT = "game_situation_select";
+    public const string TYPE_GAME_DIVINATION_SELECT = "game_divination_select";
+    public const string TYPE_GAME_FIFTYFIFTY_REVEAL = "game_fiftyfifty_reveal";
+    public const string TYPE_GAME_FIFTYFIFTY_SELECT = "game_fiftyfifty_select";
 
     public string type;
     public string account;

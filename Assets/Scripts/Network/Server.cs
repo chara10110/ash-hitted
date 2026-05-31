@@ -146,6 +146,11 @@ public partial class Server : MainThreadDispatcher
 
     private void HandleClientMessage(int connectionId, string rawJson)
     {
+        EnqueueAction(() => HandleClientMessageInternal(connectionId, rawJson));
+    }
+
+    private void HandleClientMessageInternal(int connectionId, string rawJson)
+    {
         NetworkMessage message;
         try
         {
@@ -202,6 +207,10 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_RESPONSE_ACK:
                 case NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE:
                 case NetworkMessage.TYPE_GAME_SITUATION_SELECT:
+                case NetworkMessage.TYPE_GAME_PROJECTION_SELECT:
+                case NetworkMessage.TYPE_GAME_DIVINATION_SELECT:
+                case NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL:
+                case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
                 _gameManager.HandleGameMessage(connection, message);
                 break;
             }
@@ -522,6 +531,11 @@ public partial class Server : MainThreadDispatcher
     }
 
     private void HandleClientDisconnected(int connectionId)
+    {
+        EnqueueAction(() => HandleClientDisconnectedInternal(connectionId));
+    }
+
+    private void HandleClientDisconnectedInternal(int connectionId)
     {
         ClientConnection disconnected;
         lock (_lock)

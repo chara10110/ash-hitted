@@ -17,6 +17,10 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _turnStartSound;
     [SerializeField] private AudioClip[] _lobbyEnterSfx;
 
+    [Header("Theme Music")]
+    [SerializeField] private AudioClip _ubwMusicClip;
+    [SerializeField] private float _themeFadeDuration = 1.5f;
+
     [Header("Mix Settings")]
     [SerializeField] private float _musicVolume = 0.5f;
     [SerializeField] private float _sfxVolume = 0.7f;
@@ -33,9 +37,11 @@ public class AudioManager : MonoBehaviour
     private AudioSource _sourceA;
     private AudioSource _sourceB;
     private AudioSource _sfxSource;
+    private AudioSource _themeSource;
     private bool _usingSourceA = true;
 
     private Coroutine _crossfadeCoroutine;
+    private Coroutine _themeCoroutine;
     private int _bgmSeriesIndex;
 
     public static AudioManager Instance
@@ -79,6 +85,12 @@ public class AudioManager : MonoBehaviour
         _sfxSource.playOnAwake = false;
         _sfxSource.volume = _sfxVolume;
         _sfxSource.spatialBlend = 0f;
+
+        _themeSource = gameObject.AddComponent<AudioSource>();
+        _themeSource.loop = false;
+        _themeSource.playOnAwake = false;
+        _themeSource.volume = 0f;
+        _themeSource.spatialBlend = 0f;
     }
 
     private AudioSource GetInactiveSource()
@@ -96,6 +108,13 @@ public class AudioManager : MonoBehaviour
         if (clip == null) return;
         if (_crossfadeCoroutine != null)
             StopCoroutine(_crossfadeCoroutine);
+        if (_themeCoroutine != null)
+        {
+            StopCoroutine(_themeCoroutine);
+            _themeCoroutine = null;
+            _themeSource.Stop();
+            _themeSource.volume = 0f;
+        }
 
         _crossfadeCoroutine = StartCoroutine(delay > 0f ? DelayedCrossfadeRoutine(clip, delay) : CrossfadeRoutine(clip));
     }
@@ -217,6 +236,13 @@ public class AudioManager : MonoBehaviour
         if (inst == null) return;
         inst._sourceA.volume = 0f;
         inst._sourceB.volume = 0f;
+        if (inst._themeCoroutine != null)
+        {
+            inst.StopCoroutine(inst._themeCoroutine);
+            inst._themeCoroutine = null;
+        }
+        inst._themeSource.Stop();
+        inst._themeSource.volume = 0f;
     }
 
     public static void FadeMusicIn(float duration)
@@ -241,5 +267,66 @@ public class AudioManager : MonoBehaviour
         }
 
         active.volume = _musicVolume;
+    }
+
+    public static void PlayUBWMusic()
+    {
+        var inst = Instance;
+        if (inst == null || inst._ubwMusicClip == null) return;
+        if (inst._themeCoroutine != null)
+            inst.StopCoroutine(inst._themeCoroutine);
+        inst._themeCoroutine = inst.StartCoroutine(inst.PlayThemeMusicRoutine(inst._ubwMusicClip, inst._themeFadeDuration));
+    }
+
+    private IEnumerator PlayThemeMusicRoutine(AudioClip clip, float fadeDuration)
+    {
+        var activeSource = GetActiveSource();
+
+        float elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / fadeDuration;
+            activeSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
+            yield return null;
+        }
+        activeSource.volume = 0f;
+
+        _themeSource.clip = clip;
+        _themeSource.volume = 0f;
+        _themeSource.Play();
+
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / fadeDuration;
+            _themeSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            yield return null;
+        }
+        _themeSource.volume = _musicVolume;
+
+        yield return new WaitForSeconds(clip.length);
+
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / fadeDuration;
+            _themeSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
+            yield return null;
+        }
+        _themeSource.Stop();
+        _themeSource.volume = 0f;
+
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / fadeDuration;
+            activeSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            yield return null;
+        }
+        activeSource.volume = _musicVolume;
     }
 }

@@ -748,6 +748,50 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
+    public void SendProjectionSelect(int discardIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_PROJECTION_SELECT,
+            handIndex = discardIndex
+        };
+        SendTracked(msg);
+    }
+
+    public void SendDivinationSelect(List<int> keptIndices)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_DIVINATION_SELECT,
+            data = JsonUtility.ToJson(new DivinationSelectData { keptIndices = keptIndices ?? new List<int>() })
+        };
+        SendTracked(msg);
+    }
+
+    public void SendFiftyFiftyReveal(List<int> keptIndices)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL,
+            data = JsonUtility.ToJson(new FiftyFiftyRevealData { keptIndices = keptIndices ?? new List<int>() })
+        };
+        SendTracked(msg);
+    }
+
+    public void SendFiftyFiftySelect(int discardedIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT,
+            data = JsonUtility.ToJson(new FiftyFiftySelectData { discardedIndex = discardedIndex })
+        };
+        SendTracked(msg);
+    }
+
     public void Send(string rawData)
     {
         if (!IsConnected) return;

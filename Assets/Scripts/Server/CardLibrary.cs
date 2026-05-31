@@ -69,13 +69,13 @@ public static class CardLibrary
             new GameCard { cardId = 46, cardName = "虫之呼吸", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateInsectBreath() }, deckCount = 1, level = 1 },
             new GameCard { cardId = 47, cardName = "磨蚀", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "poison_equal_opponent_shield", value = 1 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 48, cardName = "布阵", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Return, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateShield(1) }, deckCount = 1, level = 1 },
-            new GameCard { cardId = 49, cardName = "最后的绿宝石水花", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "discard_count_damage", value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "discard_count_gte_4", enhanceEffects = new List<CardEffect> { new CardEffect { key = "reveal_opponent_card", value = 1 } }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 49, cardName = "最后的绿宝石水花", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "discard_count_damage", value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "discard_count_gte_8", enhanceEffects = new List<CardEffect> { new CardEffect { key = "reveal_opponent_card", value = 1 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 50, cardName = "大沉默术", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, keyword = CardKeyword.Response, keywordParam = "skill", deckCount = 2, level = 2 },
             new GameCard { cardId = 51, cardName = "哈", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "opponent_damaged_you_last_turn", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 52, cardName = "寸劲", cardType = CardType.Action, effects = new List<CardEffect>(), deckCount = 1, level = 1 },
             new GameCard { cardId = 53, cardName = "路边的压路机", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "hp_difference", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 54, cardName = "乌鸦坐飞机", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "skill_cards_played_this_game", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, deckCount = 1, level = 1 },
-            new GameCard { cardId = 55, cardName = "蛊爆", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "resolve_opponent_poison", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, deckCount = 1, level = 1 },
+            new GameCard { cardId = 55, cardName = "蛊爆", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "resolve_opponent_poison", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, deckCount = 2, level = 1 },
             new GameCard { cardId = 56, cardName = "闪电袭击", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 3 } }, keyword = CardKeyword.Response, keywordParam = "card_draw", responseNullifies = false, responseOnly = true, deckCount = 1, level = 1 },
             new GameCard { cardId = 57, cardName = "恩李格码", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "draw_until_match_opponent", value = 1 } }, deckCount = 1, level = 2 },
             new GameCard { cardId = 58, cardName = "紫色隐者", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "reveal_all_opponent_cards", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateForbiddenCounter() }, grantBuffsToOpponent = true, deckCount = 1, level = 1 },
@@ -91,6 +91,31 @@ public static class CardLibrary
             new GameCard { cardId = 68, cardName = "极限火花", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 5 } }, deckCount = 1, level = 2 },
             new GameCard { cardId = 69, cardName = "A级记忆删除", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "draw", value = 1 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 70, cardName = "惊鸿之舞", cardType = CardType.Special, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateStartlingDance() }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 71, cardName = "投影魔术", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "projection_magic", value = 1 } }, deckCount = 2, level = 2 },
+            new GameCard { cardId = 72, cardName = "无限剑制", cardType = CardType.Special, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateUnlimitedBladeWorks() }, deckCount = 1, level = 3 },
+            new GameCard { cardId = 73, cardName = "魔法回路", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "return_arcane_missiles_from_discard", value = 1 } }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 74, cardName = "篆刻", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateConfluence() }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 75, cardName = "构筑", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "add_arcane_missiles_equal_to_spells", value = 1 } }, deckCount = 2, level = 2 },
+            new GameCard { cardId = 76, cardName = "回流", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateBackflow() }, deckCount = 1, level = 2 },
+            new GameCard { cardId = 77, cardName = "六根清净斩", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 3 } }, keyword = CardKeyword.Response, keywordParam = "cancel_damage_5", responseNullifies = true, deckCount = 1, level = 1 },
+            new GameCard { cardId = 78, cardName = "斩杀", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = "execute_threshold", value = 10 } }, deckCount = 1, level = 3 },
+            new GameCard { cardId = 79, cardName = "纳米机器", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateShield(1) }, keyword = CardKeyword.Response, keywordParam = "phys_damage_gte_3", responseNullifies = false, deckCount = 2, level = 1 },
+            new GameCard { cardId = 80, cardName = "闪电战", cardType = CardType.Skill, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateBlitz() }, deckCount = 1, level = 2 },
+            new GameCard { cardId = 81, cardName = "生生流转", cardType = CardType.Action, effects = new List<CardEffect>(), keyword = CardKeyword.Enhance, enhanceCondition = "own_turns_count", enhanceEffects = new List<CardEffect>(), deckCount = 2, level = 3 },
+            new GameCard { cardId = 82, cardName = "墨染", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance | CardKeyword.Cancel, enhanceCondition = "other_hand_cards", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, cancelCondition = "hand_count_gte_5", deckCount = 1, level = 1 },
+            new GameCard { cardId = 83, cardName = "闻世", cardType = CardType.Skill, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateWorldHear() }, deckCount = 1, level = 2 },
+            new GameCard { cardId = 84, cardName = "听桥", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Response, keywordParam = "opponent_deals_damage", responseNullifies = false, deckCount = 2, level = 1 },
+            new GameCard { cardId = 85, cardName = "斩断", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Response, keywordParam = "card_grants_buff", responseNullifies = true, deckCount = 2, level = 1 },
+            new GameCard { cardId = 86, cardName = "霍格沃兹毕业证", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "4", deckCount = 1, level = 2 },
+            new GameCard { cardId = 87, cardName = "喀秋莎", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Stance, keywordParam = "5", deckCount = 2, level = 1 },
+            new GameCard { cardId = 88, cardName = "紫烟", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, deckCount = 2, level = 1 },
+            new GameCard { cardId = 89, cardName = "宁海食堂", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, keyword = CardKeyword.Enhance, enhanceCondition = "field_exists", deckCount = 1, level = 1 },
+            new GameCard { cardId = 90, cardName = "五五开", cardType = CardType.Skill, effects = new List<CardEffect>(), deckCount = 0, level = 2 },
+            new GameCard { cardId = 91, cardName = "恼羞成怒", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Instant | CardKeyword.Enhance, enhanceCondition = "last_responded", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 92, cardName = "嗜血", cardType = CardType.Spell, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, deckCount = 2, level = 2 },
+            new GameCard { cardId = 93, cardName = "催化剂", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Return, deckCount = 1, level = 2 },
+            new GameCard { cardId = 94, cardName = "肿胀体质", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "4", deckCount = 1, level = 2 },
+            new GameCard { cardId = 95, cardName = "落进下石", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Instant | CardKeyword.Choice | CardKeyword.Stance, keywordParam = "4", choiceOptions = new List<ChoiceOption> { new ChoiceOption { description = "将一张涂毒置入手牌", effects = new List<CardEffect> { new CardEffect { key = "add_card_to_hand", value = 45 } } }, new ChoiceOption { description = "将一张虫呼置入手牌", effects = new List<CardEffect> { new CardEffect { key = "add_card_to_hand", value = 46 } } } }, deckCount = 1, level = 3 },
         };
 
         _cardById = new Dictionary<int, GameCard>();
@@ -149,5 +174,13 @@ public static class CardLibrary
             "special" => CardType.Special,
             _ => CardType.Action
         };
+    }
+
+    public static int ParseKeywordParamInt(GameCard card, CardKeyword kw)
+    {
+        if (card == null || string.IsNullOrEmpty(card.keywordParam)) return 0;
+        if (!card.keyword.HasFlag(kw)) return 0;
+        if (int.TryParse(card.keywordParam, out int val)) return val;
+        return 0;
     }
 }

@@ -90,6 +90,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_DISCARD_SELECT:
                 HandleDiscardSelect(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_PROJECTION_SELECT:
+                HandleProjectionSelect(connection, message);
+                break;
             case NetworkMessage.TYPE_GAME_RESPONSE_ACK:
                 HandleResponseAck(connection, message);
                 break;
@@ -101,6 +104,15 @@ public class GameManager
                 break;
             case NetworkMessage.TYPE_GAME_SITUATION_SELECT:
                 HandleSituationSelect(connection, message);
+                break;
+            case NetworkMessage.TYPE_GAME_DIVINATION_SELECT:
+                HandleDivinationSelect(connection, message);
+                break;
+            case NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL:
+                HandleFiftyFiftyReveal(connection, message);
+                break;
+            case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
+                HandleFiftyFiftySelect(connection, message);
                 break;
         }
     }
@@ -447,7 +459,19 @@ public class GameManager
                 playerBHp = state.playerB.hp,
                 stateJson = SerializeGameState(state, targetId),
                 pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0,
-                revealedCardId = state.lastRevealedCardId
+                pendingProjectionSelect = state.pendingProjectionSelect,
+                pendingDivination = state.pendingDivination,
+                divinationCardIds = state.pendingDivinationCardIds,
+                divinationX = state.pendingDivinationX,
+                pendingFiftyFifty = state.pendingFiftyFifty,
+                pendingFiftyFiftyCardIds = state.pendingFiftyFiftyCardIds,
+                pendingFiftyFiftyTargetPlayerId = state.pendingFiftyFiftyTargetPlayerId,
+                revealedCardId = state.lastRevealedCardId,
+                projectionDisplayCardId = state.pendingProjectionDisplayCardId,
+                repeatCount = stats.repeatCount,
+                repeatDamage = stats.repeatDamage,
+                repeatStartHp = stats.repeatStartHp,
+                repeatHitDamages = stats.repeatHitDamages
             };
 
             var resolveMsg = new NetworkMessage
@@ -474,7 +498,19 @@ public class GameManager
                 playerBHp = state.playerB.hp,
                 stateJson = SerializeGameState(state, state.playerA.playerId),
                 pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0,
-                revealedCardId = state.lastRevealedCardId
+                pendingProjectionSelect = state.pendingProjectionSelect,
+                pendingDivination = state.pendingDivination,
+                divinationCardIds = state.pendingDivinationCardIds,
+                divinationX = state.pendingDivinationX,
+                pendingFiftyFifty = state.pendingFiftyFifty,
+                pendingFiftyFiftyCardIds = state.pendingFiftyFiftyCardIds,
+                pendingFiftyFiftyTargetPlayerId = state.pendingFiftyFiftyTargetPlayerId,
+                revealedCardId = state.lastRevealedCardId,
+                projectionDisplayCardId = state.pendingProjectionDisplayCardId,
+                repeatCount = stats.repeatCount,
+                repeatDamage = stats.repeatDamage,
+                repeatStartHp = stats.repeatStartHp,
+                repeatHitDamages = stats.repeatHitDamages
             };
             var resolveMsg = new NetworkMessage
             {
@@ -571,12 +607,24 @@ public class GameManager
         }
         else if (currentPlayer != null && currentPlayer.playCount > 0 && hasCards)
         {
-            var playCardReqMsg = new NetworkMessage
+            if (GameLogic.HasAnyPlayableCard(state, currentPlayer))
             {
-                type = NetworkMessage.TYPE_GAME_PLAY_CARD_REQUEST,
-                gameId = state.gameId
-            };
-            _server.SendToClientById(state.currentTurnPlayerId, JsonUtility.ToJson(playCardReqMsg));
+                var playCardReqMsg = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_GAME_PLAY_CARD_REQUEST,
+                    gameId = state.gameId
+                };
+                _server.SendToClientById(state.currentTurnPlayerId, JsonUtility.ToJson(playCardReqMsg));
+            }
+            else
+            {
+                var endTurnReqMsg = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_GAME_END_TURN_REQUEST,
+                    gameId = state.gameId
+                };
+                _server.SendToClientById(state.currentTurnPlayerId, JsonUtility.ToJson(endTurnReqMsg));
+            }
         }
     }
 
@@ -746,6 +794,233 @@ public class GameManager
         SendAck(connection, message.seq);
     }
 
+    private void HandleDivinationSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!state.pendingDivination || state.pendingDivinationPlayerId != playerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        List<int> keptIndices;
+        try
+        {
+            var data = JsonUtility.FromJson<DivinationSelectData>(message.data);
+            keptIndices = data?.keptIndices ?? new List<int>();
+        }
+        catch
+        {
+            keptIndices = new List<int>();
+        }
+
+        var player = state.GetPlayer(playerId);
+        if (player == null || state.pendingDivinationCardIds == null)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        var kept = new HashSet<int>(keptIndices);
+        var topCards = new List<int>(state.pendingDivinationCardIds);
+        var toBottom = new List<int>();
+        var toTop = new List<int>();
+
+        for (int i = 0; i < topCards.Count; i++)
+        {
+            if (kept.Contains(i))
+                toBottom.Add(topCards[i]);
+            else
+                toTop.Add(topCards[i]);
+        }
+
+        for (int i = toTop.Count - 1; i >= 0; i--)
+            state.sharedDrawPileCardIds.Insert(0, toTop[i]);
+
+        for (int i = 0; i < toBottom.Count; i++)
+            state.sharedDrawPileCardIds.Add(toBottom[i]);
+
+        state.pendingDivination = false;
+        state.pendingDivinationPlayerId = 0;
+        state.pendingDivinationX = 0;
+        state.pendingDivinationCardIds = null;
+
+        state.resolveCompleteFromPlayerA = false;
+        state.resolveCompleteFromPlayerB = false;
+
+        SendStateUpdate(state);
+
+        if (state.phase == GamePhase.Ended)
+        {
+            SendGameEnd(state);
+        }
+        else
+        {
+            SendActionRequestToTurnPlayer(state);
+        }
+
+        SendAck(connection, message.seq);
+    }
+
+    private void HandleFiftyFiftyReveal(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!state.pendingFiftyFifty || state.pendingFiftyFiftyTargetPlayerId != playerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        List<int> keptIndices;
+        try
+        {
+            var data = JsonUtility.FromJson<FiftyFiftyRevealData>(message.data);
+            keptIndices = data?.keptIndices ?? new List<int>();
+        }
+        catch
+        {
+            keptIndices = new List<int>();
+        }
+
+        var targetPlayer = state.GetPlayer(playerId);
+        if (targetPlayer == null || targetPlayer.handCardIds == null || keptIndices.Count != 2)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        var cardIds = new List<int>();
+        foreach (int idx in keptIndices)
+        {
+            if (idx < 0 || idx >= targetPlayer.handCardIds.Count) continue;
+            int cid = targetPlayer.handCardIds[idx];
+            cardIds.Add(cid);
+            if (!targetPlayer.revealedCardIds.Contains(idx))
+                targetPlayer.revealedCardIds.Add(idx);
+        }
+        if (cardIds.Count == 0)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        state.pendingFiftyFiftyCardIds = cardIds;
+        state.pendingFiftyFiftySelect = true;
+
+        SendStateUpdate(state);
+
+        var casterPlayerId = state.pendingFiftyFiftyCasterPlayerId;
+        var casterStateData = SerializeGameState(state, casterPlayerId);
+        var casterMsg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_RESOLVE,
+            gameId = state.gameId,
+            data = JsonUtility.ToJson(new ResolveDTO
+            {
+                stateJson = casterStateData,
+                playerAHp = state.playerA.hp,
+                playerBHp = state.playerB.hp,
+                pendingFiftyFifty = true,
+                 pendingFiftyFiftyCardIds = cardIds,
+                 pendingFiftyFiftyTargetPlayerId = playerId
+             })
+        };
+        _server.SendToClientById(casterPlayerId, JsonUtility.ToJson(casterMsg));
+
+        SendAck(connection, message.seq);
+    }
+
+    private void HandleFiftyFiftySelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!state.pendingFiftyFifty || !state.pendingFiftyFiftySelect || state.pendingFiftyFiftyCasterPlayerId != playerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int discardedIndex;
+        try
+        {
+            var data = JsonUtility.FromJson<FiftyFiftySelectData>(message.data);
+            discardedIndex = data?.discardedIndex ?? -1;
+        }
+        catch
+        {
+            discardedIndex = -1;
+        }
+
+        if (discardedIndex < 0 || state.pendingFiftyFiftyCardIds == null || discardedIndex >= state.pendingFiftyFiftyCardIds.Count)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int discardCardId = state.pendingFiftyFiftyCardIds[discardedIndex];
+        var targetPlayer = state.GetPlayer(state.pendingFiftyFiftyTargetPlayerId);
+        if (targetPlayer != null && targetPlayer.handCardIds != null)
+        {
+            for (int i = targetPlayer.handCardIds.Count - 1; i >= 0; i--)
+            {
+                if (targetPlayer.handCardIds[i] == discardCardId)
+                {
+                    targetPlayer.handCardIds.RemoveAt(i);
+                    targetPlayer.discardPileCardIds.Add(discardCardId);
+                    break;
+                }
+            }
+        }
+
+        state.pendingFiftyFifty = false;
+        state.pendingFiftyFiftyTargetPlayerId = 0;
+        state.pendingFiftyFiftyCasterPlayerId = 0;
+        state.pendingFiftyFiftyCardIds = null;
+        state.pendingFiftyFiftySelect = false;
+
+        SendStateUpdate(state);
+
+        if (state.phase == GamePhase.Ended)
+        {
+            SendGameEnd(state);
+        }
+        else
+        {
+            SendActionRequestToTurnPlayer(state);
+        }
+
+        SendAck(connection, message.seq);
+    }
+
     private void SendStateUpdate(GameState state)
     {
         var msgPlayerA = new NetworkMessage
@@ -825,17 +1100,9 @@ public class GameManager
             else
             {
                 handIdsForTarget = new List<int>(src.Count);
-                if (player.revealedAll)
-                {
-                    for (int i = 0; i < src.Count; i++)
-                        handIdsForTarget.Add(src[i]);
-                }
-                else
-                {
-                    var revealedPositions = player.revealedCardIds ?? new List<int>();
-                    for (int i = 0; i < src.Count; i++)
-                        handIdsForTarget.Add(revealedPositions.Contains(i) ? src[i] : 0);
-                }
+                var revealedPositions = player.revealedCardIds ?? new List<int>();
+                for (int i = 0; i < src.Count; i++)
+                    handIdsForTarget.Add(revealedPositions.Contains(i) ? src[i] : 0);
             }
         }
 
@@ -848,6 +1115,7 @@ public class GameManager
             handCardCount = player.handCardIds?.Count ?? 0,
             handCardIds = handIdsForTarget,
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
+            discardPileCardIds = isSelf ? player.discardPileCardIds : null,
             playCount = player.playCount,
             damageTakenLastTurn = player.damageTakenLastTurn,
             buffs = player.buffs,
@@ -855,9 +1123,9 @@ public class GameManager
             damageDealtThisTurn = player.damageDealtThisTurn,
             cardsPlayedThisTurn = player.cardsPlayedThisTurn,
             lastPlayedWasResponded = player.lastPlayedWasResponded,
-            revealedCardIds = player.revealedAll ? player.handCardIds : DeriveRevealedCardIdsFromPositions(player),
-            revealedAll = player.revealedAll,
-            enhanceActiveCardIds = enhanceActive
+            revealedCardIds = DeriveRevealedCardIdsFromPositions(player),
+            enhanceActiveCardIds = enhanceActive,
+            stanceCardId = player.stanceCardId
         };
     }
 
@@ -1021,6 +1289,81 @@ public class GameManager
         SendAck(connection, message.seq);
     }
 
+    private void HandleProjectionSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!state.pendingProjectionSelect)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (state.pendingProjectionPlayerId != playerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int discardIndex = message.handIndex;
+        var player = state.GetPlayer(playerId);
+        if (player == null || player.discardPileCardIds == null)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (discardIndex < 0 || discardIndex >= player.discardPileCardIds.Count)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int selectedCardId = player.discardPileCardIds[discardIndex];
+        var selectedCard = CardLibrary.GetCardById(selectedCardId);
+        if (selectedCard == null || selectedCard.cardType == CardType.Special
+            || selectedCard.HasEffect("projection_magic"))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        player.discardPileCardIds.RemoveAt(discardIndex);
+        state.pendingProjectionSelect = false;
+        state.pendingProjectionPlayerId = 0;
+
+        state.playerA.confirmedCurrentPlay = false;
+        state.playerB.confirmedCurrentPlay = false;
+        state.pendingCardId = 0;
+        state.pendingPlayedByPlayerId = 0;
+        state.pendingHandIndex = 0;
+        state.pendingDiscardCardId = 0;
+        state.pendingDiscardByPlayerId = 0;
+
+        state.pendingCardId = selectedCardId;
+        state.pendingPlayedByPlayerId = playerId;
+        state.isProjectionAutoPlay = true;
+
+        state.playerA.confirmedCurrentPlay = true;
+        state.playerB.confirmedCurrentPlay = true;
+
+        var stats = GameLogic.ResolveCard(state);
+        state.isProjectionAutoPlay = false;
+        if (state.phase != GamePhase.Ended && state.phase != GamePhase.DiscardSelect)
+            state.phase = GamePhase.Playing;
+        state.pendingProjectionDisplayCardId = selectedCardId;
+        SendResolveResult(state, stats, selectedCardId);
+        state.pendingProjectionDisplayCardId = 0;
+        SendAck(connection, message.seq);
+    }
+
     private void HandleResponseAck(Server.ClientConnection connection, NetworkMessage message)
     {
         if (!RequireLoggedInAndInRoom(connection, out int roomId))
@@ -1084,6 +1427,18 @@ public class GameManager
             return;
         }
 
+        if (state.pendingDivination)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (state.pendingFiftyFifty)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
         if (connection.PlayerId == state.playerA.playerId)
             state.resolveCompleteFromPlayerA = true;
         else if (connection.PlayerId == state.playerB.playerId)
@@ -1096,7 +1451,38 @@ public class GameManager
             state.resolveCompleteFromPlayerA = false;
             state.resolveCompleteFromPlayerB = false;
 
+            if (state.pendingProjectionOnSkillTriggerPlayerId > 0)
+            {
+                int pid = state.pendingProjectionOnSkillTriggerPlayerId;
+                state.pendingProjectionOnSkillTriggerPlayerId = 0;
+
+                state.pendingCardId = 71;
+                state.pendingPlayedByPlayerId = pid;
+                state.isProjectionAutoPlay = true;
+
+                state.playerA.confirmedCurrentPlay = true;
+                state.playerB.confirmedCurrentPlay = true;
+                state.pendingCardNullified = false;
+
+                var projStats = GameLogic.ResolveCard(state);
+                SendResolveResult(state, projStats, 71);
+                SendAck(connection, message.seq);
+                return;
+            }
+
             if (state.phase == GamePhase.DiscardSelect)
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+
+            if (state.pendingProjectionSelect)
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+
+            if (state.pendingDivination)
             {
                 SendAck(connection, message.seq);
                 return;
@@ -1167,17 +1553,9 @@ public class GameManager
         var opponent = state.GetOpponent(state.pendingRevealChoiceByPlayerId);
         int count = opponent?.handCardIds?.Count ?? 0;
         var options = new List<ClientChoiceOption>();
-        if (opponent.revealedAll)
-        {
-            for (int i = 0; i < count; i++)
-                options.Add(new ClientChoiceOption { description = "", revealedCardId = opponent.handCardIds[i] });
-        }
-        else
-        {
-            var revealedPositions = opponent.revealedCardIds ?? new List<int>();
-            for (int i = 0; i < count; i++)
-                options.Add(new ClientChoiceOption { description = "", revealedCardId = revealedPositions.Contains(i) ? opponent.handCardIds[i] : 0 });
-        }
+        var revealedPositions = opponent.revealedCardIds ?? new List<int>();
+        for (int i = 0; i < count; i++)
+            options.Add(new ClientChoiceOption { description = "", revealedCardId = revealedPositions.Contains(i) ? opponent.handCardIds[i] : 0 });
 
         var card = CardLibrary.GetCardById(state.pendingRevealChoiceCardId);
         var choiceInfo = new ChoiceRequestInfo
@@ -1297,6 +1675,7 @@ public class GameManager
         public int handCardCount;
         public List<int> handCardIds;
         public int discardPileCount;
+        public List<int> discardPileCardIds;
         public int playCount;
         public int damageTakenLastTurn;
         public List<PlayerBuff> buffs;
@@ -1305,7 +1684,7 @@ public class GameManager
         public int cardsPlayedThisTurn;
         public bool lastPlayedWasResponded;
         public List<int> revealedCardIds;
-        public bool revealedAll;
         public List<int> enhanceActiveCardIds;
+        public int stanceCardId;
     }
 }

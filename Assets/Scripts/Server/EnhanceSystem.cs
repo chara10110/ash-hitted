@@ -13,9 +13,14 @@ public static class EnhanceSystem
             "no_damage_last_turn" => CheckNoDamageLastTurn(attacker),
             "each_played" => CheckEachPlayed(attacker, card),
             "discard_count_gte_4" => CheckDiscardCountGte4(attacker),
+            "discard_count_gte_8" => CheckDiscardCountGte8(attacker),
             "opponent_damaged_you_last_turn" => CheckOpponentDamagedYouLastTurn(attacker),
             "hp_difference" => CheckHpDifference(state, attacker),
             "skill_cards_played_this_game" => CheckSkillCardsPlayedThisGame(attacker),
+            "own_turns_count" => CheckOwnTurnsCount(attacker),
+            "other_hand_cards" => CheckOtherHandCards(attacker),
+            "field_exists" => state != null && state.fieldCardId != 0,
+            "last_responded" => attacker != null && attacker.lastPlayedWasResponded,
             _ => false
         };
     }
@@ -29,6 +34,8 @@ public static class EnhanceSystem
             "each_played" => attacker != null && attacker.cardPlayCounts != null && attacker.cardPlayCounts.TryGetValue(card.cardId, out int count) ? count - 1 : 0,
             "hp_difference" => GetHpDifferenceMultiplier(state, attacker),
             "skill_cards_played_this_game" => attacker != null ? attacker.skillCardsPlayedThisGame : 0,
+            "own_turns_count" => attacker != null ? attacker.ownTurnsCompleted / 2 : 0,
+            "other_hand_cards" => attacker != null && attacker.handCardIds != null ? attacker.handCardIds.Count / 2 : 0,
             _ => 1
         };
     }
@@ -83,5 +90,20 @@ public static class EnhanceSystem
     private static bool CheckSkillCardsPlayedThisGame(GamePlayerState player)
     {
         return player != null && player.skillCardsPlayedThisGame > 0;
+    }
+
+    private static bool CheckDiscardCountGte8(GamePlayerState player)
+    {
+        return player != null && player.discardPileCardIds != null && player.discardPileCardIds.Count >= 8;
+    }
+
+    private static bool CheckOwnTurnsCount(GamePlayerState player)
+    {
+        return player != null && player.ownTurnsCompleted >= 2;
+    }
+
+    private static bool CheckOtherHandCards(GamePlayerState player)
+    {
+        return player != null && player.handCardIds != null && player.handCardIds.Count >= 2;
     }
 }

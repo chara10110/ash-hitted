@@ -11,6 +11,7 @@ public class ClientPlayerState
     public int handCardCount;
     public List<int> handCardIds;
     public int discardPileCount;
+    public List<int> discardPileCardIds;
     public int playCount;
     public int damageTakenLastTurn;
     public bool nullifySpecialThisTurn;
@@ -19,8 +20,8 @@ public class ClientPlayerState
     public bool lastPlayedWasResponded;
     public List<PlayerBuff> buffs;
     public List<int> revealedCardIds;
-    public bool revealedAll;
     public List<int> enhanceActiveCardIds;
+    public int stanceCardId;
 }
 
 [Serializable]

@@ -89,9 +89,10 @@ public class AccountManager
     public void LogoutByConnection(Server.ClientConnection connection)
     {
         if (string.IsNullOrEmpty(connection.AccountName)) return;
+        var accountName = connection.AccountName;
         _loggedIn.Remove(connection.AccountName);
         connection.UnbindAccount();
-        Debug.Log($"[AccountManager] Logout by disconnect: {connection.AccountName}");
+        Debug.Log($"[AccountManager] Logout by disconnect: {accountName}");
     }
 
     public bool IsLoggedIn(string account)

@@ -10,6 +10,7 @@ public static class CancelSystem
             "damage_dealt" => CheckDamageDealt(player),
             "played_two_cards" => CheckPlayedTwoCards(player),
             "last_responded" => CheckLastResponded(player),
+            "hand_count_gte_5" => CheckHandCountGte5(player),
             _ => false
         };
     }
@@ -27,6 +28,11 @@ public static class CancelSystem
     private static bool CheckLastResponded(GamePlayerState player)
     {
         return player != null && player.lastPlayedWasResponded;
+    }
+
+    private static bool CheckHandCountGte5(GamePlayerState player)
+    {
+        return player != null && player.handCardIds != null && player.handCardIds.Count >= 5;
     }
 
     public static bool HasCancelInHand(GamePlayerState player, GameState state)

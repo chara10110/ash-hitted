@@ -36,5 +36,35 @@ public class ResolveDTO
     public int playerBHp;
     public string stateJson;
     public int pendingDiscardCount;
+    public bool pendingProjectionSelect;
+    public bool pendingDivination;
+    public List<int> divinationCardIds;
+    public int divinationX;
+    public bool pendingFiftyFifty;
+    public List<int> pendingFiftyFiftyCardIds;
+    public int pendingFiftyFiftyTargetPlayerId;
     public int revealedCardId;
+    public int projectionDisplayCardId;
+    public int repeatCount;
+    public int repeatDamage;
+    public int repeatStartHp;
+    public List<int> repeatHitDamages;
+}
+
+[Serializable]
+public class DivinationSelectData
+{
+    public List<int> keptIndices;
+}
+
+[Serializable]
+public class FiftyFiftyRevealData
+{
+    public List<int> keptIndices;
+}
+
+[Serializable]
+public class FiftyFiftySelectData
+{
+    public int discardedIndex;
 }

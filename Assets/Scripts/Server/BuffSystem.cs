@@ -32,6 +32,13 @@ public class PlayerBuff
     public bool calcifyStartTurn;
     public bool enhanceDisabled;
     public bool startlingDance;
+    public bool projectionOnSkill;
+    public int arcaneMissileStreak;
+    public bool drawOnArcaneMissile;
+    public bool instantUnresponsive;
+    public int instantDamageBonus;
+    public bool damageOnDraw;
+    public int shatteredTurnsRemaining;
 }
 
 public static class BuffDefs
@@ -240,6 +247,52 @@ public static class BuffDefs
             startlingDance = true
         };
     }
+
+    public static PlayerBuff CreateUnlimitedBladeWorks()
+    {
+        return new PlayerBuff
+        {
+            buffName = "无限剑制",
+            projectionOnSkill = true
+        };
+    }
+
+    public static PlayerBuff CreateConfluence()
+    {
+        return new PlayerBuff
+        {
+            buffName = "汇流",
+            arcaneMissileStreak = 0
+        };
+    }
+
+    public static PlayerBuff CreateBackflow()
+    {
+        return new PlayerBuff
+        {
+            buffName = "回流",
+            drawOnArcaneMissile = true
+        };
+    }
+
+    public static PlayerBuff CreateBlitz()
+    {
+        return new PlayerBuff
+        {
+            buffName = "闪击",
+            instantUnresponsive = true,
+            instantDamageBonus = 1
+        };
+    }
+
+    public static PlayerBuff CreateWorldHear()
+    {
+        return new PlayerBuff
+        {
+            buffName = "闻世",
+            damageOnDraw = true
+        };
+    }
 }
 
 public static class BuffSystem
@@ -249,6 +302,19 @@ public static class BuffSystem
         if (player == null || amount <= 0) return;
         if (player.buffs == null)
             player.buffs = new List<PlayerBuff>();
+
+        if (player.buffs != null)
+        {
+            foreach (var b in player.buffs)
+            {
+                if (b.shatteredTurnsRemaining > 0)
+                {
+                    amount--;
+                    if (amount <= 0) return;
+                    break;
+                }
+            }
+        }
 
         var existing = player.buffs.Find(b => b.buffName == "盾");
         if (existing != null)
