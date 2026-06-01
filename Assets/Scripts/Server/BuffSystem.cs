@@ -39,6 +39,8 @@ public class PlayerBuff
     public int instantDamageBonus;
     public bool damageOnDraw;
     public int shatteredTurnsRemaining;
+    public int chargeStacks;
+    public int energyStacks;
 }
 
 public static class BuffDefs
@@ -293,6 +295,24 @@ public static class BuffDefs
             damageOnDraw = true
         };
     }
+
+    public static PlayerBuff CreateCharge(int stacks)
+    {
+        return new PlayerBuff
+        {
+            buffName = "蓄力",
+            chargeStacks = stacks
+        };
+    }
+
+    public static PlayerBuff CreateEnergy(int stacks)
+    {
+        return new PlayerBuff
+        {
+            buffName = "蓄能",
+            energyStacks = stacks
+        };
+    }
 }
 
 public static class BuffSystem
@@ -344,6 +364,40 @@ public static class BuffSystem
         }
     }
 
+    public static void AddChargeToPlayer(GamePlayerState player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+        if (player.buffs == null)
+            player.buffs = new List<PlayerBuff>();
+
+        var existing = player.buffs.Find(b => b.buffName == "蓄力");
+        if (existing != null)
+        {
+            existing.chargeStacks += amount;
+        }
+        else
+        {
+            player.buffs.Add(BuffDefs.CreateCharge(amount));
+        }
+    }
+
+    public static void AddEnergyToPlayer(GamePlayerState player, int amount)
+    {
+        if (player == null || amount <= 0) return;
+        if (player.buffs == null)
+            player.buffs = new List<PlayerBuff>();
+
+        var existing = player.buffs.Find(b => b.buffName == "蓄能");
+        if (existing != null)
+        {
+            existing.energyStacks += amount;
+        }
+        else
+        {
+            player.buffs.Add(BuffDefs.CreateEnergy(amount));
+        }
+    }
+
     public static void ApplyBuffEffects(GameStats stats, GamePlayerState attacker, GamePlayerState defender)
     {
         int physicalBonus = 0;
@@ -382,6 +436,37 @@ public static class BuffSystem
             stats.AddMagicDamage(magicBonus);
             stats.AddMagicDamage(-magicReduction);
             if (stats.magicDamage < 0) stats.SetMagicDamage(0);
+        }
+    }
+
+    public static void ApplyAndConsumeChargeEnergy(GameStats stats, GamePlayerState attacker)
+    {
+        if (attacker == null || attacker.buffs == null) return;
+
+        if (stats.physicalDamage > 0)
+        {
+            int totalCharge = 0;
+            foreach (var b in attacker.buffs)
+                totalCharge += b.chargeStacks;
+            if (totalCharge > 0)
+            {
+                stats.AddPhysicalDamage(totalCharge);
+                foreach (var b in attacker.buffs)
+                    b.chargeStacks = 0;
+            }
+        }
+
+        if (stats.magicDamage > 0)
+        {
+            int totalEnergy = 0;
+            foreach (var b in attacker.buffs)
+                totalEnergy += b.energyStacks;
+            if (totalEnergy > 0)
+            {
+                stats.AddMagicDamage(totalEnergy);
+                foreach (var b in attacker.buffs)
+                    b.energyStacks = 0;
+            }
         }
     }
 
@@ -436,7 +521,9 @@ public static class BuffSystem
             && !b.fireGod
             && !b.calcifyStartTurn
             && !b.enhanceDisabled
-            && !b.startlingDance);
+            && !b.startlingDance
+            && b.chargeStacks == 0
+            && b.energyStacks == 0);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)

@@ -68,6 +68,7 @@ public class GameCard
     public bool responseNullifies = true;
     public bool responseOnly;
     public int level = 1;
+    public List<string> tags;
 
     public int GetEffectValue(string key)
     {
@@ -85,6 +86,16 @@ public class GameCard
         foreach (var e in effects)
         {
             if (e.key == key) return true;
+        }
+        return false;
+    }
+
+    public bool HasTag(string tag)
+    {
+        if (tags == null) return false;
+        foreach (var t in tags)
+        {
+            if (t == tag) return true;
         }
         return false;
     }
@@ -109,7 +120,8 @@ public class GameCard
             mustPlayFirst = this.mustPlayFirst,
             responseNullifies = this.responseNullifies,
             responseOnly = this.responseOnly,
-            level = this.level
+            level = this.level,
+            tags = this.tags
         };
         return clone;
     }

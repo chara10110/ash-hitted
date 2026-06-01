@@ -17,6 +17,9 @@ public class ClientPlayerState
     public bool nullifySpecialThisTurn;
     public bool damageDealtThisTurn;
     public int cardsPlayedThisTurn;
+    public int actionCardsPlayedThisTurn;
+    public bool playedOraThisTurn;
+    public int permanentPhysicalDamageBonus;
     public bool lastPlayedWasResponded;
     public List<PlayerBuff> buffs;
     public List<int> revealedCardIds;

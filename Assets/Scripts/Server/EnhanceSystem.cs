@@ -21,6 +21,9 @@ public static class EnhanceSystem
             "other_hand_cards" => CheckOtherHandCards(attacker),
             "field_exists" => state != null && state.fieldCardId != 0,
             "last_responded" => attacker != null && attacker.lastPlayedWasResponded,
+            "opponent_poison_count" => CheckOpponentPoisonCount(state, attacker),
+            "damage_dealt" => attacker != null && attacker.damageDealtThisTurn,
+            "discard_has_two_ora" => CheckDiscardHasTwoOra(attacker),
             _ => false
         };
     }
@@ -36,6 +39,9 @@ public static class EnhanceSystem
             "skill_cards_played_this_game" => attacker != null ? attacker.skillCardsPlayedThisGame : 0,
             "own_turns_count" => attacker != null ? attacker.ownTurnsCompleted / 2 : 0,
             "other_hand_cards" => attacker != null && attacker.handCardIds != null ? attacker.handCardIds.Count / 2 : 0,
+            "opponent_poison_count" => GetOpponentPoisonCountMultiplier(state, attacker),
+            "damage_dealt" => 1,
+            "discard_has_two_ora" => 1,
             _ => 1
         };
     }
@@ -105,5 +111,35 @@ public static class EnhanceSystem
     private static bool CheckOtherHandCards(GamePlayerState player)
     {
         return player != null && player.handCardIds != null && player.handCardIds.Count >= 2;
+    }
+
+    private static bool CheckOpponentPoisonCount(GameState state, GamePlayerState attacker)
+    {
+        if (state == null || attacker == null) return false;
+        var opponent = state.GetOpponent(attacker.playerId);
+        if (opponent == null || opponent.buffs == null) return false;
+        foreach (var b in opponent.buffs)
+            if (b.poisonStacks > 0) return true;
+        return false;
+    }
+
+    private static int GetOpponentPoisonCountMultiplier(GameState state, GamePlayerState attacker)
+    {
+        if (state == null || attacker == null) return 0;
+        var opponent = state.GetOpponent(attacker.playerId);
+        if (opponent == null || opponent.buffs == null) return 0;
+        int total = 0;
+        foreach (var b in opponent.buffs)
+            total += b.poisonStacks;
+        return total;
+    }
+
+    private static bool CheckDiscardHasTwoOra(GamePlayerState player)
+    {
+        if (player == null || player.discardPileCardIds == null) return false;
+        int oraCount = 0;
+        foreach (int id in player.discardPileCardIds)
+            if (id == 1) oraCount++;
+        return oraCount >= 2;
     }
 }

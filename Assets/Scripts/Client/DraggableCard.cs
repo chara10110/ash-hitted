@@ -96,6 +96,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void OnBeginDrag(PointerEventData eventData)
     {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
         if (!DropAllowed) return;
         if (CanDragCard != null && !CanDragCard(HandIndex)) return;
 
@@ -220,6 +221,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void OnDrag(PointerEventData eventData)
     {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
         if (!DropAllowed) return;
         RectTransform canvasRect = _rootCanvas.transform as RectTransform;
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -234,6 +236,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void OnEndDrag(PointerEventData eventData)
     {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
         if (!DropAllowed) return;
         bool droppedOnCenter = DropAllowed && CardOverlapsCenterZone();
 

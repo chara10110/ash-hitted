@@ -57,6 +57,7 @@ public class NetworkMessage
     public const string TYPE_GAME_DIVINATION_SELECT = "game_divination_select";
     public const string TYPE_GAME_FIFTYFIFTY_REVEAL = "game_fiftyfifty_reveal";
     public const string TYPE_GAME_FIFTYFIFTY_SELECT = "game_fiftyfifty_select";
+    public const string TYPE_GAME_DECK_SELECT = "game_deck_select";
 
     public string type;
     public string account;

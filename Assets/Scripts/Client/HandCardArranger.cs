@@ -81,7 +81,7 @@ public class HandCardArranger : MonoBehaviour
         _moveCoroutines.Clear();
     }
 
-    private void PauseAllFloating(bool pause)
+    public void PauseAllFloating(bool pause)
     {
         for (int i = 0; i < transform.childCount; i++)
         {
@@ -91,7 +91,7 @@ public class HandCardArranger : MonoBehaviour
         }
     }
 
-    private void PauseAllHover(bool pause)
+    public void PauseAllHover(bool pause)
     {
         for (int i = 0; i < transform.childCount; i++)
         {

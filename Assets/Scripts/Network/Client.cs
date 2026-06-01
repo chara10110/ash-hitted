@@ -770,6 +770,17 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
+    public void SendDeckSelect(int selectedIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_DECK_SELECT,
+            data = JsonUtility.ToJson(new DeckSelectData { selectedIndex = selectedIndex })
+        };
+        SendTracked(msg);
+    }
+
     public void SendFiftyFiftyReveal(List<int> keptIndices)
     {
         if (!IsConnected || !IsLoggedIn) return;

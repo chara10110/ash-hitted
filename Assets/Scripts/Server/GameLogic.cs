@@ -35,6 +35,9 @@ public class GamePlayerState
     public int ownTurnsCompleted;
     public int stanceCardId;
     public int stanceTurnsRemaining;
+    public int permanentPhysicalDamageBonus;
+    public int actionCardsPlayedThisTurn;
+    public bool playedOraThisTurn;
 
     public GamePlayerState()
     {
@@ -187,6 +190,9 @@ public class GameState
     public int pendingFiftyFiftyCasterPlayerId;
     public List<int> pendingFiftyFiftyCardIds;
     public bool pendingFiftyFiftySelect;
+    public bool pendingDeckSelect;
+    public int pendingDeckSelectPlayerId;
+    public List<int> pendingDeckSelectCardIds;
 
     public GamePlayerState GetPlayer(int playerId)
     {
@@ -255,7 +261,8 @@ public static class GameLogic
                     var opponent = state.GetOpponent(player.playerId);
                     if (opponent != null)
                     {
-                        opponent.hp -= drawn;
+                        int cappedDmg = opponent.stanceCardId == 101 && drawn > 2 ? 2 : drawn;
+                        opponent.hp -= cappedDmg;
                         if (opponent.hp < 0) opponent.hp = 0;
                     }
                     break;
@@ -265,10 +272,58 @@ public static class GameLogic
         return drawn;
     }
 
-    private static void AddCardToHandIfRoom(GameState state, GamePlayerState player, int cardId)
+    public static void AddCardToHandIfRoom(GameState state, GamePlayerState player, int cardId)
     {
         if (GetAvailableHandSlots(player) <= 0) return;
         player.handCardIds.Add(cardId);
+    }
+
+    private static List<int> SearchDeckForMatchingCards(GameState state, GameCard sourceCard, int count)
+    {
+        if (state == null || state.sharedDrawPileCardIds == null || state.sharedDrawPileCardIds.Count == 0)
+            return null;
+        if (sourceCard == null) return null;
+
+        string filter = sourceCard.keywordParam;
+        var matchingIndices = new List<int>();
+        for (int i = 0; i < state.sharedDrawPileCardIds.Count; i++)
+        {
+            int cid = state.sharedDrawPileCardIds[i];
+            var card = CardLibrary.GetCardById(cid);
+            if (card == null) continue;
+            bool match = card.HasTag(filter);
+            if (match)
+                matchingIndices.Add(i);
+        }
+
+        if (matchingIndices.Count == 0) return null;
+
+        var rng = new System.Random();
+        for (int i = matchingIndices.Count - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            int temp = matchingIndices[i];
+            matchingIndices[i] = matchingIndices[j];
+            matchingIndices[j] = temp;
+        }
+
+        int take = count < matchingIndices.Count ? count : matchingIndices.Count;
+        var result = new List<int>();
+        var takenIndices = new List<int>();
+        for (int i = 0; i < take; i++)
+        {
+            int idx = matchingIndices[i];
+            takenIndices.Add(idx);
+        }
+        takenIndices.Sort();
+        for (int i = takenIndices.Count - 1; i >= 0; i--)
+        {
+            int idx = takenIndices[i];
+            result.Add(state.sharedDrawPileCardIds[idx]);
+            state.sharedDrawPileCardIds.RemoveAt(idx);
+        }
+        result.Reverse();
+        return result;
     }
 
     public static void ShiftRevealedIndicesAfterRemove(GamePlayerState player, int removedIdx)
@@ -391,7 +446,16 @@ public static class GameLogic
         player.startlingDanceBuffsImmune = false;
         state.phase = GamePhase.Playing;
         player.cardsPlayedThisTurn = 0;
+        player.actionCardsPlayedThisTurn = 0;
+        player.playedOraThisTurn = false;
         player.lastPlayedWasResponded = false;
+
+        if (player.stanceCardId == 98)
+        {
+            player.hp -= player.ownTurnsCompleted;
+            DrawCardsToHand(state, player, 1);
+            player.playCount++;
+        }
 
         if (player.buffs != null)
         {
@@ -587,7 +651,7 @@ public static class GameLogic
         state.pendingCardId = cardId;
         state.pendingPlayedByPlayerId = playerId;
         state.pendingHandIndex = handIndex;
-        state.pendingCardIsCancelPlay = player.playCount <= 0;
+        state.pendingCardIsCancelPlay = player.playCount <= 0 || (card != null && card.keyword.HasFlag(CardKeyword.Cancel));
         state.phase = GamePhase.WaitingConfirm;
         state.GetOpponent(playerId).confirmedCurrentPlay = false;
         player.confirmedCurrentPlay = true;
@@ -1038,11 +1102,22 @@ public static class GameLogic
             stats.AddPhysicalDamage(attacker.physicalDamageBonusThisTurn);
         }
 
+        if (attacker != null && attacker.permanentPhysicalDamageBonus > 0 && stats.physicalDamage > 0)
+        {
+            stats.AddPhysicalDamage(attacker.permanentPhysicalDamageBonus);
+        }
+
         if (card.cardId == 2 && attacker != null && attacker.buffs != null)
         {
             foreach (var b in attacker.buffs)
                 if (b.arcaneMissileStreak > 0)
                     stats.AddMagicDamage(b.arcaneMissileStreak * 2);
+        }
+
+        if (attacker != null && attacker.stanceCardId == 104 && card.keyword.HasFlag(CardKeyword.Instant))
+        {
+            stats.SetPhysicalDamage(stats.physicalDamage * 2);
+            stats.SetMagicDamage(stats.magicDamage * 2);
         }
 
         if (card.keyword.HasFlag(CardKeyword.Instant) && attacker != null && attacker.buffs != null)
@@ -1109,6 +1184,8 @@ public static class GameLogic
 
         BuffSystem.ApplyBuffEffects(stats, attacker, opponent);
 
+        BuffSystem.ApplyAndConsumeChargeEnergy(stats, attacker);
+
         if (fireGodConverted)
         {
             bool oppHasShield = false;
@@ -1126,6 +1203,18 @@ public static class GameLogic
         }
 
         BuffSystem.ApplyShieldBlock(stats, opponent);
+
+        if (opponent != null && opponent.stanceCardId == 101)
+        {
+            int total = stats.TotalOffensiveValue();
+            if (total > 2)
+            {
+                stats.SetPhysicalDamage(0);
+                stats.SetMagicDamage(0);
+                stats.SetTrueDamage(2);
+                stats.SetHpLoss(0);
+            }
+        }
     }
 
     private static void IncrementCardPlayCount(GamePlayerState player, int cardId)
@@ -1176,6 +1265,10 @@ public static class GameLogic
                 attacker.cardsPlayedThisTurn++;
                 if (card != null && card.cardType == CardType.Skill)
                     attacker.skillCardsPlayedThisGame++;
+                if (card != null && card.cardType == CardType.Action)
+                    attacker.actionCardsPlayedThisTurn++;
+                if (card != null && card.cardId == 1)
+                    attacker.playedOraThisTurn = true;
                 if (effectiveKeyword.HasFlag(CardKeyword.Instant))
                 {
                     ProcessInstantKeyword(state, attacker, opponent);
@@ -1462,6 +1555,19 @@ public static class GameLogic
                                     AddCardToHandIfRoom(state, attacker, 2);
                             }
                         }
+                        else if (effect.key == "deck_select" && effect.value > 0)
+                        {
+                            if (attacker != null)
+                            {
+                                var matchingIds = SearchDeckForMatchingCards(state, card, effect.value);
+                                if (matchingIds != null && matchingIds.Count > 0)
+                                {
+                                    state.pendingDeckSelectCardIds = matchingIds;
+                                    state.pendingDeckSelect = true;
+                                    state.pendingDeckSelectPlayerId = attacker.playerId;
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1479,6 +1585,8 @@ public static class GameLogic
                 }
 
                 int scoreGain = stats.TotalOffensiveValue();
+                if (opponent != null && opponent.stanceCardId == 101 && scoreGain > 2)
+                    scoreGain = 2;
                 if (opponent != null)
                 {
                     opponent.hp -= scoreGain;
@@ -1486,6 +1594,11 @@ public static class GameLogic
                 }
                 if (scoreGain > 0)
                     attacker.damageDealtThisTurn = true;
+
+                if (!isNullified && scoreGain > 0 && attacker != null && attacker.stanceCardId == 103 && effectiveKeyword.HasFlag(CardKeyword.Instant))
+                {
+                    DrawCardsToHand(state, attacker, 1);
+                }
 
                 if (!isNullified && scoreGain > 0 && attacker != null && attacker.stanceCardId == 94 && opponent != null)
                 {
@@ -1511,8 +1624,64 @@ public static class GameLogic
                     {
                         var hitStats = new GameStats();
                         hitStats.AddPhysicalDamage(1);
+
+                        if (attacker != null && attacker.buffs != null)
+                        {
+                            foreach (var b in attacker.buffs)
+                            {
+                                if (b.convertToTrueDamage)
+                                {
+                                    int bonus = 0;
+                                    foreach (var ab in attacker.buffs)
+                                        bonus += ab.bonusDamage;
+                                    hitStats.AddTrueDamage(hitStats.physicalDamage + hitStats.magicDamage + bonus);
+                                    hitStats.SetPhysicalDamage(0);
+                                    hitStats.SetMagicDamage(0);
+                                    break;
+                                }
+                            }
+                        }
+
+                        bool fireGodConvertedRepeat = false;
+                        if (attacker != null && attacker.buffs != null && (hitStats.physicalDamage > 0 || hitStats.magicDamage > 0))
+                        {
+                            foreach (var b in attacker.buffs)
+                            {
+                                if (b.fireGod)
+                                {
+                                    hitStats.AddTrueDamage(hitStats.physicalDamage + hitStats.magicDamage);
+                                    hitStats.SetPhysicalDamage(0);
+                                    hitStats.SetMagicDamage(0);
+                                    fireGodConvertedRepeat = true;
+                                    break;
+                                }
+                            }
+                        }
+
                         BuffSystem.ApplyBuffEffects(hitStats, attacker, opponent);
+
+                        if (fireGodConvertedRepeat)
+                        {
+                            bool oppHasShield = false;
+                            if (opponent != null && opponent.buffs != null)
+                                foreach (var ob in opponent.buffs)
+                                    if (ob.shieldStacks > 0) { oppHasShield = true; break; }
+                            if (oppHasShield)
+                                hitStats.AddTrueDamage(1);
+                        }
+
                         BuffSystem.ApplyShieldBlock(hitStats, opponent);
+                        if (opponent != null && opponent.stanceCardId == 101)
+                        {
+                            int total = hitStats.TotalOffensiveValue();
+                            if (total > 2)
+                            {
+                                hitStats.SetPhysicalDamage(0);
+                                hitStats.SetMagicDamage(0);
+                                hitStats.SetTrueDamage(2);
+                                hitStats.SetHpLoss(0);
+                            }
+                        }
                         int hitDmg = hitStats.TotalOffensiveValue();
                         if (opponent != null && hitDmg > 0)
                         {
@@ -1523,6 +1692,126 @@ public static class GameLogic
                         }
                         stats.repeatDamage += hitDmg > 0 ? hitDmg : 1;
                         stats.repeatHitDamages.Add(hitDmg > 0 ? hitDmg : 1);
+                    }
+                }
+
+                if (cardId == 97)
+                {
+                    bool enhanced = EnhanceSystem.EvaluateEnhanceCondition(state, attacker, card);
+                    int n = enhanced ? EnhanceSystem.GetEnhanceMultiplier(state, attacker, card) : 0;
+                    int repeatCount = 1;
+                    stats.repeatCount = repeatCount + 1;
+                    stats.repeatStartHp = opponent != null ? opponent.hp : 0;
+                    for (int r = 0; r <= repeatCount; r++)
+                    {
+                        var hitStats = new GameStats();
+                        hitStats.AddPhysicalDamage(1 + n);
+
+                        if (attacker != null && attacker.buffs != null)
+                        {
+                            foreach (var b in attacker.buffs)
+                            {
+                                if (b.convertToTrueDamage)
+                                {
+                                    int bonus = 0;
+                                    foreach (var ab in attacker.buffs)
+                                        bonus += ab.bonusDamage;
+                                    hitStats.AddTrueDamage(hitStats.physicalDamage + hitStats.magicDamage + bonus);
+                                    hitStats.SetPhysicalDamage(0);
+                                    hitStats.SetMagicDamage(0);
+                                    break;
+                                }
+                            }
+                        }
+
+                        bool fireGodConvertedYi = false;
+                        if (attacker != null && attacker.buffs != null && (hitStats.physicalDamage > 0 || hitStats.magicDamage > 0))
+                        {
+                            foreach (var b in attacker.buffs)
+                            {
+                                if (b.fireGod)
+                                {
+                                    hitStats.AddTrueDamage(hitStats.physicalDamage + hitStats.magicDamage);
+                                    hitStats.SetPhysicalDamage(0);
+                                    hitStats.SetMagicDamage(0);
+                                    fireGodConvertedYi = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        BuffSystem.ApplyBuffEffects(hitStats, attacker, opponent);
+
+                        if (fireGodConvertedYi)
+                        {
+                            bool oppHasShield = false;
+                            if (opponent != null && opponent.buffs != null)
+                                foreach (var ob in opponent.buffs)
+                                    if (ob.shieldStacks > 0) { oppHasShield = true; break; }
+                            if (oppHasShield)
+                                hitStats.AddTrueDamage(1);
+                        }
+
+                        BuffSystem.ApplyShieldBlock(hitStats, opponent);
+                        if (opponent != null && opponent.stanceCardId == 101)
+                        {
+                            int total = hitStats.TotalOffensiveValue();
+                            if (total > 2)
+                            {
+                                hitStats.SetPhysicalDamage(0);
+                                hitStats.SetMagicDamage(0);
+                                hitStats.SetTrueDamage(2);
+                                hitStats.SetHpLoss(0);
+                            }
+                        }
+                        int hitDmg = hitStats.TotalOffensiveValue();
+                        if (opponent != null && hitDmg > 0)
+                        {
+                            opponent.hp -= hitDmg;
+                            if (opponent.hp < 0) opponent.hp = 0;
+                            opponent.damageTakenThisTurn += hitDmg;
+                            if (attacker != null) attacker.damageDealtThisTurn = true;
+                        }
+                        int effectiveHitDmg = hitDmg > 0 ? hitDmg : 1;
+                        stats.repeatDamage += effectiveHitDmg;
+                        stats.repeatHitDamages.Add(effectiveHitDmg);
+
+                        BuffSystem.AddPoisonToPlayer(opponent, effectiveHitDmg);
+
+                        if (attacker != null && attacker.buffs != null && (hitStats.physicalDamage > 0 || hitStats.magicDamage > 0))
+                        {
+                            foreach (var b in attacker.buffs)
+                            {
+                                if (b.poisonOnDamage)
+                                {
+                                    BuffSystem.AddPoisonToPlayer(opponent, 1);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (cardId == 99 && attacker != null && !isNullified)
+                {
+                    attacker.permanentPhysicalDamageBonus++;
+                }
+
+                if (cardId == 105 && attacker != null && !isNullified && EnhanceSystem.EvaluateEnhanceCondition(state, attacker, card))
+                {
+                    var level1Actions = new System.Collections.Generic.List<int>();
+                    foreach (var drawId in state.sharedDrawPileCardIds)
+                    {
+                        var drawCard = CardLibrary.GetCardById(drawId);
+                        if (drawCard != null && drawCard.cardType == CardType.Action && drawCard.level == 1)
+                            level1Actions.Add(drawId);
+                    }
+                    if (level1Actions.Count > 0)
+                    {
+                        var rng = new System.Random();
+                        int pickedId = level1Actions[rng.Next(level1Actions.Count)];
+                        state.sharedDrawPileCardIds.Remove(pickedId);
+                        AddCardToHandIfRoom(state, attacker, pickedId);
                     }
                 }
 
@@ -1714,6 +2003,14 @@ public static class GameLogic
             {
                 BuffSystem.AddPoisonToPlayer(target, buff.poisonStacks);
             }
+            else if (buff.chargeStacks > 0)
+            {
+                BuffSystem.AddChargeToPlayer(target, buff.chargeStacks);
+            }
+            else if (buff.energyStacks > 0)
+            {
+                BuffSystem.AddEnergyToPlayer(target, buff.energyStacks);
+            }
             else
             {
                 if (target.buffs.Exists(b => b.buffName == buff.buffName))
@@ -1754,7 +2051,9 @@ public static class GameLogic
                     instantUnresponsive = buff.instantUnresponsive,
                     instantDamageBonus = buff.instantDamageBonus,
                     damageOnDraw = buff.damageOnDraw,
-                    shatteredTurnsRemaining = buff.shatteredTurnsRemaining
+                    shatteredTurnsRemaining = buff.shatteredTurnsRemaining,
+                    chargeStacks = buff.chargeStacks,
+                    energyStacks = buff.energyStacks
                 });
             }
         }
@@ -2182,8 +2481,64 @@ public static class GameLogic
 
                 var katStats = new GameStats();
                 katStats.AddPhysicalDamage(2);
+
+                if (endingPlayer != null && endingPlayer.buffs != null)
+                {
+                    foreach (var b in endingPlayer.buffs)
+                    {
+                        if (b.convertToTrueDamage)
+                        {
+                            int bonus = 0;
+                            foreach (var ab in endingPlayer.buffs)
+                                bonus += ab.bonusDamage;
+                            katStats.AddTrueDamage(katStats.physicalDamage + katStats.magicDamage + bonus);
+                            katStats.SetPhysicalDamage(0);
+                            katStats.SetMagicDamage(0);
+                            break;
+                        }
+                    }
+                }
+
+                bool fireGodConvKat = false;
+                if (endingPlayer != null && endingPlayer.buffs != null && (katStats.physicalDamage > 0 || katStats.magicDamage > 0))
+                {
+                    foreach (var b in endingPlayer.buffs)
+                    {
+                        if (b.fireGod)
+                        {
+                            katStats.AddTrueDamage(katStats.physicalDamage + katStats.magicDamage);
+                            katStats.SetPhysicalDamage(0);
+                            katStats.SetMagicDamage(0);
+                            fireGodConvKat = true;
+                            break;
+                        }
+                    }
+                }
+
                 BuffSystem.ApplyBuffEffects(katStats, endingPlayer, opponent);
+
+                if (fireGodConvKat)
+                {
+                    bool oppHasShield = false;
+                    if (opponent != null && opponent.buffs != null)
+                        foreach (var ob in opponent.buffs)
+                            if (ob.shieldStacks > 0) { oppHasShield = true; break; }
+                    if (oppHasShield)
+                        katStats.AddTrueDamage(1);
+                }
+
                 BuffSystem.ApplyShieldBlock(katStats, opponent);
+                if (opponent != null && opponent.stanceCardId == 101)
+                {
+                    int total = katStats.TotalOffensiveValue();
+                    if (total > 2)
+                    {
+                        katStats.SetPhysicalDamage(0);
+                        katStats.SetMagicDamage(0);
+                        katStats.SetTrueDamage(2);
+                        katStats.SetHpLoss(0);
+                    }
+                }
                 int katDmg = katStats.TotalOffensiveValue();
                 if (katDmg > 0)
                 {
@@ -2195,6 +2550,82 @@ public static class GameLogic
                 if (opponent.buffs == null)
                     opponent.buffs = new List<PlayerBuff>();
                 opponent.buffs.Add(new PlayerBuff { buffName = "破碎", shatteredTurnsRemaining = 1 });
+            }
+
+            if (endingPlayer.stanceCardId == 96 && opponent != null)
+            {
+                int totalPoison = 0;
+                if (opponent.buffs != null)
+                    foreach (var b in opponent.buffs)
+                        totalPoison += b.poisonStacks;
+                if (totalPoison > 0)
+                {
+                    var fenStats = new GameStats();
+                    fenStats.SetMagicDamage(totalPoison);
+
+                    if (endingPlayer != null && endingPlayer.buffs != null)
+                    {
+                        foreach (var b in endingPlayer.buffs)
+                        {
+                            if (b.convertToTrueDamage)
+                            {
+                                int bonus = 0;
+                                foreach (var ab in endingPlayer.buffs)
+                                    bonus += ab.bonusDamage;
+                                fenStats.AddTrueDamage(fenStats.magicDamage + bonus);
+                                fenStats.SetMagicDamage(0);
+                                break;
+                            }
+                        }
+                    }
+
+                    bool fireGodConvFen = false;
+                    if (endingPlayer != null && endingPlayer.buffs != null && fenStats.magicDamage > 0)
+                    {
+                        foreach (var b in endingPlayer.buffs)
+                        {
+                            if (b.fireGod)
+                            {
+                                fenStats.AddTrueDamage(fenStats.magicDamage);
+                                fenStats.SetMagicDamage(0);
+                                fireGodConvFen = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    BuffSystem.ApplyBuffEffects(fenStats, endingPlayer, opponent);
+
+                    if (fireGodConvFen)
+                    {
+                        bool oppHasShield = false;
+                        if (opponent != null && opponent.buffs != null)
+                            foreach (var ob in opponent.buffs)
+                                if (ob.shieldStacks > 0) { oppHasShield = true; break; }
+                        if (oppHasShield)
+                            fenStats.AddTrueDamage(1);
+                    }
+
+                    BuffSystem.ApplyShieldBlock(fenStats, opponent);
+                    if (opponent != null && opponent.stanceCardId == 101)
+                    {
+                        int total = fenStats.TotalOffensiveValue();
+                        if (total > 2)
+                        {
+                            fenStats.SetPhysicalDamage(0);
+                            fenStats.SetMagicDamage(0);
+                            fenStats.SetTrueDamage(2);
+                            fenStats.SetHpLoss(0);
+                        }
+                    }
+                    int fenDmg = fenStats.TotalOffensiveValue();
+                    if (fenDmg > 0)
+                    {
+                        opponent.hp -= fenDmg;
+                        if (opponent.hp < 0) opponent.hp = 0;
+                        opponent.damageTakenThisTurn += fenDmg;
+                    }
+                }
             }
 
             if (endingPlayer.buffs != null)
@@ -2238,6 +2669,17 @@ public static class GameLogic
 
                     BuffSystem.ApplyBuffEffects(concludeStats, endingPlayer, opponent);
                     BuffSystem.ApplyShieldBlock(concludeStats, opponent);
+                    if (opponent != null && opponent.stanceCardId == 101)
+                    {
+                        int total = concludeStats.TotalOffensiveValue();
+                        if (total > 2)
+                        {
+                            concludeStats.SetPhysicalDamage(0);
+                            concludeStats.SetMagicDamage(0);
+                            concludeStats.SetTrueDamage(2);
+                            concludeStats.SetHpLoss(0);
+                        }
+                    }
                     int totalDmg = concludeStats.magicDamage + concludeStats.trueDamage;
                     if (totalDmg > 0)
                     {
@@ -2278,6 +2720,8 @@ public static class GameLogic
         endingPlayer.nullifySpecialThisTurn = false;
         endingPlayer.damageDealtThisTurn = false;
         endingPlayer.cardsPlayedThisTurn = 0;
+        endingPlayer.actionCardsPlayedThisTurn = 0;
+        endingPlayer.playedOraThisTurn = false;
         endingPlayer.lastPlayedWasResponded = false;
         StartTurn(state, opponent.playerId);
 
@@ -2361,6 +2805,10 @@ public static class GameLogic
         state.playerB.damageDealtThisTurn = false;
         state.playerA.cardsPlayedThisTurn = 0;
         state.playerB.cardsPlayedThisTurn = 0;
+        state.playerA.actionCardsPlayedThisTurn = 0;
+        state.playerB.actionCardsPlayedThisTurn = 0;
+        state.playerA.playedOraThisTurn = false;
+        state.playerB.playedOraThisTurn = false;
         state.playerA.lastPlayedWasResponded = false;
         state.playerB.lastPlayedWasResponded = false;
 
@@ -2444,6 +2892,7 @@ public static class GameLogic
             }
             BuffSystem.ApplyShieldBlock(s, opponent);
             int dmg = s.physicalDamage + s.magicDamage + s.trueDamage;
+            if (opponent != null && opponent.stanceCardId == 101 && dmg > 2) dmg = 2;
             if (dmg > 0) { opponent.hp -= dmg; if (opponent.hp < 0) opponent.hp = 0; opponent.damageTakenThisTurn += dmg; }
             effectText = "造成1点物理伤害";
         }
@@ -2487,6 +2936,7 @@ public static class GameLogic
             }
             BuffSystem.ApplyShieldBlock(s, opponent);
             int dmg = s.magicDamage + s.trueDamage;
+            if (opponent != null && opponent.stanceCardId == 101 && dmg > 2) dmg = 2;
             if (dmg > 0) { opponent.hp -= dmg; if (opponent.hp < 0) opponent.hp = 0; opponent.damageTakenThisTurn += dmg; }
             effectText = "造成1点法术伤害";
         }

@@ -5636,6 +5636,7 @@ MonoBehaviour:
   _choiceCardNameText: {fileID: 1178169792}
   _choiceOptionsContainer: {fileID: 352276158}
   _choiceOptionPrefab: {fileID: 3221631946067453862, guid: 111ced4b66e557b4e8d4be52aa01df1a, type: 3}
+  _cardSelectionPanelPrefab: {fileID: 2214398933978160759, guid: 620f732d57421a14aa44ff0662e03c07, type: 3}
   _centerCardArea: {fileID: 1979826780}
   _centerCardPrefab: {fileID: 1674514980752518277, guid: 44f95eb93037daf43b5718d8a206ea0d, type: 3}
   _resolveCardTarget: {fileID: 1026406023}
@@ -11310,18 +11311,21 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 94c7728d6d58f2b40a4338b0cf333c2a, type: 3}
   - {fileID: 8300000, guid: 3fc636e499e1b1148a692e93fb7ddfc9, type: 3}
   - {fileID: 8300000, guid: 01b9cdc65113b3f46a9222184ee6d370, type: 3}
+  - {fileID: 8300000, guid: 9c617cab0cdc23642ab35d7ac9e34e36, type: 3}
   _midGameMusicClips:
   - {fileID: 8300000, guid: e0077c343bda88849a31e9057ae027b4, type: 3}
   - {fileID: 8300000, guid: 6cfe1109615e7cf45b726dbf08e69474, type: 3}
   - {fileID: 8300000, guid: 2acccdf3dc1022042b61439072c424aa, type: 3}
   - {fileID: 8300000, guid: 17bae70f80cf08743879787788b085f2, type: 3}
   - {fileID: 8300000, guid: b4d3c7e8968421e4a982a9fc56059d36, type: 3}
+  - {fileID: 8300000, guid: a29bdc72ccbe79542925d6cce57e7d9e, type: 3}
   _lateGameMusicClips:
   - {fileID: 8300000, guid: c9479a8e790f27c40a0b8a0bc307cb88, type: 3}
   - {fileID: 8300000, guid: 30a284a15b1938b4ead8f48af8b43a93, type: 3}
   - {fileID: 8300000, guid: 6be35d01807deec45b2ecf51dff8c236, type: 3}
   - {fileID: 8300000, guid: ee66fdda549184a4ba3321f54299836e, type: 3}
   - {fileID: 8300000, guid: d23562bc69e08cf4c9b517626a72a7c7, type: 3}
+  - {fileID: 8300000, guid: f08ff724ebc84dd489f22c83ee6db70d, type: 3}
   _drawCardSound: {fileID: 0}
   _playCardSound: {fileID: 8300000, guid: 9fe58a48c4f61ff4c998a0c83120fe77, type: 3}
   _buttonClickSound: {fileID: 8300000, guid: ec02f592cd91a434e832770d5344289b, type: 3}
@@ -14703,7 +14707,7 @@ GameObject:
   - component: {fileID: 1808552073}
   - component: {fileID: 1808552075}
   m_Layer: 5
-  m_Name: Button
+  m_Name: cof
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -14726,7 +14730,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0.5}
   m_AnchorMax: {x: 1, y: 0.5}
-  m_AnchoredPosition: {x: -505, y: 0.46009}
+  m_AnchoredPosition: {x: -551, y: 0.46008}
   m_SizeDelta: {x: 350, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1808552073

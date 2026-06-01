@@ -114,6 +114,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
                 HandleFiftyFiftySelect(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_DECK_SELECT:
+                HandleDeckSelect(connection, message);
+                break;
         }
     }
 
@@ -471,7 +474,9 @@ public class GameManager
                 repeatCount = stats.repeatCount,
                 repeatDamage = stats.repeatDamage,
                 repeatStartHp = stats.repeatStartHp,
-                repeatHitDamages = stats.repeatHitDamages
+                repeatHitDamages = stats.repeatHitDamages,
+                pendingDeckSelect = state.pendingDeckSelect,
+                deckSelectCardIds = state.pendingDeckSelectCardIds
             };
 
             var resolveMsg = new NetworkMessage
@@ -510,7 +515,9 @@ public class GameManager
                 repeatCount = stats.repeatCount,
                 repeatDamage = stats.repeatDamage,
                 repeatStartHp = stats.repeatStartHp,
-                repeatHitDamages = stats.repeatHitDamages
+                repeatHitDamages = stats.repeatHitDamages,
+                pendingDeckSelect = state.pendingDeckSelect,
+                deckSelectCardIds = state.pendingDeckSelectCardIds
             };
             var resolveMsg = new NetworkMessage
             {
@@ -872,6 +879,76 @@ public class GameManager
         SendAck(connection, message.seq);
     }
 
+    private void HandleDeckSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId))
+        {
+            connection.Disconnect();
+            return;
+        }
+        int playerId = connection.PlayerId;
+        if (!TryGetGame(roomId, out GameState state))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+        if (!state.pendingDeckSelect || state.pendingDeckSelectPlayerId != playerId)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int selectedIndex;
+        try
+        {
+            var data = JsonUtility.FromJson<DeckSelectData>(message.data);
+            selectedIndex = data != null ? data.selectedIndex : -1;
+        }
+        catch
+        {
+            selectedIndex = -1;
+        }
+
+        var player = state.GetPlayer(playerId);
+        if (player == null || state.pendingDeckSelectCardIds == null)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (selectedIndex >= 0 && selectedIndex < state.pendingDeckSelectCardIds.Count)
+        {
+            int chosenCardId = state.pendingDeckSelectCardIds[selectedIndex];
+            GameLogic.AddCardToHandIfRoom(state, player, chosenCardId);
+        }
+
+        for (int i = state.pendingDeckSelectCardIds.Count - 1; i >= 0; i--)
+        {
+            if (i == selectedIndex) continue;
+            state.sharedDrawPileCardIds.Insert(0, state.pendingDeckSelectCardIds[i]);
+        }
+
+        state.pendingDeckSelect = false;
+        state.pendingDeckSelectPlayerId = 0;
+        state.pendingDeckSelectCardIds = null;
+
+        state.resolveCompleteFromPlayerA = false;
+        state.resolveCompleteFromPlayerB = false;
+
+        SendStateUpdate(state);
+
+        if (state.phase == GamePhase.Ended)
+        {
+            SendGameEnd(state);
+        }
+        else
+        {
+            SendActionRequestToTurnPlayer(state);
+        }
+
+        SendAck(connection, message.seq);
+    }
+
     private void HandleFiftyFiftyReveal(Server.ClientConnection connection, NetworkMessage message)
     {
         if (!RequireLoggedInAndInRoom(connection, out int roomId))
@@ -1122,6 +1199,9 @@ public class GameManager
             nullifySpecialThisTurn = player.nullifySpecialThisTurn,
             damageDealtThisTurn = player.damageDealtThisTurn,
             cardsPlayedThisTurn = player.cardsPlayedThisTurn,
+            actionCardsPlayedThisTurn = player.actionCardsPlayedThisTurn,
+            playedOraThisTurn = player.playedOraThisTurn,
+            permanentPhysicalDamageBonus = player.permanentPhysicalDamageBonus,
             lastPlayedWasResponded = player.lastPlayedWasResponded,
             revealedCardIds = DeriveRevealedCardIdsFromPositions(player),
             enhanceActiveCardIds = enhanceActive,
@@ -1682,6 +1762,9 @@ public class GameManager
         public bool nullifySpecialThisTurn;
         public bool damageDealtThisTurn;
         public int cardsPlayedThisTurn;
+        public int actionCardsPlayedThisTurn;
+        public bool playedOraThisTurn;
+        public int permanentPhysicalDamageBonus;
         public bool lastPlayedWasResponded;
         public List<int> revealedCardIds;
         public List<int> enhanceActiveCardIds;

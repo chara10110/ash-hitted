@@ -11,6 +11,8 @@ public static class CancelSystem
             "played_two_cards" => CheckPlayedTwoCards(player),
             "last_responded" => CheckLastResponded(player),
             "hand_count_gte_5" => CheckHandCountGte5(player),
+            "action_played_this_turn" => CheckActionPlayedThisTurn(player),
+            "played_ora_this_turn" => CheckPlayedOraThisTurn(player),
             _ => false
         };
     }
@@ -33,6 +35,16 @@ public static class CancelSystem
     private static bool CheckHandCountGte5(GamePlayerState player)
     {
         return player != null && player.handCardIds != null && player.handCardIds.Count >= 5;
+    }
+
+    private static bool CheckActionPlayedThisTurn(GamePlayerState player)
+    {
+        return player != null && player.actionCardsPlayedThisTurn > 0;
+    }
+
+    private static bool CheckPlayedOraThisTurn(GamePlayerState player)
+    {
+        return player != null && player.playedOraThisTurn;
     }
 
     public static bool HasCancelInHand(GamePlayerState player, GameState state)

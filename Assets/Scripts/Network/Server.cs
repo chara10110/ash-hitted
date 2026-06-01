@@ -211,6 +211,7 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_DIVINATION_SELECT:
                 case NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL:
                 case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
+                case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 _gameManager.HandleGameMessage(connection, message);
                 break;
             }

@@ -49,6 +49,8 @@ public class ResolveDTO
     public int repeatDamage;
     public int repeatStartHp;
     public List<int> repeatHitDamages;
+    public bool pendingDeckSelect;
+    public List<int> deckSelectCardIds;
 }
 
 [Serializable]
@@ -67,4 +69,10 @@ public class FiftyFiftyRevealData
 public class FiftyFiftySelectData
 {
     public int discardedIndex;
+}
+
+[Serializable]
+public class DeckSelectData
+{
+    public int selectedIndex;
 }
