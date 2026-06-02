@@ -65,6 +65,7 @@ public class GameCard
     public string enhanceCondition;
     public string cancelCondition;
     public bool mustPlayFirst;
+    public bool mustPlayLast;
     public bool responseNullifies = true;
     public bool responseOnly;
     public int level = 1;
@@ -118,6 +119,7 @@ public class GameCard
             enhanceCondition = this.enhanceCondition,
             cancelCondition = this.cancelCondition,
             mustPlayFirst = this.mustPlayFirst,
+            mustPlayLast = this.mustPlayLast,
             responseNullifies = this.responseNullifies,
             responseOnly = this.responseOnly,
             level = this.level,

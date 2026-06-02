@@ -13,6 +13,7 @@ public static class CancelSystem
             "hand_count_gte_5" => CheckHandCountGte5(player),
             "action_played_this_turn" => CheckActionPlayedThisTurn(player),
             "played_ora_this_turn" => CheckPlayedOraThisTurn(player),
+            "has_shield" => CheckHasShield(player),
             _ => false
         };
     }
@@ -45,6 +46,14 @@ public static class CancelSystem
     private static bool CheckPlayedOraThisTurn(GamePlayerState player)
     {
         return player != null && player.playedOraThisTurn;
+    }
+
+    private static bool CheckHasShield(GamePlayerState player)
+    {
+        if (player == null || player.buffs == null) return false;
+        foreach (var b in player.buffs)
+            if (b.shieldStacks > 0) return true;
+        return false;
     }
 
     public static bool HasCancelInHand(GamePlayerState player, GameState state)

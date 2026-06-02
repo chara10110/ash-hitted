@@ -14,6 +14,7 @@ public class TransitionOverlay : MonoBehaviour
     private CanvasGroup _canvasGroup;
     private RectTransform _panel;
     private Image _bgImage;
+    private Coroutine _transitionRoutine;
 
     public void ShowTransition(Action onComplete)
     {
@@ -36,8 +37,8 @@ public class TransitionOverlay : MonoBehaviour
 
         _panel.anchoredPosition = new Vector2(0f, 1080f);
 
-        StopAllCoroutines();
-        StartCoroutine(TransitionRoutine(onComplete));
+        if (_transitionRoutine != null) StopCoroutine(_transitionRoutine);
+        _transitionRoutine = StartCoroutine(TransitionRoutine(onComplete));
     }
 
     private void EnsureComponents()
@@ -136,6 +137,6 @@ public class TransitionOverlay : MonoBehaviour
 
     private void OnDestroy()
     {
-        StopAllCoroutines();
+        if (_transitionRoutine != null) StopCoroutine(_transitionRoutine);
     }
 }

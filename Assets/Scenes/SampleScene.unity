@@ -15895,7 +15895,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _moveDuration: 0.25
   _staggerDelay: 0.05
-  _cardSpacing: 1
+  _cardSpacing: 0.75
   _fixedCurve: 2
   _curveIntensity: 15
   _handAreaOffset: {x: 0, y: 0}

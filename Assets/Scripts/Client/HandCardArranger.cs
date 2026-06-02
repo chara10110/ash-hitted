@@ -15,6 +15,8 @@ public class HandCardArranger : MonoBehaviour
     [SerializeField] private float _moveDuration = 0.25f;
     [SerializeField] private float _staggerDelay = 0.05f;
     [SerializeField] private float _cardSpacing = 5f;
+    [SerializeField] private float _maxHandWidth = 1400f;
+    [SerializeField] private float _minSpacing = -220f;
 
     [Header("Fixed Positions")]
     [SerializeField] private FixedPositionCurve _fixedCurve = FixedPositionCurve.Linear;
@@ -54,6 +56,7 @@ public class HandCardArranger : MonoBehaviour
         if (_arrangeCoroutine != null)
             StopCoroutine(_arrangeCoroutine);
         StopAllMoveCoroutines();
+        CancelAllHover();
         PauseAllFloating(false);
         PauseAllHover(false);
 
@@ -68,6 +71,16 @@ public class HandCardArranger : MonoBehaviour
                 if (rt != null)
                     rt.anchoredPosition = draggable.HomePosition;
             }
+        }
+    }
+
+    private void CancelAllHover()
+    {
+        for (int i = 0; i < transform.childCount; i++)
+        {
+            var hoverable = transform.GetChild(i).GetComponent<HoverableCard>();
+            if (hoverable != null)
+                hoverable.CancelHover();
         }
     }
 
@@ -130,6 +143,13 @@ public class HandCardArranger : MonoBehaviour
         }
 
         float cardWidth = cards[0].rect.width * cards[0].localScale.x;
+
+        if (cards.Count > 1 && _maxHandWidth > 0f)
+        {
+            float fitSpacing = (_maxHandWidth - cards.Count * cardWidth) / (cards.Count - 1);
+            spacing = Mathf.Clamp(fitSpacing, _minSpacing, spacing);
+        }
+
         CalculateFixedPositions(cards.Count, _handAreaOffset, cardWidth, spacing);
 
         for (int i = 0; i < cards.Count; i++)

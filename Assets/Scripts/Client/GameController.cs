@@ -180,6 +180,12 @@ public class GameController : MonoBehaviour
     private List<int> _discardSelectedIndices = new List<int>();
     private int _pendingDiscardCount;
     private Coroutine _discardUIUpdateCoroutine;
+    private bool _isChaosPlaying;
+    private Coroutine _showTurnBannerCoroutine;
+    private Coroutine _shakeScreenCoroutine;
+    private Coroutine _opponentDrawAnimCoroutine;
+    private Coroutine _flyOpponentCardCoroutine;
+    private Coroutine _playDiscardAnimCoroutine;
 
     private bool _isAnimationLocked;
 
@@ -987,7 +993,10 @@ public class GameController : MonoBehaviour
         if (_currentState != null && _currentState.IsMyTurn(_myPlayerId))
         {
             if (_turnStartBanner != null)
-                StartCoroutine(ShowTurnBanner(_turnStartBanner));
+            {
+                if (_showTurnBannerCoroutine != null) StopCoroutine(_showTurnBannerCoroutine);
+                _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(_turnStartBanner));
+            }
         }
         UpdateDropAllowed();
 
@@ -1024,19 +1033,22 @@ public class GameController : MonoBehaviour
         yield return null;
         yield return null;
 
-        if (!HasChaosBuff()) yield break;
-        if (_currentState == null) yield break;
-        if (_playRequestPending) yield break;
-        if (!_currentState.IsMyTurn(_myPlayerId)) yield break;
-        if ((GamePhase)_currentState.phase != GamePhase.Playing) yield break;
+        if (_isChaosPlaying) yield break;
+        _isChaosPlaying = true;
+
+        if (!HasChaosBuff()) { _isChaosPlaying = false; yield break; }
+        if (_currentState == null) { _isChaosPlaying = false; yield break; }
+        if (_playRequestPending) { _isChaosPlaying = false; yield break; }
+        if (!_currentState.IsMyTurn(_myPlayerId)) { _isChaosPlaying = false; yield break; }
+        if ((GamePhase)_currentState.phase != GamePhase.Playing) { _isChaosPlaying = false; yield break; }
 
         var me = _currentState.GetMe(_myPlayerId);
-        if (me == null || me.playCount <= 0 || me.handCardIds == null || me.handCardIds.Count == 0) yield break;
+        if (me == null || me.playCount <= 0 || me.handCardIds == null || me.handCardIds.Count == 0) { _isChaosPlaying = false; yield break; }
 
         int selectedIndex = SelectChaosCard(me);
-        if (selectedIndex < 0) yield break;
+        if (selectedIndex < 0) { _isChaosPlaying = false; yield break; }
 
-        if (_handCardContainer == null) yield break;
+        if (_handCardContainer == null) { _isChaosPlaying = false; yield break; }
         DraggableCard dragCard = null;
         for (int i = 0; i < _handCardContainer.childCount; i++)
         {
@@ -1051,6 +1063,7 @@ public class GameController : MonoBehaviour
 
         if (dragCard != null)
             OnCardDroppedToCenter(selectedIndex, dragCard);
+        _isChaosPlaying = false;
     }
 
     private int SelectChaosCard(ClientPlayerState me)
@@ -1164,7 +1177,8 @@ public class GameController : MonoBehaviour
         if (opponent != null && _lastOpponentHandCount >= 0 && opponent.handCardCount > _lastOpponentHandCount)
         {
             int drawCount = opponent.handCardCount - _lastOpponentHandCount;
-            StartCoroutine(AnimateOpponentDrawBatch(drawCount));
+            if (_opponentDrawAnimCoroutine != null) StopCoroutine(_opponentDrawAnimCoroutine);
+            _opponentDrawAnimCoroutine = StartCoroutine(AnimateOpponentDrawBatch(drawCount));
         }
         else
         {
@@ -1173,12 +1187,6 @@ public class GameController : MonoBehaviour
 
         if (opponent != null)
             _lastOpponentHandCount = opponent.handCardCount;
-
-        if (_handCardContainer != null && _handCardContainer.childCount > 0)
-        {
-            Canvas.ForceUpdateCanvases();
-            _handCardArranger?.ArrangeCards();
-        }
 
         RefreshHealthBars();
         UpdateRevealedCardsButton();
@@ -1328,12 +1336,14 @@ public class GameController : MonoBehaviour
         }
         DraggableCard.DropAllowed = false;
         RefreshHandCardDragStates();
+        RefreshTurnIndicator();
     }
 
     private void ExitAnimationLock()
     {
         if (!_isAnimationLocked) return;
         _isAnimationLocked = false;
+        RefreshTurnIndicator();
         if (_handCardArranger != null)
         {
             _handCardArranger.PauseAllFloating(false);
@@ -1706,6 +1716,20 @@ public class GameController : MonoBehaviour
 
             int cardId = me.handCardIds[handIndex];
             var card = CardLibrary.GetCardById(cardId);
+
+            if (card != null && card.mustPlayLast && me.playCount > 0)
+            {
+                for (int i = 0; i < me.handCardIds.Count; i++)
+                {
+                    if (i == handIndex) continue;
+                    var otherCard = CardLibrary.GetCardById(me.handCardIds[i]);
+                    if (otherCard == null) continue;
+                    if (!IsCardLevelPlayableClient(otherCard)) continue;
+                    if (IsCardDisabledByCurrentField(otherCard)) continue;
+                    return false;
+                }
+            }
+
             if (!IsCardLevelPlayableClient(card)) return false;
 
             if (me.playCount <= 0)
@@ -1731,14 +1755,12 @@ public class GameController : MonoBehaviour
         if (_currentState == null) return false;
         if ((GamePhase)_currentState.phase != GamePhase.Playing) return false;
         if (!_currentState.IsMyTurn(_myPlayerId)) return false;
+        if (_playRequestPending) return false;
+        if (_isAnimationLocked) return false;
         var me = _currentState.GetMe(_myPlayerId);
         if (me == null) return false;
 
-        int handCount = me.handCardIds != null ? me.handCardIds.Count : 0;
-        if (me.playCount <= 0 || handCount <= 0) return true;
-        if (!HasPlayableCardInHand(me)) return true;
-
-        return false;
+        return true;
     }
 
     private bool HasCancelableCardInHand(ClientPlayerState me)
@@ -1866,6 +1888,7 @@ public class GameController : MonoBehaviour
         _canRespond = false;
         _respondableHandIndices = null;
         _playRequestPending = true;
+        RefreshTurnIndicator();
 
         int myOldHp = -1;
         int oppOldHp = -1;
@@ -1962,12 +1985,14 @@ public class GameController : MonoBehaviour
             int maxDamage = Mathf.Max(myDamage, oppDamage);
             if (maxDamage >= 5)
             {
-                StartCoroutine(ShakeScreen(0.3f, 12f));
+                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
+                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.3f, 12f));
                 StartCoroutine(FlashScreenRed());
             }
             else if (maxDamage >= 2)
             {
-                StartCoroutine(ShakeScreen(0.15f, 6f));
+                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
+                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.15f, 6f));
             }
         }
     }
@@ -2336,7 +2361,9 @@ public class GameController : MonoBehaviour
     {
         if (_turnEndBanner != null)
         {
-            yield return StartCoroutine(ShowTurnBanner(_turnEndBanner));
+            if (_showTurnBannerCoroutine != null) StopCoroutine(_showTurnBannerCoroutine);
+            _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(_turnEndBanner));
+            yield return _showTurnBannerCoroutine;
         }
         _client?.EndTurn();
     }
@@ -2864,7 +2891,8 @@ public class GameController : MonoBehaviour
 
             flyingCard.transform.position = fromPos;
 
-            StartCoroutine(FlyOpponentCardAndReveal(flyingCard, fromPos, toPos, lastChild.gameObject, cardId));
+            if (_flyOpponentCardCoroutine != null) StopCoroutine(_flyOpponentCardCoroutine);
+            _flyOpponentCardCoroutine = StartCoroutine(FlyOpponentCardAndReveal(flyingCard, fromPos, toPos, lastChild.gameObject, cardId));
         }
         else
         {
@@ -3357,6 +3385,7 @@ public class GameController : MonoBehaviour
         ClearAllRespondFlames();
         _playRequestPending = true;
         UpdateDropAllowed();
+        RefreshTurnIndicator();
         _client?.ConfirmPlay();
         if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
     }
@@ -3419,6 +3448,7 @@ public class GameController : MonoBehaviour
 
             _playRequestPending = true;
             UpdateDropAllowed();
+            RefreshTurnIndicator();
 
             if (card != null)
             {
@@ -3480,6 +3510,7 @@ public class GameController : MonoBehaviour
                     _client?.PlayRespond(handIndex);
                     _playRequestPending = true;
                     UpdateDropAllowed();
+                    RefreshTurnIndicator();
                 }
             }
         }
@@ -3664,7 +3695,8 @@ public class GameController : MonoBehaviour
         int count = _pendingDiscardCount;
         _pendingDiscardCount = 0;
 
-        StartCoroutine(PlayDiscardAnimationAndSend(_discardSelectedIndices, count));
+        if (_playDiscardAnimCoroutine != null) StopCoroutine(_playDiscardAnimCoroutine);
+        _playDiscardAnimCoroutine = StartCoroutine(PlayDiscardAnimationAndSend(_discardSelectedIndices, count));
     }
 
     private IEnumerator PlayDiscardAnimationAndSend(List<int> indices, int originalCount)
@@ -3830,6 +3862,7 @@ public class GameController : MonoBehaviour
         if (!_projectionSelectActive) return;
         _projectionSelectActive = false;
         _playRequestPending = true;
+        RefreshTurnIndicator();
 
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
@@ -4389,7 +4422,7 @@ public class GameController : MonoBehaviour
         if (_currentState != null)
         {
             var me = _currentState.GetMe(_myPlayerId);
-            if (me != null && me.playCount <= 0 && _endTurnButton != null)
+            if (me != null && _endTurnButton != null)
             {
                 _endTurnButton.interactable = true;
                 var colors = _endTurnButton.colors;

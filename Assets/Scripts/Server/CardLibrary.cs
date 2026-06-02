@@ -10,6 +10,7 @@ public static class CardLibrary
     public static readonly string KEY_SHIELD = "shield";
     public static readonly string KEY_HEAL = "heal";
     public static readonly string KEY_HP_LOSS = "hp_loss";
+    public static readonly string KEY_FORESEE_FUTURE = "foresee_future";
 
     private static List<GameCard> _defaultCards;
     private static Dictionary<int, GameCard> _cardById;
@@ -128,6 +129,28 @@ public static class CardLibrary
             new GameCard { cardId = 105, cardName = "连续拳", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Cancel | CardKeyword.Enhance, cancelCondition = "played_ora_this_turn", enhanceCondition = "discard_has_two_ora", enhanceEffects = new List<CardEffect>(), deckCount = 1, level = 2 },
             new GameCard { cardId = 106, cardName = "绝命毒师", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "deck_select", value = 3 } }, keyword = CardKeyword.Instant, keywordParam = "poison", grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePoison(1) }, grantBuffsToOpponent = true, deckCount = 1, level = 1, tags = new List<string> { "poison" } },
             new GameCard { cardId = 107, cardName = "领域展开", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = "deck_select", value = 3 } }, keywordParam = "field", deckCount = 1, level = 1 },
+            new GameCard { cardId = 108, cardName = "明心", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "draw", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateMingXin() }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 109, cardName = "预见未来", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_FORESEE_FUTURE, value = 1 } }, deckCount = 2, level = 2 },
+            new GameCard { cardId = 110, cardName = "星陨", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "0", deckCount = 1, level = 2 },
+            new GameCard { cardId = 111, cardName = "月坠", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "12", deckCount = 1, level = 3 },
+            new GameCard { cardId = 112, cardName = "斩机 圆武", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "random_discard_skills", value = 3 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateShield(1) }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 113, cardName = "斩机 西格玛", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Cancel, cancelCondition = "has_shield", deckCount = 1, level = 1 },
+            new GameCard { cardId = 114, cardName = "接化发", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "4", deckCount = 1, level = 1 },
+            new GameCard { cardId = 115, cardName = "看我装唐阴你一手", cardType = CardType.Skill, effects = new List<CardEffect>(), grantBuffs = new List<PlayerBuff> { BuffDefs.CreateSuperTang() }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 116, cardName = "连营", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "4", deckCount = 1, level = 1 },
+            new GameCard { cardId = 117, cardName = "赖着不死", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Field, deckCount = 1, level = 3, tags = new List<string> { "field" } },
+            new GameCard { cardId = 118, cardName = "向死而生", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Response | CardKeyword.Stance, keywordParam = "would_die", responseOnly = true, responseNullifies = false, deckCount = 1, level = 3 },
+            new GameCard { cardId = 119, cardName = "寒冰剑", cardType = CardType.Skill, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "3", deckCount = 1, level = 1 },
+            new GameCard { cardId = 120, cardName = "凋零之森", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Field, deckCount = 1, level = 3, tags = new List<string> { "field" } },
+            new GameCard { cardId = 121, cardName = "破渊", cardType = CardType.Action, effects = new List<CardEffect>(), mustPlayLast = true, deckCount = 1, level = 3 },
+            new GameCard { cardId = 122, cardName = "超级爆爆回", cardType = CardType.Action, effects = new List<CardEffect>(), keyword = CardKeyword.Response, keywordParam = "spell", deckCount = 1, level = 3 },
+            new GameCard { cardId = 123, cardName = "超级炎炎舞", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 }, new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, keyword = CardKeyword.Enhance, enhanceCondition = "damage_instances_per_two", enhanceEffects = new List<CardEffect>(), deckCount = 1, level = 3 },
+            new GameCard { cardId = 124, cardName = "D4C 爱之列车", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Field, deckCount = 0, level = 1, tags = new List<string> { "field" } },
+            new GameCard { cardId = 125, cardName = "无量空处", cardType = CardType.Spell, effects = new List<CardEffect>(), keyword = CardKeyword.Stance, keywordParam = "3", deckCount = 1, level = 2 },
+            new GameCard { cardId = 126, cardName = "战个未来", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "draw_level_3", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateShield(1) }, deckCount = 2, level = 1 },
+            new GameCard { cardId = 127, cardName = "赤血操术", cardType = CardType.Action, effects = new List<CardEffect>(), keyword = CardKeyword.Choice | CardKeyword.Enhance, enhanceCondition = "hp_less_than_10", choiceOptions = new List<ChoiceOption> { new ChoiceOption { description = "将一张赤鳞跃动置入手牌", effects = new List<CardEffect> { new CardEffect { key = "add_card_to_hand", value = 128 } } }, new ChoiceOption { description = "将一张穿血置入手牌", effects = new List<CardEffect> { new CardEffect { key = "add_card_to_hand", value = 129 } } } }, deckCount = 1, level = 3 },
+            new GameCard { cardId = 128, cardName = "赤鳞跃动", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = "heal_lost_hp_fraction", value = 5 } }, deckCount = 0, level = 3 },
+            new GameCard { cardId = 129, cardName = "穿血", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = "opponent_hp_fraction_damage", value = 4 } }, deckCount = 0, level = 3 },
         };
 
         _cardById = new Dictionary<int, GameCard>();

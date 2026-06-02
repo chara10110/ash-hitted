@@ -79,6 +79,10 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         _hoverableCard = GetComponent<HoverableCard>();
 
         HomePosition = _rectTransform.anchoredPosition;
+    }
+
+    private void Start()
+    {
         RestingScale = transform.localScale;
     }
 

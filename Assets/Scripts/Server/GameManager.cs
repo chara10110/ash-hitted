@@ -862,6 +862,27 @@ public class GameManager
         state.pendingDivinationX = 0;
         state.pendingDivinationCardIds = null;
 
+        if (state.foreseeFuturePending && state.foreseeFuturePlayerId == playerId)
+        {
+            var foreseePlayer = state.GetPlayer(playerId);
+            if (foreseePlayer != null)
+            {
+                int drawn = GameLogic.DrawCardsToHand(state, foreseePlayer, 1);
+                if (drawn > 0 && state.sharedDrawPileCardIds.Count > 0)
+                {
+                    int topCardId = state.sharedDrawPileCardIds[0];
+                    var topCard = CardLibrary.GetCardById(topCardId);
+                    if (topCard != null && (int)topCard.cardType == state.foreseeFutureDiscardType)
+                    {
+                        GameLogic.DrawCardsToHand(state, foreseePlayer, 1);
+                    }
+                }
+            }
+            state.foreseeFuturePending = false;
+            state.foreseeFuturePlayerId = 0;
+            state.foreseeFutureDiscardType = -1;
+        }
+
         state.resolveCompleteFromPlayerA = false;
         state.resolveCompleteFromPlayerB = false;
 
@@ -1205,7 +1226,10 @@ public class GameManager
             lastPlayedWasResponded = player.lastPlayedWasResponded,
             revealedCardIds = DeriveRevealedCardIdsFromPositions(player),
             enhanceActiveCardIds = enhanceActive,
-            stanceCardId = player.stanceCardId
+            stanceCardId = player.stanceCardId,
+            stanceDamageReceived = player.stanceDamageReceived,
+            successfulResponseCount = player.successfulResponseCount,
+            totalDamageInstances = player.totalDamageInstances
         };
     }
 
@@ -1299,6 +1323,12 @@ public class GameManager
             GameLogic.ShiftRevealedIndicesAfterRemove(player, idx);
             player.discardPileCardIds.Add(removedCardId);
 
+            if (removedCardId == 113)
+            {
+                player.discardPileCardIds.RemoveAt(player.discardPileCardIds.Count - 1);
+                GameLogic.AddCardToHandIfRoom(state, player, 113);
+            }
+
             var card = CardLibrary.GetCardById(state.pendingDiscardCardId);
             if (card != null && card.HasEffect("discard_and_check_instant"))
             {
@@ -1316,6 +1346,7 @@ public class GameManager
 
         var pendingCard = CardLibrary.GetCardById(state.pendingDiscardCardId);
         bool isDiscardAndCheckInstant = pendingCard != null && pendingCard.HasEffect("discard_and_check_instant");
+        bool isForeseeFuture = pendingCard != null && pendingCard.cardId == 109;
         var opponent = state.GetOpponent(playerId);
 
         int resolvedCardId = state.pendingDiscardCardId;
@@ -1328,6 +1359,45 @@ public class GameManager
         state.pendingDiscardCardId = 0;
         state.pendingDiscardByPlayerId = 0;
         state.phase = GamePhase.Playing;
+
+        if (isForeseeFuture)
+        {
+            int discardedCardId = player.discardPileCardIds[player.discardPileCardIds.Count - 1];
+            var discardedCard = CardLibrary.GetCardById(discardedCardId);
+            state.foreseeFutureDiscardType = discardedCard != null ? (int)discardedCard.cardType : -1;
+            state.foreseeFuturePlayerId = playerId;
+
+            int scryCount = System.Math.Min(5, state.sharedDrawPileCardIds.Count);
+            if (scryCount > 0)
+            {
+                state.pendingDivinationCardIds = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < scryCount; i++)
+                    state.pendingDivinationCardIds.Add(state.sharedDrawPileCardIds[i]);
+                state.sharedDrawPileCardIds.RemoveRange(0, scryCount);
+                state.pendingDivination = true;
+                state.pendingDivinationPlayerId = playerId;
+                state.pendingDivinationX = scryCount;
+                state.foreseeFuturePending = true;
+            }
+            else
+            {
+                GameLogic.DrawCardsToHand(state, player, 1);
+                if (state.sharedDrawPileCardIds.Count > 0)
+                {
+                    int topCardId = state.sharedDrawPileCardIds[0];
+                    var topCard = CardLibrary.GetCardById(topCardId);
+                    if (topCard != null && (int)topCard.cardType == state.foreseeFutureDiscardType)
+                    {
+                        GameLogic.DrawCardsToHand(state, player, 1);
+                    }
+                }
+            }
+            player.playCount--;
+
+            SendResolveResult(state, new GameStats(), resolvedCardId);
+            SendAck(connection, message.seq);
+            return;
+        }
 
         if (isDiscardAndCheckInstant)
         {
@@ -1769,5 +1839,8 @@ public class GameManager
         public List<int> revealedCardIds;
         public List<int> enhanceActiveCardIds;
         public int stanceCardId;
+        public int stanceDamageReceived;
+        public int successfulResponseCount;
+        public int totalDamageInstances;
     }
 }

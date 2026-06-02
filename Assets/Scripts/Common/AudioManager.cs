@@ -42,6 +42,7 @@ public class AudioManager : MonoBehaviour
 
     private Coroutine _crossfadeCoroutine;
     private Coroutine _themeCoroutine;
+    private Coroutine _fadeMusicInCoroutine;
     private int _bgmSeriesIndex;
 
     public static AudioManager Instance
@@ -249,7 +250,9 @@ public class AudioManager : MonoBehaviour
     {
         var inst = Instance;
         if (inst == null) return;
-        inst.StartCoroutine(inst.FadeMusicInRoutine(duration));
+        if (inst._fadeMusicInCoroutine != null)
+            inst.StopCoroutine(inst._fadeMusicInCoroutine);
+        inst._fadeMusicInCoroutine = inst.StartCoroutine(inst.FadeMusicInRoutine(duration));
     }
 
     private IEnumerator FadeMusicInRoutine(float duration)

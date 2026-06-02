@@ -54,12 +54,12 @@ public class HoverableCard : MonoBehaviour
         _rectTransform = GetComponent<RectTransform>();
         _cardImage = GetComponent<Image>();
         _floatingCard = GetComponent<FloatingCard>();
-        _draggableCard = GetComponent<DraggableCard>();
         _restScale = Vector3.one;
     }
 
     private void Start()
     {
+        _draggableCard = GetComponent<DraggableCard>();
         _fixedPosition = _rectTransform.anchoredPosition;
         _fixedAreaSize = _rectTransform.rect.size;
     }
@@ -130,7 +130,9 @@ public class HoverableCard : MonoBehaviour
                     _restPosition = _draggableCard.HomePosition;
                 else
                     _restPosition = _rectTransform.anchoredPosition;
-                _restScale = transform.localScale;
+
+                _restScale = _draggableCard != null ? _draggableCard.RestingScale : transform.localScale;
+                transform.localScale = _restScale;
 
                 if (_floatingCard != null)
                 {
@@ -217,6 +219,36 @@ public class HoverableCard : MonoBehaviour
             _floatingCard.Paused = false;
     }
 
+    public void CancelHover()
+    {
+        _isHovered = false;
+        _previewTimer = 0f;
+
+        if (_previewShown)
+        {
+            _previewShown = false;
+            OnPreviewHide?.Invoke();
+        }
+
+        if (_hoverCoroutine != null)
+        {
+            StopCoroutine(_hoverCoroutine);
+            _hoverCoroutine = null;
+        }
+
+        if (_draggableCard != null)
+        {
+            _rectTransform.anchoredPosition = _draggableCard.HomePosition;
+            transform.localScale = _draggableCard.RestingScale;
+        }
+
+        if (_floatingCard != null)
+        {
+            _floatingCard.ResetBasePosition();
+            _floatingCard.Paused = false;
+        }
+    }
+
     private IEnumerator HoverUp()
     {
         float elapsed = 0f;
@@ -230,6 +262,7 @@ public class HoverableCard : MonoBehaviour
 
         while (elapsed < _hoverDuration)
         {
+            if (HoverPaused) yield break;
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutBack(Mathf.Clamp01(elapsed / _hoverDuration));
 
@@ -246,6 +279,7 @@ public class HoverableCard : MonoBehaviour
             yield return null;
         }
 
+        if (HoverPaused) yield break;
         _rectTransform.anchoredPosition = targetPos;
         transform.localScale = targetScale;
     }
@@ -267,6 +301,13 @@ public class HoverableCard : MonoBehaviour
 
         while (elapsed < _hoverDuration)
         {
+            if (HoverPaused)
+            {
+                transform.localScale = _draggableCard != null ? _draggableCard.RestingScale : _restScale;
+                if (_floatingCard != null)
+                    _floatingCard.Paused = false;
+                yield break;
+            }
             elapsed += Time.deltaTime;
 
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / _hoverDuration));
@@ -284,8 +325,18 @@ public class HoverableCard : MonoBehaviour
             yield return null;
         }
 
-        _rectTransform.anchoredPosition = _restPosition;
-        transform.localScale = _draggableCard != null ? _draggableCard.RestingScale : _restScale;
+        if (HoverPaused)
+        {
+            transform.localScale = _draggableCard != null ? _draggableCard.RestingScale : _restScale;
+            if (_floatingCard != null)
+                _floatingCard.Paused = false;
+            yield break;
+        }
+
+        Vector2 homePos = _draggableCard != null ? _draggableCard.HomePosition : _restPosition;
+        Vector3 restScale = _draggableCard != null ? _draggableCard.RestingScale : _restScale;
+        _rectTransform.anchoredPosition = homePos;
+        transform.localScale = restScale;
 
         if (_floatingCard != null)
         {

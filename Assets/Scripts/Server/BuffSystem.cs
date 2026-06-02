@@ -41,6 +41,9 @@ public class PlayerBuff
     public int shatteredTurnsRemaining;
     public int chargeStacks;
     public int energyStacks;
+    public bool mingXinBuff;
+    public bool superTang;
+    public bool zhuangTang;
 }
 
 public static class BuffDefs
@@ -313,6 +316,33 @@ public static class BuffDefs
             energyStacks = stacks
         };
     }
+
+    public static PlayerBuff CreateMingXin()
+    {
+        return new PlayerBuff
+        {
+            buffName = "明心",
+            mingXinBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateSuperTang()
+    {
+        return new PlayerBuff
+        {
+            buffName = "超唐",
+            superTang = true
+        };
+    }
+
+    public static PlayerBuff CreateZhuangTang()
+    {
+        return new PlayerBuff
+        {
+            buffName = "装唐",
+            zhuangTang = true
+        };
+    }
 }
 
 public static class BuffSystem
@@ -522,8 +552,15 @@ public static class BuffSystem
             && !b.calcifyStartTurn
             && !b.enhanceDisabled
             && !b.startlingDance
+            && !b.projectionOnSkill
+            && !b.drawOnArcaneMissile
+            && !b.instantUnresponsive
+            && !b.damageOnDraw
             && b.chargeStacks == 0
-            && b.energyStacks == 0);
+            && b.energyStacks == 0
+            && !b.mingXinBuff
+            && !b.superTang
+            && !b.zhuangTang);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)
