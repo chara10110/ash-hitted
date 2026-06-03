@@ -9,6 +9,7 @@ public class ClientPlayerState
     public int hp;
     public int maxHp;
     public int handCardCount;
+    public int handCardLimit;
     public List<int> handCardIds;
     public int discardPileCount;
     public List<int> discardPileCardIds;

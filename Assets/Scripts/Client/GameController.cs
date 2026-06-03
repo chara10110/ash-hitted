@@ -56,6 +56,10 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _myStanceText;
     [SerializeField] private TMP_Text _opponentStanceText;
 
+    [Header("手牌数与可出牌状态")]
+    [SerializeField] private TMP_Text _myCardCountText;
+    [SerializeField] private TMP_Text _opCardCountText;
+
     [Header("对手出牌次数")]
     [SerializeField] private TMP_Text _opponentPlayCountText;
 
@@ -111,6 +115,10 @@ public class GameController : MonoBehaviour
 
     [Header("卡牌图片")]
     [SerializeField] private Sprite[] _cardSprites;
+
+    [Header("弃牌堆")]
+    [SerializeField] private Button _thButton;
+    [SerializeField] private Button _opthButton;
 
     [Header("卡牌预览")]
     [SerializeField] private Image _cardPreviewImage;
@@ -201,6 +209,10 @@ public class GameController : MonoBehaviour
     private GameObject _revealedCardsPreview;
     private Coroutine _revealedCardsPreviewCoroutine;
 
+    private CardSelectionPanel _activeDiscardPanel;
+    private GameObject _activeDiscardPanelGo;
+    private bool _discardPanelOpen;
+
     private void Awake()
     {
         _rootCanvas = GetComponentInParent<Canvas>();
@@ -213,12 +225,23 @@ public class GameController : MonoBehaviour
 
         if (_closeHistoryButton != null)
             _closeHistoryButton.onClick.AddListener(HideHistoryPanel);
+
+        if (_thButton != null)
+            _thButton.onClick.AddListener(() => ShowDiscardPanel(isOpponent: false));
+        if (_opthButton != null)
+            _opthButton.onClick.AddListener(() => ShowDiscardPanel(isOpponent: true));
     }
 
     private void Start()
     {
         if (_loginController == null)
             _loginController = FindObjectOfType<LoginController>();
+    }
+
+    private void Update()
+    {
+        if (_discardPanelOpen && Input.GetKeyDown(KeyCode.Escape))
+            CloseDiscardPanel();
     }
 
     private void OnEnable()
@@ -1133,6 +1156,9 @@ public class GameController : MonoBehaviour
             _opponentDiscardCountText.text = opponent.discardPileCount.ToString();
         if (_opponentPlayCountText != null && opponent != null)
             _opponentPlayCountText.text = opponent.playCount.ToString();
+
+        UpdateCardCountTexts(me, opponent);
+
         if (_myDamageTakenText != null && me != null)
             _myDamageTakenText.text = me.damageTakenLastTurn > 0 ? me.damageTakenLastTurn.ToString() : "-";
         if (_opponentDamageTakenText != null && opponent != null)
@@ -2489,6 +2515,7 @@ public class GameController : MonoBehaviour
         if (_discardUIUpdateCoroutine != null) { StopCoroutine(_discardUIUpdateCoroutine); _discardUIUpdateCoroutine = null; }
         if (_revealedCardsPreviewCoroutine != null) { StopCoroutine(_revealedCardsPreviewCoroutine); _revealedCardsPreviewCoroutine = null; }
         if (_errorTipCoroutine != null) { StopCoroutine(_errorTipCoroutine); _errorTipCoroutine = null; }
+        CloseDiscardPanel();
         if (_centerAnnounceCoroutine != null) { StopCoroutine(_centerAnnounceCoroutine); _centerAnnounceCoroutine = null; }
         if (_centerAnnounceText != null) _centerAnnounceText.gameObject.SetActive(false);
 
@@ -2575,6 +2602,8 @@ public class GameController : MonoBehaviour
         if (_opponentPlayCountText != null) _opponentPlayCountText.text = "";
         if (_opponentBuffsText != null) _opponentBuffsText.text = "";
         if (_opponentDamageTakenText != null) _opponentDamageTakenText.text = "";
+        if (_myCardCountText != null) _myCardCountText.text = "";
+        if (_opCardCountText != null) _opCardCountText.gameObject.SetActive(false);
         if (_drawPileCountText != null) _drawPileCountText.text = "";
         if (_turnIndicatorText != null) _turnIndicatorText.text = "";
 
@@ -2709,13 +2738,65 @@ public class GameController : MonoBehaviour
         foreach (var buff in buffs)
         {
             if (buff.shieldStacks > 0)
-                parts.Add($"盾{buff.shieldStacks}");
+                parts.Add($"<link=\"盾\">盾{buff.shieldStacks}</link>");
             else if (buff.poisonStacks > 0)
-                parts.Add($"{buff.buffName}{buff.poisonStacks}");
+                parts.Add($"<link=\"{buff.buffName}\">{buff.buffName}{buff.poisonStacks}</link>");
             else if (!string.IsNullOrEmpty(buff.buffName))
-                parts.Add(buff.buffName);
+                parts.Add($"<link=\"{buff.buffName}\">{buff.buffName}</link>");
         }
         return string.Join(" ", parts);
+    }
+
+    private void UpdateCardCountTexts(ClientPlayerState me, ClientPlayerState opponent)
+    {
+        bool isSpectator = me == null;
+
+        if (_myCardCountText != null)
+        {
+            if (me != null)
+            {
+                int handCount = me.handCardIds != null ? me.handCardIds.Count : 0;
+                int limit = me.handCardLimit > 0 ? me.handCardLimit : GameLogic.MAX_HAND_SIZE;
+                bool isMyTurn = _currentState != null && _currentState.IsMyTurn(_myPlayerId);
+                var phase = _currentState != null ? (GamePhase)_currentState.phase : GamePhase.Playing;
+                bool isPlayingPhase = isMyTurn && phase == GamePhase.Playing;
+                string suffix = "";
+                if (isPlayingPhase)
+                {
+                    bool canPlay = (me.playCount > 0 || HasCancelableCardInHand(me)) && handCount > 0;
+                    suffix = canPlay ? "  可出牌" : "  不可出牌";
+                }
+                _myCardCountText.text = $"手牌 {handCount}/{limit}{suffix}";
+            }
+            else
+            {
+                _myCardCountText.text = "";
+            }
+        }
+
+        if (_opCardCountText != null)
+        {
+            if (isSpectator && opponent != null)
+            {
+                int handCount = opponent.handCardCount;
+                int limit = opponent.handCardLimit > 0 ? opponent.handCardLimit : GameLogic.MAX_HAND_SIZE;
+                bool isOpponentTurn = _currentState != null && _currentState.IsMyTurn(opponent.playerId);
+                var phase = _currentState != null ? (GamePhase)_currentState.phase : GamePhase.Playing;
+                bool isPlayingPhase = isOpponentTurn && phase == GamePhase.Playing;
+                string suffix = "";
+                if (isPlayingPhase)
+                {
+                    bool canPlay = opponent.playCount > 0 && handCount > 0;
+                    suffix = canPlay ? "  可出牌" : "  不可出牌";
+                }
+                _opCardCountText.text = $"手牌 {handCount}/{limit}{suffix}";
+                _opCardCountText.gameObject.SetActive(true);
+            }
+            else
+            {
+                _opCardCountText.gameObject.SetActive(false);
+            }
+        }
     }
 
     private void UpdateFieldCardImage(int fieldCardId)
@@ -3540,6 +3621,8 @@ public class GameController : MonoBehaviour
         UIStyleConfig.ApplyTextStyle(_opponentBuffsText);
         UIStyleConfig.ApplyTextStyle(_opponentPlayCountText);
         UIStyleConfig.ApplyTextStyle(_opponentDamageTakenText);
+        UIStyleConfig.ApplyTextStyle(_myCardCountText);
+        UIStyleConfig.ApplyTextStyle(_opCardCountText);
         UIStyleConfig.ApplyTextStyle(_drawPileCountText);
         UIStyleConfig.ApplyTextStyle(_pendingCardText);
 
@@ -3555,6 +3638,75 @@ public class GameController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_endReturnButton);
         UIHelper.ApplyButtonFeedback(_endPlayAgainButton);
         UIHelper.ApplyButtonFeedback(_closeHistoryButton);
+
+        EnsureBuffTooltip();
+    }
+
+    private void EnsureBuffTooltip()
+    {
+        if (_myBuffsText == null && _opponentBuffsText == null) return;
+
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null) return;
+        Transform root = rootCanvas.transform;
+
+        GameObject tooltipPanel = new GameObject("BuffTooltip");
+        tooltipPanel.transform.SetParent(root, false);
+        tooltipPanel.layer = 5;
+
+        RectTransform panelRect = tooltipPanel.AddComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.sizeDelta = new Vector2(260, 0);
+
+        Image bgImage = tooltipPanel.AddComponent<Image>();
+        bgImage.color = new Color(0.1f, 0.1f, 0.15f, 0.92f);
+
+        ContentSizeFitter fitter = tooltipPanel.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        VerticalLayoutGroup layout = tooltipPanel.AddComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(12, 12, 8, 8);
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+
+        GameObject textGo = new GameObject("TooltipText");
+        textGo.transform.SetParent(tooltipPanel.transform, false);
+        textGo.layer = 5;
+
+        RectTransform textRect = textGo.AddComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.sizeDelta = Vector2.zero;
+
+        TMP_Text tooltipText = textGo.AddComponent<TextMeshProUGUI>();
+        tooltipText.fontSize = 22;
+        tooltipText.color = Color.white;
+        tooltipText.enableWordWrapping = true;
+        tooltipText.overflowMode = TextOverflowModes.Overflow;
+        tooltipText.richText = false;
+        UIStyleConfig.ApplyTextStyle(tooltipText);
+
+        LayoutElement textLE = textGo.AddComponent<LayoutElement>();
+        textLE.flexibleWidth = 1;
+
+        tooltipPanel.SetActive(false);
+
+        if (_myBuffsText != null)
+            SetupBuffTooltipOnText(_myBuffsText, tooltipPanel, tooltipText, panelRect);
+        if (_opponentBuffsText != null)
+            SetupBuffTooltipOnText(_opponentBuffsText, tooltipPanel, tooltipText, panelRect);
+    }
+
+    private void SetupBuffTooltipOnText(TMP_Text buffText, GameObject tooltipPanel, TMP_Text tooltipText, RectTransform tooltipRect)
+    {
+        GameObject go = buffText.gameObject;
+        if (go.GetComponent<BuffTooltip>() != null) return;
+
+        var tip = go.AddComponent<BuffTooltip>();
+        tip.Init(tooltipPanel, tooltipText, tooltipRect);
     }
 
     private void StyleGamePanel(GameObject panel)
@@ -4580,6 +4732,80 @@ public class GameController : MonoBehaviour
     {
         if (_historyPanel != null)
             _historyPanel.SetActive(false);
+    }
+
+    private void ShowDiscardPanel(bool isOpponent)
+    {
+        if (_currentState == null) return;
+        if (_cardSelectionPanelPrefab == null) return;
+
+        CloseDiscardPanel();
+
+        var player = isOpponent
+            ? _currentState.GetOpponent(_myPlayerId)
+            : _currentState.GetMe(_myPlayerId);
+        if (player == null) return;
+
+        List<int> cardIds = player.discardPileCardIds;
+        if (cardIds == null) cardIds = new List<int>();
+
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null) return;
+
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas.transform);
+        var panel = panelGo.GetComponent<CardSelectionPanel>();
+        if (panel == null) { Destroy(panelGo); return; }
+
+        _activeDiscardPanel = panel;
+        _activeDiscardPanelGo = panelGo;
+        _discardPanelOpen = true;
+
+        panel.ClearCards();
+        foreach (int cid in cardIds)
+        {
+            var go = panel.AddCard(_handCardPrefab);
+            if (go == null) continue;
+
+            var img = go.GetComponent<Image>();
+            if (img != null)
+            {
+                var sprite = GetCardSprite(cid);
+                if (sprite != null)
+                {
+                    img.sprite = sprite;
+                    img.preserveAspect = true;
+                    img.color = Color.white;
+                }
+            }
+
+            var drag = go.GetComponent<DraggableCard>();
+            if (drag != null) drag.enabled = false;
+            var hover = go.GetComponent<HoverableCard>();
+            if (hover != null) hover.previewOnly = true;
+            var btn = go.GetComponent<Button>();
+            if (btn != null) btn.interactable = false;
+        }
+
+        panel.ApplyLayout(6f, 10, 10, 0, 0);
+        panel.SetupConfirm("关闭", CloseDiscardPanel);
+
+        var bgImage = panelGo.GetComponent<Image>();
+        if (bgImage != null)
+        {
+            var closeBtn = panelGo.AddComponent<Button>();
+            closeBtn.targetGraphic = bgImage;
+            closeBtn.transition = Selectable.Transition.None;
+            closeBtn.onClick.AddListener(CloseDiscardPanel);
+        }
+    }
+
+    private void CloseDiscardPanel()
+    {
+        _discardPanelOpen = false;
+        if (_activeDiscardPanelGo != null)
+            Destroy(_activeDiscardPanelGo);
+        _activeDiscardPanel = null;
+        _activeDiscardPanelGo = null;
     }
 
     private void RefreshHistoryPanel()

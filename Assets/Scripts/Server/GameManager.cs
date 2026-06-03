@@ -1211,6 +1211,7 @@ public class GameManager
             hp = player.hp,
             maxHp = player.maxHp,
             handCardCount = player.handCardIds?.Count ?? 0,
+            handCardLimit = GameLogic.MAX_HAND_SIZE,
             handCardIds = handIdsForTarget,
             discardPileCount = player.discardPileCardIds?.Count ?? 0,
             discardPileCardIds = isSelf ? player.discardPileCardIds : null,
@@ -1823,6 +1824,7 @@ public class GameManager
         public int hp;
         public int maxHp;
         public int handCardCount;
+        public int handCardLimit;
         public List<int> handCardIds;
         public int discardPileCount;
         public List<int> discardPileCardIds;
