@@ -24,6 +24,7 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
         _tooltipPanel = tooltipPanel;
         _tooltipText = tooltipText;
         _tooltipRect = tooltipRect;
+        Debug.Log($"[BuffTooltip] Init: panel={tooltipPanel != null}, text={tooltipText != null}, buffText={_buffText?.text}");
     }
 
     private void Awake()
@@ -39,10 +40,16 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
             _uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             _canvasRect = canvas.GetComponent<RectTransform>();
         }
+
+        var rt = GetComponent<RectTransform>();
+        Debug.Log($"[BuffTooltip] Awake: buffText={_buffText != null}, canvas={_canvas != null}, raycastTarget={(_buffText as Graphic)?.raycastTarget}, rectSize={rt?.rect.size}, text='{_buffText?.text}', siblingIndex={transform.GetSiblingIndex()}, parent='{transform.parent?.name}'");
     }
 
+    private int _moveLogCount;
     public void OnPointerMove(PointerEventData eventData)
     {
+        if (_moveLogCount < 5) { Debug.Log($"[BuffTooltip] OnPointerMove: pos={eventData.position}, buffText={_buffText?.text}"); _moveLogCount++; }
+
         if (Input.touchCount > 1 || eventData.pointerId > 0)
         {
             HideTooltip();
@@ -50,10 +57,13 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
         }
 
         if (_buffText == null || _tooltipPanel == null) return;
+        if (_buffText.textInfo == null) return;
 
         int linkIndex = TMP_TextUtilities.FindIntersectingLink(_buffText, eventData.position, _uiCamera);
         if (linkIndex < 0)
         {
+            if (!string.IsNullOrEmpty(_buffText.text) && _buffText.text.Contains("<link"))
+                Debug.Log($"[BuffTooltip] No link found at {eventData.position}, text='{_buffText.text}', linkCount={_buffText.textInfo.linkCount}");
             HideTooltip();
             return;
         }

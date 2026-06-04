@@ -117,6 +117,9 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 HandleDeckSelect(connection, message);
                 break;
+            case NetworkMessage.TYPE_GAME_FORFEIT:
+                HandleForfeit(connection, message);
+                break;
         }
     }
 
@@ -1693,6 +1696,18 @@ public class GameManager
 
     public void RemoveGameByRoom(int roomId)
     {
+        lock (_lock)
+        {
+            _games.Remove(roomId);
+        }
+    }
+
+    private void HandleForfeit(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!RequireLoggedInAndInRoom(connection, out int roomId)) return;
+        if (!TryGetGame(roomId, out GameState state)) return;
+
+        Debug.Log($"[GameManager] Player {connection.AccountName} forfeited game in room {roomId}");
         lock (_lock)
         {
             _games.Remove(roomId);

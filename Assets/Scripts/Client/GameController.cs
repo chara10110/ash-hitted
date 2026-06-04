@@ -119,6 +119,12 @@ public class GameController : MonoBehaviour
     [Header("弃牌堆")]
     [SerializeField] private Button _thButton;
     [SerializeField] private Button _opthButton;
+    [SerializeField] private GameObject _thCardPanelPrefab;
+
+    [Header("退出与连接状态")]
+    [SerializeField] private Button _exitButton;
+    [SerializeField] private TMP_Text _myConnectionText;
+    [SerializeField] private TMP_Text _opConnectionText;
 
     [Header("卡牌预览")]
     [SerializeField] private Image _cardPreviewImage;
@@ -213,6 +219,9 @@ public class GameController : MonoBehaviour
     private GameObject _activeDiscardPanelGo;
     private bool _discardPanelOpen;
 
+    private GameObject _exitConfirmGo;
+    private bool _exitConfirmOpen;
+
     private void Awake()
     {
         _rootCanvas = GetComponentInParent<Canvas>();
@@ -227,9 +236,13 @@ public class GameController : MonoBehaviour
             _closeHistoryButton.onClick.AddListener(HideHistoryPanel);
 
         if (_thButton != null)
-            _thButton.onClick.AddListener(() => ShowDiscardPanel(isOpponent: false));
+            _thButton.onClick.AddListener(() => { Debug.Log("[GameController] thButton clicked"); ShowDiscardPanel(isOpponent: false); });
         if (_opthButton != null)
-            _opthButton.onClick.AddListener(() => ShowDiscardPanel(isOpponent: true));
+            _opthButton.onClick.AddListener(() => { Debug.Log("[GameController] opthButton clicked"); ShowDiscardPanel(isOpponent: true); });
+        if (_exitButton != null)
+            _exitButton.onClick.AddListener(ShowExitConfirm);
+
+        Debug.Log($"[GameController] Awake: thButton={_thButton != null}, opthButton={_opthButton != null}, cardSelectPrefab={_cardSelectionPanelPrefab != null}, handCardPrefab={_handCardPrefab != null}");
     }
 
     private void Start()
@@ -240,7 +253,9 @@ public class GameController : MonoBehaviour
 
     private void Update()
     {
-        if (_discardPanelOpen && Input.GetKeyDown(KeyCode.Escape))
+        if (_exitConfirmOpen && Input.GetKeyDown(KeyCode.Escape))
+            CloseExitConfirm();
+        else if (_discardPanelOpen && Input.GetKeyDown(KeyCode.Escape))
             CloseDiscardPanel();
     }
 
@@ -271,6 +286,7 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationChange += HandleSituationChange;
             _client.OnGameSituationDraw += HandleSituationDraw;
             _client.OnGameSituationSelectConfirm += HandleSituationSelectConfirm;
+            _client.OnPlayerLeft += HandlePlayerLeft;
         }
 
         RegisterStaticDelegates();
@@ -335,6 +351,7 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationChange -= HandleSituationChange;
             _client.OnGameSituationDraw -= HandleSituationDraw;
             _client.OnGameSituationSelectConfirm -= HandleSituationSelectConfirm;
+            _client.OnPlayerLeft -= HandlePlayerLeft;
         }
         DraggableCard.OnCardDroppedOnCenter -= OnCardDroppedToCenter;
         DraggableCard.CanDragCard = null;
@@ -2516,6 +2533,9 @@ public class GameController : MonoBehaviour
         if (_revealedCardsPreviewCoroutine != null) { StopCoroutine(_revealedCardsPreviewCoroutine); _revealedCardsPreviewCoroutine = null; }
         if (_errorTipCoroutine != null) { StopCoroutine(_errorTipCoroutine); _errorTipCoroutine = null; }
         CloseDiscardPanel();
+        CloseExitConfirm();
+        if (_myConnectionText != null) _myConnectionText.gameObject.SetActive(false);
+        if (_opConnectionText != null) _opConnectionText.gameObject.SetActive(false);
         if (_centerAnnounceCoroutine != null) { StopCoroutine(_centerAnnounceCoroutine); _centerAnnounceCoroutine = null; }
         if (_centerAnnounceText != null) _centerAnnounceText.gameObject.SetActive(false);
 
@@ -3623,6 +3643,8 @@ public class GameController : MonoBehaviour
         UIStyleConfig.ApplyTextStyle(_opponentDamageTakenText);
         UIStyleConfig.ApplyTextStyle(_myCardCountText);
         UIStyleConfig.ApplyTextStyle(_opCardCountText);
+        UIStyleConfig.ApplyTextStyle(_myConnectionText);
+        UIStyleConfig.ApplyTextStyle(_opConnectionText);
         UIStyleConfig.ApplyTextStyle(_drawPileCountText);
         UIStyleConfig.ApplyTextStyle(_pendingCardText);
 
@@ -3644,10 +3666,30 @@ public class GameController : MonoBehaviour
 
     private void EnsureBuffTooltip()
     {
+        Debug.Log($"[GameController] EnsureBuffTooltip: myBuffs={_myBuffsText != null}, opBuffs={_opponentBuffsText != null}, myCardCount={_myCardCountText != null}, opCardCount={_opCardCountText != null}");
         if (_myBuffsText == null && _opponentBuffsText == null) return;
 
+        TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
+        if (msyhFont != null)
+        {
+            if (_myBuffsText != null) _myBuffsText.font = msyhFont;
+            if (_opponentBuffsText != null) _opponentBuffsText.font = msyhFont;
+            if (_myCardCountText != null) _myCardCountText.font = msyhFont;
+            if (_opCardCountText != null) _opCardCountText.font = msyhFont;
+        }
+        else
+        {
+            Debug.LogWarning("[GameController] MSYH SDF 字体未找到，路径: Fonts & Materials/MSYH SDF");
+        }
+
         Canvas rootCanvas = _rootCanvas?.rootCanvas;
-        if (rootCanvas == null) return;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
+        if (rootCanvas == null)
+        {
+            Debug.Log("[GameController] EnsureBuffTooltip: rootCanvas is null, skipping tooltip creation");
+            return;
+        }
         Transform root = rootCanvas.transform;
 
         GameObject tooltipPanel = new GameObject("BuffTooltip");
@@ -3687,6 +3729,7 @@ public class GameController : MonoBehaviour
         tooltipText.enableWordWrapping = true;
         tooltipText.overflowMode = TextOverflowModes.Overflow;
         tooltipText.richText = false;
+        if (msyhFont != null) tooltipText.font = msyhFont;
         UIStyleConfig.ApplyTextStyle(tooltipText);
 
         LayoutElement textLE = textGo.AddComponent<LayoutElement>();
@@ -3703,10 +3746,17 @@ public class GameController : MonoBehaviour
     private void SetupBuffTooltipOnText(TMP_Text buffText, GameObject tooltipPanel, TMP_Text tooltipText, RectTransform tooltipRect)
     {
         GameObject go = buffText.gameObject;
-        if (go.GetComponent<BuffTooltip>() != null) return;
+        var existing = go.GetComponent<BuffTooltip>();
+        if (existing != null)
+        {
+            existing.Init(tooltipPanel, tooltipText, tooltipRect);
+            Debug.Log($"[GameController] SetupBuffTooltip: reusing existing BuffTooltip on '{go.name}'");
+            return;
+        }
 
         var tip = go.AddComponent<BuffTooltip>();
         tip.Init(tooltipPanel, tooltipText, tooltipRect);
+        Debug.Log($"[GameController] SetupBuffTooltip: created BuffTooltip on '{go.name}', text='{buffText.text}'");
     }
 
     private void StyleGamePanel(GameObject panel)
@@ -4736,25 +4786,35 @@ public class GameController : MonoBehaviour
 
     private void ShowDiscardPanel(bool isOpponent)
     {
-        if (_currentState == null) return;
-        if (_cardSelectionPanelPrefab == null) return;
+        Debug.Log($"[DiscardPanel] ShowDiscardPanel called: isOpponent={isOpponent}");
+        if (_currentState == null) { Debug.Log("[DiscardPanel] _currentState is null"); return; }
+        var prefab = _thCardPanelPrefab != null ? _thCardPanelPrefab : _cardSelectionPanelPrefab;
+        if (prefab == null) { Debug.Log("[DiscardPanel] prefab is null"); return; }
+        if (_handCardPrefab == null) { Debug.Log("[DiscardPanel] _handCardPrefab is null"); return; }
 
         CloseDiscardPanel();
 
         var player = isOpponent
             ? _currentState.GetOpponent(_myPlayerId)
             : _currentState.GetMe(_myPlayerId);
-        if (player == null) return;
+        if (player == null) { Debug.Log($"[DiscardPanel] player is null, isOpponent={isOpponent}, myPlayerId={_myPlayerId}"); return; }
+
+        Debug.Log($"[DiscardPanel] player={player.playerName}, discardCount={player.discardPileCardIds?.Count ?? 0}");
 
         List<int> cardIds = player.discardPileCardIds;
         if (cardIds == null) cardIds = new List<int>();
 
         Canvas rootCanvas = _rootCanvas?.rootCanvas;
-        if (rootCanvas == null) return;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
+        if (rootCanvas == null) { Debug.Log("[DiscardPanel] rootCanvas is null"); return; }
 
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas.transform);
+        var panelGo = Instantiate(prefab, rootCanvas.transform);
         var panel = panelGo.GetComponent<CardSelectionPanel>();
-        if (panel == null) { Destroy(panelGo); return; }
+        if (panel == null) { Debug.Log("[DiscardPanel] CardSelectionPanel component not found on prefab"); Destroy(panelGo); return; }
+
+        var panelRect = panelGo.GetComponent<RectTransform>();
+        Debug.Log($"[DiscardPanel] Instantiated: pos={panelRect?.anchoredPosition}, size={panelRect?.sizeDelta}, parent={panelGo.transform.parent?.name}, siblingIndex={panelGo.transform.GetSiblingIndex()}, canvasSortOrder={rootCanvas.sortingOrder}");
 
         _activeDiscardPanel = panel;
         _activeDiscardPanelGo = panelGo;
@@ -4806,6 +4866,145 @@ public class GameController : MonoBehaviour
             Destroy(_activeDiscardPanelGo);
         _activeDiscardPanel = null;
         _activeDiscardPanelGo = null;
+    }
+
+    private void ShowExitConfirm()
+    {
+        if (_exitConfirmOpen) return;
+
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
+        if (rootCanvas == null) return;
+
+        _exitConfirmOpen = true;
+
+        var go = new GameObject("ExitConfirm");
+        go.transform.SetParent(rootCanvas.transform, false);
+        go.layer = 5;
+
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.sizeDelta = Vector2.zero;
+
+        var bg = go.AddComponent<Image>();
+        bg.color = new Color(0, 0, 0, 0.6f);
+        var bgBtn = go.AddComponent<Button>();
+        bgBtn.targetGraphic = bg;
+        bgBtn.transition = Selectable.Transition.None;
+
+        var dialog = new GameObject("Dialog");
+        dialog.transform.SetParent(go.transform, false);
+        dialog.layer = 5;
+
+        var dialogRt = dialog.AddComponent<RectTransform>();
+        dialogRt.anchorMin = new Vector2(0.5f, 0.5f);
+        dialogRt.anchorMax = new Vector2(0.5f, 0.5f);
+        dialogRt.sizeDelta = new Vector2(400, 200);
+
+        var dialogBg = dialog.AddComponent<Image>();
+        dialogBg.color = new Color(0.15f, 0.15f, 0.2f, 0.95f);
+
+        var textGo = new GameObject("Text");
+        textGo.transform.SetParent(dialog.transform, false);
+        textGo.layer = 5;
+        var textRt = textGo.AddComponent<RectTransform>();
+        textRt.anchorMin = new Vector2(0, 0.5f);
+        textRt.anchorMax = new Vector2(1, 1);
+        textRt.offsetMin = new Vector2(20, 0);
+        textRt.offsetMax = new Vector2(-20, -20);
+        var text = textGo.AddComponent<TextMeshProUGUI>();
+        text.text = "确定要退出对局吗？";
+        text.fontSize = 28;
+        text.color = Color.white;
+        text.alignment = TextAlignmentOptions.Center;
+        TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
+        if (msyhFont != null) text.font = msyhFont;
+
+        var confirmBtnGo = CreateDialogButton(dialog.transform, "确认", new Vector2(-80, -60));
+        var cancelBtnGo = CreateDialogButton(dialog.transform, "取消", new Vector2(80, -60));
+
+        confirmBtnGo.GetComponent<Button>().onClick.AddListener(() => { CloseExitConfirm(); ConfirmExit(); });
+        cancelBtnGo.GetComponent<Button>().onClick.AddListener(CloseExitConfirm);
+        bgBtn.onClick.AddListener(CloseExitConfirm);
+
+        _exitConfirmGo = go;
+    }
+
+    private GameObject CreateDialogButton(Transform parent, string label, Vector2 pos)
+    {
+        var btnGo = new GameObject(label + "Button");
+        btnGo.transform.SetParent(parent, false);
+        btnGo.layer = 5;
+
+        var btnRt = btnGo.AddComponent<RectTransform>();
+        btnRt.anchorMin = new Vector2(0.5f, 0);
+        btnRt.anchorMax = new Vector2(0.5f, 0);
+        btnRt.anchoredPosition = pos + new Vector2(0, 40);
+        btnRt.sizeDelta = new Vector2(120, 45);
+
+        var btnImg = btnGo.AddComponent<Image>();
+        btnImg.color = new Color(0.3f, 0.3f, 0.4f, 1f);
+        var btn = btnGo.AddComponent<Button>();
+        btn.targetGraphic = btnImg;
+        btn.transition = Selectable.Transition.ColorTint;
+
+        var txtGo = new GameObject("Text");
+        txtGo.transform.SetParent(btnGo.transform, false);
+        txtGo.layer = 5;
+        var txtRt = txtGo.AddComponent<RectTransform>();
+        txtRt.anchorMin = Vector2.zero;
+        txtRt.anchorMax = Vector2.one;
+        txtRt.sizeDelta = Vector2.zero;
+        var txt = txtGo.AddComponent<TextMeshProUGUI>();
+        txt.text = label;
+        txt.fontSize = 24;
+        txt.color = Color.white;
+        txt.alignment = TextAlignmentOptions.Center;
+        TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
+        if (msyhFont != null) txt.font = msyhFont;
+
+        return btnGo;
+    }
+
+    private void CloseExitConfirm()
+    {
+        _exitConfirmOpen = false;
+        if (_exitConfirmGo != null) Destroy(_exitConfirmGo);
+        _exitConfirmGo = null;
+    }
+
+    private void ConfirmExit()
+    {
+        _client?.ForfeitGame();
+        ReturnToLobby();
+    }
+
+    private void HandlePlayerLeft(int playerId, string playerName)
+    {
+        Debug.Log($"[GameController] HandlePlayerLeft: playerId={playerId}, playerName={playerName}");
+        if (_currentState == null) return;
+
+        bool isMe = playerId == _myPlayerId;
+        if (isMe)
+        {
+            if (_myConnectionText != null)
+            {
+                _myConnectionText.text = "连接中断";
+                _myConnectionText.gameObject.SetActive(true);
+            }
+        }
+        else
+        {
+            if (_opConnectionText != null)
+            {
+                _opConnectionText.text = "连接中断";
+                _opConnectionText.gameObject.SetActive(true);
+            }
+        }
+
+        AddHistoryEntry("info", playerName, "已离开对局");
     }
 
     private void RefreshHistoryPanel()

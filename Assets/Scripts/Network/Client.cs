@@ -214,6 +214,13 @@ public class Client : MainThreadDispatcher
         SendJson(msg);
     }
 
+    public void ForfeitGame()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_FORFEIT };
+        SendJson(msg);
+    }
+
     public void SpectateRoom(int roomId)
     {
         if (!IsConnected || !IsLoggedIn) return;
