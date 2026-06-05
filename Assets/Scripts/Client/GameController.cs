@@ -125,6 +125,7 @@ public class GameController : MonoBehaviour
     [SerializeField] private Button _exitButton;
     [SerializeField] private TMP_Text _myConnectionText;
     [SerializeField] private TMP_Text _opConnectionText;
+    [SerializeField] private GameObject _exitConfirmPrefab;
 
     [Header("卡牌预览")]
     [SerializeField] private Image _cardPreviewImage;
@@ -236,13 +237,13 @@ public class GameController : MonoBehaviour
             _closeHistoryButton.onClick.AddListener(HideHistoryPanel);
 
         if (_thButton != null)
-            _thButton.onClick.AddListener(() => { Debug.Log("[GameController] thButton clicked"); ShowDiscardPanel(isOpponent: false); });
+            _thButton.onClick.AddListener(() => { Debug.Log("[GameController] thButton clicked"); if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: false); });
         if (_opthButton != null)
-            _opthButton.onClick.AddListener(() => { Debug.Log("[GameController] opthButton clicked"); ShowDiscardPanel(isOpponent: true); });
+            _opthButton.onClick.AddListener(() => { Debug.Log("[GameController] opthButton clicked"); if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: true); });
         if (_exitButton != null)
-            _exitButton.onClick.AddListener(ShowExitConfirm);
+            _exitButton.onClick.AddListener(() => { Debug.Log("[GameController] ExitButton clicked"); ShowExitConfirm(); });
 
-        Debug.Log($"[GameController] Awake: thButton={_thButton != null}, opthButton={_opthButton != null}, cardSelectPrefab={_cardSelectionPanelPrefab != null}, handCardPrefab={_handCardPrefab != null}");
+        Debug.Log($"[GameController] Awake: thButton={_thButton != null}, opthButton={_opthButton != null}, exitButton={_exitButton != null}, cardSelectPrefab={_cardSelectionPanelPrefab != null}, handCardPrefab={_handCardPrefab != null}");
     }
 
     private void Start()
@@ -287,6 +288,7 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationDraw += HandleSituationDraw;
             _client.OnGameSituationSelectConfirm += HandleSituationSelectConfirm;
             _client.OnPlayerLeft += HandlePlayerLeft;
+            _client.OnPlayerJoined += HandlePlayerJoinedInGame;
         }
 
         RegisterStaticDelegates();
@@ -352,6 +354,7 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationDraw -= HandleSituationDraw;
             _client.OnGameSituationSelectConfirm -= HandleSituationSelectConfirm;
             _client.OnPlayerLeft -= HandlePlayerLeft;
+            _client.OnPlayerJoined -= HandlePlayerJoinedInGame;
         }
         DraggableCard.OnCardDroppedOnCenter -= OnCardDroppedToCenter;
         DraggableCard.CanDragCard = null;
@@ -2394,13 +2397,18 @@ public class GameController : MonoBehaviour
 
     private void OnEndTurnClicked()
     {
-        if (!CanEndTurn()) return;
+        if (!CanEndTurn())
+        {
+            if (_endTurnButton != null)
+            {
+                _endTurnButton.interactable = false;
+                _endTurnButton.interactable = true;
+            }
+            return;
+        }
         if (_endTurnButton != null)
         {
             _endTurnButton.interactable = false;
-            var colors = _endTurnButton.colors;
-            colors.normalColor = Color.white;
-            _endTurnButton.colors = colors;
         }
         if (_turnEndBanner != null)
             StartCoroutine(ShowTurnBannerAndSendEndTurn());
@@ -4606,9 +4614,6 @@ public class GameController : MonoBehaviour
         if (_endTurnButton != null)
         {
             _endTurnButton.interactable = true;
-            var colors = _endTurnButton.colors;
-            colors.normalColor = new Color(0.3f, 1f, 0.3f, 1f);
-            _endTurnButton.colors = colors;
 
             var text = _endTurnButton.GetComponentInChildren<TMP_Text>();
             if (text != null)
@@ -4633,9 +4638,6 @@ public class GameController : MonoBehaviour
             if (me != null && _endTurnButton != null)
             {
                 _endTurnButton.interactable = true;
-                var colors = _endTurnButton.colors;
-                colors.normalColor = new Color(0.3f, 1f, 0.3f, 1f);
-                _endTurnButton.colors = colors;
                 var text = _endTurnButton.GetComponentInChildren<TMP_Text>();
                 if (text != null)
                     text.color = Color.white;
@@ -4849,7 +4851,11 @@ public class GameController : MonoBehaviour
             var hover = go.GetComponent<HoverableCard>();
             if (hover != null) hover.previewOnly = true;
             var btn = go.GetComponent<Button>();
-            if (btn != null) btn.interactable = false;
+            if (btn != null)
+            {
+                btn.transition = Selectable.Transition.None;
+                btn.interactable = false;
+            }
         }
 
         panel.ApplyLayout(6f, 10, 10, 0, 0);
@@ -4876,102 +4882,44 @@ public class GameController : MonoBehaviour
 
     private void ShowExitConfirm()
     {
+        Debug.Log("[GameController] ShowExitConfirm called");
         if (_exitConfirmOpen) return;
+
+        GameObject prefab = _exitConfirmPrefab;
+        if (prefab == null)
+        {
+            Debug.Log("[GameController] _exitConfirmPrefab is null, cannot show exit confirm");
+            return;
+        }
 
         Canvas rootCanvas = _rootCanvas?.rootCanvas;
         if (rootCanvas == null && _handCardContainer != null)
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
-        if (rootCanvas == null) return;
+        if (rootCanvas == null)
+        {
+            Debug.Log($"[GameController] ShowExitConfirm: rootCanvas is null (_rootCanvas={_rootCanvas != null}, handCardContainer={_handCardContainer != null})");
+            return;
+        }
 
         _exitConfirmOpen = true;
+        var go = Instantiate(prefab, rootCanvas.transform);
+        var goRt = go.GetComponent<RectTransform>();
+        Debug.Log($"[GameController] ExitConfirm instantiated: parent='{go.transform.parent?.name}', siblingIndex={go.transform.GetSiblingIndex()}, pos={goRt?.anchoredPosition}, size={goRt?.sizeDelta}, canvasSortOrder={rootCanvas.sortingOrder}, activeSelf={go.activeSelf}");
 
-        var go = new GameObject("ExitConfirm");
-        go.transform.SetParent(rootCanvas.transform, false);
-        go.layer = 5;
+        var bgBtn = go.GetComponent<Button>();
+        if (bgBtn != null) bgBtn.onClick.AddListener(CloseExitConfirm);
 
-        var rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.sizeDelta = Vector2.zero;
+        var dialog = go.transform.Find("Dialog");
+        if (dialog != null)
+        {
+            var confirmBtn = dialog.Find("ConfirmButton")?.GetComponent<Button>();
+            if (confirmBtn != null) confirmBtn.onClick.AddListener(() => { CloseExitConfirm(); ConfirmExit(); });
 
-        var bg = go.AddComponent<Image>();
-        bg.color = new Color(0, 0, 0, 0.6f);
-        var bgBtn = go.AddComponent<Button>();
-        bgBtn.targetGraphic = bg;
-        bgBtn.transition = Selectable.Transition.None;
-
-        var dialog = new GameObject("Dialog");
-        dialog.transform.SetParent(go.transform, false);
-        dialog.layer = 5;
-
-        var dialogRt = dialog.AddComponent<RectTransform>();
-        dialogRt.anchorMin = new Vector2(0.5f, 0.5f);
-        dialogRt.anchorMax = new Vector2(0.5f, 0.5f);
-        dialogRt.sizeDelta = new Vector2(400, 200);
-
-        var dialogBg = dialog.AddComponent<Image>();
-        dialogBg.color = new Color(0.15f, 0.15f, 0.2f, 0.95f);
-
-        var textGo = new GameObject("Text");
-        textGo.transform.SetParent(dialog.transform, false);
-        textGo.layer = 5;
-        var textRt = textGo.AddComponent<RectTransform>();
-        textRt.anchorMin = new Vector2(0, 0.5f);
-        textRt.anchorMax = new Vector2(1, 1);
-        textRt.offsetMin = new Vector2(20, 0);
-        textRt.offsetMax = new Vector2(-20, -20);
-        var text = textGo.AddComponent<TextMeshProUGUI>();
-        text.text = "确定要退出对局吗？";
-        text.fontSize = 28;
-        text.color = Color.white;
-        text.alignment = TextAlignmentOptions.Center;
-        TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
-        if (msyhFont != null) text.font = msyhFont;
-
-        var confirmBtnGo = CreateDialogButton(dialog.transform, "确认", new Vector2(-80, -60));
-        var cancelBtnGo = CreateDialogButton(dialog.transform, "取消", new Vector2(80, -60));
-
-        confirmBtnGo.GetComponent<Button>().onClick.AddListener(() => { CloseExitConfirm(); ConfirmExit(); });
-        cancelBtnGo.GetComponent<Button>().onClick.AddListener(CloseExitConfirm);
-        bgBtn.onClick.AddListener(CloseExitConfirm);
+            var cancelBtn = dialog.Find("CancelButton")?.GetComponent<Button>();
+            if (cancelBtn != null) cancelBtn.onClick.AddListener(CloseExitConfirm);
+        }
 
         _exitConfirmGo = go;
-    }
-
-    private GameObject CreateDialogButton(Transform parent, string label, Vector2 pos)
-    {
-        var btnGo = new GameObject(label + "Button");
-        btnGo.transform.SetParent(parent, false);
-        btnGo.layer = 5;
-
-        var btnRt = btnGo.AddComponent<RectTransform>();
-        btnRt.anchorMin = new Vector2(0.5f, 0);
-        btnRt.anchorMax = new Vector2(0.5f, 0);
-        btnRt.anchoredPosition = pos + new Vector2(0, 40);
-        btnRt.sizeDelta = new Vector2(120, 45);
-
-        var btnImg = btnGo.AddComponent<Image>();
-        btnImg.color = new Color(0.3f, 0.3f, 0.4f, 1f);
-        var btn = btnGo.AddComponent<Button>();
-        btn.targetGraphic = btnImg;
-        btn.transition = Selectable.Transition.ColorTint;
-
-        var txtGo = new GameObject("Text");
-        txtGo.transform.SetParent(btnGo.transform, false);
-        txtGo.layer = 5;
-        var txtRt = txtGo.AddComponent<RectTransform>();
-        txtRt.anchorMin = Vector2.zero;
-        txtRt.anchorMax = Vector2.one;
-        txtRt.sizeDelta = Vector2.zero;
-        var txt = txtGo.AddComponent<TextMeshProUGUI>();
-        txt.text = label;
-        txt.fontSize = 24;
-        txt.color = Color.white;
-        txt.alignment = TextAlignmentOptions.Center;
-        TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
-        if (msyhFont != null) txt.font = msyhFont;
-
-        return btnGo;
     }
 
     private void CloseExitConfirm()
@@ -5011,6 +4959,19 @@ public class GameController : MonoBehaviour
         }
 
         AddHistoryEntry("info", playerName, "已离开对局");
+    }
+
+    private void HandlePlayerJoinedInGame(int playerId, string playerName)
+    {
+        Debug.Log($"[GameController] HandlePlayerJoinedInGame: playerId={playerId}, playerName={playerName}");
+        if (_currentState == null) return;
+
+        if (playerId != _myPlayerId)
+        {
+            if (_opConnectionText != null)
+                _opConnectionText.gameObject.SetActive(false);
+            AddHistoryEntry("info", playerName, "已重新连接");
+        }
     }
 
     private void RefreshHistoryPanel()

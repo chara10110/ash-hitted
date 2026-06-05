@@ -360,6 +360,8 @@ public partial class Server : MainThreadDispatcher
 
             connection.SetRoomId(room.roomId);
 
+            var isRejoin = _gameManager.HasGame(room.roomId) && _gameManager.IsPlayerInGame(room.roomId, connection.PlayerId);
+
             var reply = new NetworkMessage
             {
                 type = NetworkMessage.TYPE_JOIN_ROOM_RESULT,
@@ -370,9 +372,23 @@ public partial class Server : MainThreadDispatcher
                 hostName = room.hostName,
                 playerCount = room.GetPlayerCount(),
                 maxPlayers = room.maxPlayers,
-                playerNames = room.GetPlayerNames()
+                playerNames = room.GetPlayerNames(),
+                isRejoin = isRejoin
             };
             connection.Send(JsonUtility.ToJson(reply));
+
+            if (isRejoin)
+            {
+                _gameManager.ResumeGameForPlayer(room.roomId, connection);
+            }
+
+            var joinMsg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_PLAYER_JOINED,
+                playerId = connection.PlayerId,
+                playerName = connection.AccountName
+            };
+            room.SendToPlayers(JsonUtility.ToJson(joinMsg), exclude: connection);
 
             BroadcastRoomUpdate(room);
             BroadcastRoomList();

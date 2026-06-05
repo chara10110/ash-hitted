@@ -35,6 +35,9 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _networkSaveButton;
     [SerializeField] private Button _networkCloseButton;
     [SerializeField] private TMP_Text _networkStatusText;
+    [SerializeField] private Button _arrowButton;
+    [SerializeField] private GameObject _ipDropdownPanel;
+    [SerializeField] private GameObject _ipRowPrefab;
 
     [Header("注册弹窗")]
     [SerializeField] private Button _registerButton;
@@ -78,6 +81,10 @@ public class StartPageController : MonoBehaviour
     private string _savedAccount = "";
     private string _savedPassword = "";
     private bool _isAutoLogin;
+    private GameObject _activePopup;
+
+    private const string SavedIPsKey = "SavedIPs";
+    private static readonly string[] DefaultIPs = { "175.27.167.249", "127.0.0.1" };
 
     private void Awake()
     {
@@ -112,8 +119,16 @@ public class StartPageController : MonoBehaviour
         HidePopup(_registerPopup);
         HidePopup(_loginPopup);
 
+        _savedIp = PlayerPrefs.GetString("ServerIP", _savedIp);
         if (_ipInput != null) _ipInput.text = _savedIp;
         if (_portInput != null) _portInput.text = _savedPort.ToString();
+
+        if (_arrowButton != null)
+            _arrowButton.onClick.AddListener(ToggleIpDropdown);
+        if (_ipDropdownPanel != null)
+            _ipDropdownPanel.SetActive(false);
+
+        EnsureDefaultIPs();
 
         _savedAccount = PlayerPrefs.GetString("LastAccount", "");
         _savedPassword = PlayerPrefs.GetString("LastPassword", "");
@@ -277,6 +292,13 @@ public class StartPageController : MonoBehaviour
     private void OnNetworkSave()
     {
         string ip = _ipInput != null ? _ipInput.text.Trim() : "127.0.0.1";
+
+        if (!IsValidIPAddress(ip))
+        {
+            ShowNetworkStatus("IP 格式无效");
+            return;
+        }
+
         int port = 8888;
         if (_portInput != null && !int.TryParse(_portInput.text.Trim(), out port))
             port = 8888;
@@ -284,13 +306,20 @@ public class StartPageController : MonoBehaviour
         _savedIp = ip;
         _savedPort = port;
 
+        PlayerPrefs.SetString("ServerIP", ip);
+        AddSavedIP(ip);
+        CloseIpDropdown();
+
         HidePopup(_networkPopup);
 
         ShowNetworkStatus("正在连接...");
 
+        if (_loginController.IsConnected)
+            _loginController.Client.Disconnect();
+
         _loginController.ConnectToServer(ip, port);
 
-        StartCoroutine(WaitForConnection(ip, port));
+        StartCoroutine(WaitForConnectionAndAutoLogin(ip, port));
     }
 
     private IEnumerator WaitForConnection(string ip, int port)
@@ -593,6 +622,9 @@ public class StartPageController : MonoBehaviour
     private void ShowPopup(GameObject popup)
     {
         if (popup == null) return;
+        if (_activePopup != null && _activePopup != popup)
+            HidePopup(_activePopup);
+        _activePopup = popup;
         popup.transform.SetAsLastSibling();
         StartCoroutine(ShowPopupAnimated(popup));
     }
@@ -600,6 +632,7 @@ public class StartPageController : MonoBehaviour
     private void HidePopup(GameObject popup)
     {
         if (popup == null) return;
+        if (_activePopup == popup) _activePopup = null;
         StartCoroutine(HidePopupAnimated(popup));
     }
 
@@ -619,6 +652,164 @@ public class StartPageController : MonoBehaviour
     {
         if (_loginStatusText != null)
             _loginStatusText.text = text;
+    }
+
+    private IEnumerator WaitForConnectionAndAutoLogin(string ip, int port)
+    {
+        yield return StartCoroutine(WaitForConnection(ip, port));
+
+        if (_loginController.IsConnected && !string.IsNullOrEmpty(_savedAccount) && !string.IsNullOrEmpty(_savedPassword))
+        {
+            ShowLoginStatus("自动登录中...");
+            _loginController.OnAuthResult -= HandleAuthResult;
+            _loginController.OnAuthResult += HandleAuthResult;
+            _loginController.LoginAccount(_savedAccount, _savedPassword);
+        }
+    }
+
+    private void ToggleIpDropdown()
+    {
+        if (_ipDropdownPanel == null) return;
+        if (_ipDropdownPanel.activeSelf)
+            CloseIpDropdown();
+        else
+            OpenIpDropdown();
+    }
+
+    private void OpenIpDropdown()
+    {
+        if (_ipDropdownPanel == null) return;
+        PopulateIpDropdown();
+        _ipDropdownPanel.SetActive(true);
+    }
+
+    private void CloseIpDropdown()
+    {
+        if (_ipDropdownPanel != null)
+            _ipDropdownPanel.SetActive(false);
+    }
+
+    private void PopulateIpDropdown()
+    {
+        foreach (Transform child in _ipDropdownPanel.transform)
+            Destroy(child.gameObject);
+
+        if (_ipRowPrefab == null)
+        {
+            Debug.Log("[StartPage] _ipRowPrefab is null");
+            return;
+        }
+
+        string[] ips = GetSavedIPs();
+        foreach (string ip in ips)
+        {
+            if (string.IsNullOrEmpty(ip)) continue;
+            string capturedIp = ip;
+
+            var rowGo = Instantiate(_ipRowPrefab, _ipDropdownPanel.transform);
+            rowGo.name = "IPRow_" + ip;
+
+            var selectBtn = rowGo.transform.Find("SelectBtn");
+            if (selectBtn != null)
+            {
+                var btn = selectBtn.GetComponent<Button>();
+                if (btn != null) btn.onClick.AddListener(() => OnIpSelected(capturedIp));
+
+                var txtTf = selectBtn.Find("Text");
+                if (txtTf != null)
+                {
+                    var txt = txtTf.GetComponent<TMP_Text>();
+                    if (txt != null) txt.text = ip;
+                }
+            }
+
+            var deleteBtn = rowGo.transform.Find("DeleteBtn");
+            if (deleteBtn != null)
+            {
+                var delBtn = deleteBtn.GetComponent<Button>();
+                if (delBtn != null) delBtn.onClick.AddListener(() => OnIpDelete(capturedIp));
+            }
+        }
+    }
+
+    private void OnIpSelected(string ip)
+    {
+        if (_ipInput != null) _ipInput.text = ip;
+        CloseIpDropdown();
+    }
+
+    private void OnIpDelete(string ip)
+    {
+        RemoveSavedIP(ip);
+        PopulateIpDropdown();
+        string[] remaining = GetSavedIPs();
+        if (remaining.Length == 0)
+        {
+            EnsureDefaultIPs();
+            PopulateIpDropdown();
+        }
+    }
+
+    private void RemoveSavedIP(string ip)
+    {
+        string[] existing = GetSavedIPs();
+        var list = new System.Collections.Generic.List<string>();
+        foreach (string s in existing)
+        {
+            if (!string.IsNullOrEmpty(s) && s != ip)
+                list.Add(s);
+        }
+        PlayerPrefs.SetString(SavedIPsKey, string.Join("|", list));
+        PlayerPrefs.Save();
+    }
+
+    private bool IsValidIPAddress(string ip)
+    {
+        if (string.IsNullOrEmpty(ip)) return false;
+        System.Net.IPAddress addr;
+        return System.Net.IPAddress.TryParse(ip, out addr);
+    }
+
+    private string[] GetSavedIPs()
+    {
+        string saved = PlayerPrefs.GetString(SavedIPsKey, "");
+        if (string.IsNullOrEmpty(saved))
+            return DefaultIPs;
+        return saved.Split('|');
+    }
+
+    private void AddSavedIP(string ip)
+    {
+        string[] existing = GetSavedIPs();
+        var list = new System.Collections.Generic.List<string>();
+        list.Add(ip);
+        foreach (string s in existing)
+        {
+            if (!string.IsNullOrEmpty(s) && s != ip)
+                list.Add(s);
+        }
+        PlayerPrefs.SetString(SavedIPsKey, string.Join("|", list));
+        PlayerPrefs.Save();
+    }
+
+    private void EnsureDefaultIPs()
+    {
+        if (!PlayerPrefs.HasKey(SavedIPsKey))
+            PlayerPrefs.SetString(SavedIPsKey, string.Join("|", DefaultIPs));
+    }
+
+    private void Update()
+    {
+        if (_ipDropdownPanel != null && _ipDropdownPanel.activeSelf && Input.GetMouseButtonDown(0))
+        {
+            Vector2 mousePos = Input.mousePosition;
+            bool insidePanel = RectTransformUtility.RectangleContainsScreenPoint(
+                _ipDropdownPanel.GetComponent<RectTransform>(), mousePos);
+            bool insideArrow = _arrowButton != null && RectTransformUtility.RectangleContainsScreenPoint(
+                _arrowButton.GetComponent<RectTransform>(), mousePos);
+            if (!insidePanel && !insideArrow)
+                CloseIpDropdown();
+        }
     }
 
     private void OnDestroy()

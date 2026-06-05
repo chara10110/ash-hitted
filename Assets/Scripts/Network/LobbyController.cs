@@ -51,6 +51,7 @@ public class LobbyController : MonoBehaviour
     private readonly List<string> _currentRoomPlayers = new List<string>();
     private bool _isHost;
     private int _currentRoomId = -1;
+    private bool _isRejoining;
 
     [Serializable]
     private class RoomEntry
@@ -115,6 +116,7 @@ public class LobbyController : MonoBehaviour
             _client.OnSpectateRoomResult += OnSpectateRoomResult;
             _client.OnGameInitialDraw += OnGameInitialDraw;
             _client.OnGameStart += OnGameStartReceived;
+            _client.OnRejoinDetected += OnRejoinDetected;
             _client.OnPlayerJoined += OnPlayerJoined;
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
@@ -283,6 +285,7 @@ public class LobbyController : MonoBehaviour
             _client.OnSpectateRoomResult -= OnSpectateRoomResult;
             _client.OnGameInitialDraw -= OnGameInitialDraw;
             _client.OnGameStart -= OnGameStartReceived;
+            _client.OnRejoinDetected -= OnRejoinDetected;
             _client.OnPlayerJoined -= OnPlayerJoined;
             _client.OnPlayerLeft -= OnPlayerLeft;
             _client.OnGameError -= OnGameError;
@@ -352,14 +355,30 @@ public class LobbyController : MonoBehaviour
     {
         if (idx < 0 || idx >= _roomEntries.Count) return;
 
+        // 恢复上一个选中项的颜色
+        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
+        {
+            var prevBg = _roomEntries[_selectedEntryIndex].gameObject.GetComponent<Image>();
+            if (prevBg != null) prevBg.color = _roomEntries[_selectedEntryIndex].originalColor;
+        }
+
         _selectedEntryIndex = idx;
         _selectedRoomId = _roomEntries[idx].roomId;
+
+        // 高亮当前选中项
+        var curBg = _roomEntries[idx].gameObject.GetComponent<Image>();
+        if (curBg != null) curBg.color = SelectedColor;
 
         Debug.Log($"[Lobby] 选中房间 {_selectedRoomId}");
     }
 
     private void ResetSelection()
     {
+        if (_selectedEntryIndex >= 0 && _selectedEntryIndex < _roomEntries.Count)
+        {
+            var bg = _roomEntries[_selectedEntryIndex].gameObject.GetComponent<Image>();
+            if (bg != null) bg.color = _roomEntries[_selectedEntryIndex].originalColor;
+        }
         _selectedEntryIndex = -1;
         _selectedRoomId = -1;
     }
@@ -487,12 +506,14 @@ public class LobbyController : MonoBehaviour
 
     private void OnPlayerJoined(int playerId, string playerName)
     {
+        Debug.Log($"[Lobby] OnPlayerJoined: playerId={playerId}, playerName={playerName}, isHost={_isHost}, currentCount={_currentRoomPlayers.Count}, contains={_currentRoomPlayers.Contains(playerName)}");
         if (!_currentRoomPlayers.Contains(playerName))
         {
             _currentRoomPlayers.Add(playerName);
             RefreshPlayerListUI();
             UpdateStartButtonState();
-            ShowLobbyStatus($"{playerName} 加入了房间");
+            if (_isHost && _currentRoomPlayers.Count >= 2)
+                ShowLobbyStatus("对手已加入");
         }
     }
 
@@ -575,27 +596,46 @@ public class LobbyController : MonoBehaviour
         }
     }
 
+    private void OnRejoinDetected(int roomId)
+    {
+        Debug.Log($"[Lobby] Rejoin detected for room {roomId}, skipping room view");
+        _isRejoining = true;
+    }
+
     private void OnJoinRoomResult(bool success, string msg, RoomInfo info)
     {
         if (success)
         {
-            Debug.Log($"[Lobby] 加入房间成功: {info?.roomName}");
-            ShowLobbyStatus("加入房间成功");
+            Debug.Log($"[Lobby] 加入房间成功: {info?.roomName}, isRejoining={_isRejoining}");
             ResetSelection();
             if (info != null)
             {
                 _currentRoomId = info.roomId;
                 string myName = _loginController != null ? _loginController.PlayerName : "";
                 _isHost = info.hostName == myName;
-                PopulateRoomPlayers(info.playerNames);
-                UpdateStartButtonState();
             }
-            _client?.RequestRoomList();
+
+            if (_isRejoining)
+            {
+                _isRejoining = false;
+                ShowLobbyStatus("正在重新加入对局...");
+            }
+            else
+            {
+                ShowLobbyStatus("加入房间成功");
+                if (info != null)
+                {
+                    PopulateRoomPlayers(info.playerNames);
+                    UpdateStartButtonState();
+                }
+                _client?.RequestRoomList();
+            }
         }
         else
         {
             Debug.Log($"[Lobby] 加入失败: {msg}");
             ShowLobbyStatus(msg);
+            _isRejoining = false;
         }
     }
 

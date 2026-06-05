@@ -37,6 +37,7 @@ public class Client : MainThreadDispatcher
     public event Action<ClientGameState> OnGameStart;
     public event Action<TurnStartInfo> OnGameTurnStart;
     public event Action<ConfirmRequestDTO> OnGameConfirmRequest;
+    public event Action<int> OnRejoinDetected;
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
@@ -432,6 +433,11 @@ public class Client : MainThreadDispatcher
                 maxPlayers = message.maxPlayers,
                 playerNames = message.playerNames
             };
+            if (message.isRejoin)
+            {
+                Debug.Log($"[Client] Rejoin detected for room {message.roomId}");
+                EnqueueAction(() => OnRejoinDetected?.Invoke(message.roomId));
+            }
             EnqueueAction(() => OnJoinRoomResult?.Invoke(true, message.msg, ri));
         }
         else

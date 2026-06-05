@@ -78,6 +78,7 @@ public class NetworkMessage
     public List<string> playerNames;
     public string data;
     public int situation;
+    public bool isRejoin;
 
     public int gameId;
     public int cardId;

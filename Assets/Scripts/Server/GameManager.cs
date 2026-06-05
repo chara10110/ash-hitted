@@ -1714,6 +1714,47 @@ public class GameManager
         }
     }
 
+    public bool HasGame(int roomId)
+    {
+        lock (_lock)
+        {
+            return _games.ContainsKey(roomId);
+        }
+    }
+
+    public bool IsPlayerInGame(int roomId, int playerId)
+    {
+        if (!TryGetGame(roomId, out GameState state)) return false;
+        return state.playerA.playerId == playerId || state.playerB.playerId == playerId;
+    }
+
+    public void ResumeGameForPlayer(int roomId, Server.ClientConnection connection)
+    {
+        if (!TryGetGame(roomId, out GameState state)) return;
+
+        int playerId = connection.PlayerId;
+        if (state.playerA.playerId != playerId && state.playerB.playerId != playerId)
+        {
+            Debug.Log($"[GameManager] Player {playerId} is not in game {state.gameId}, cannot resume");
+            return;
+        }
+
+        Debug.Log($"[GameManager] Resuming game {state.gameId} for player {connection.AccountName}({playerId})");
+
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_START,
+            gameId = state.gameId,
+            data = SerializeGameState(state, playerId)
+        };
+        connection.Send(JsonUtility.ToJson(msg));
+
+        if (state.phase == GamePhase.Playing && state.currentTurnPlayerId > 0)
+        {
+            SendTurnStart(state, state.currentTurnPlayerId);
+        }
+    }
+
     private void SendRevealChoiceRequest(GameState state)
     {
         var opponent = state.GetOpponent(state.pendingRevealChoiceByPlayerId);

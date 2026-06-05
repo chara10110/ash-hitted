@@ -90,6 +90,15 @@ public partial class Server
             return names;
         }
 
+        public void SendToPlayers(string jsonMessage, ClientConnection exclude = null)
+        {
+            foreach (var p in _players)
+            {
+                if (p != null && p != exclude && p.IsLoggedIn)
+                    p.Send(jsonMessage);
+            }
+        }
+
         public void AssignNewHost()
         {
             if (_players.Count > 0)
