@@ -128,6 +128,33 @@ public class AccountManager
 
     public IEnumerable<PlayerAccount> AllAccounts => _accounts.Values;
 
+    public bool ChangePlayerName(string account, string newName, out string error)
+    {
+        if (string.IsNullOrWhiteSpace(newName) || newName.Length < 1)
+        {
+            error = "昵称不能为空";
+            return false;
+        }
+
+        if (newName.Length > 12)
+        {
+            error = "昵称最多12个字符";
+            return false;
+        }
+
+        if (!_accounts.TryGetValue(account, out var pa))
+        {
+            error = "账号不存在";
+            return false;
+        }
+
+        pa.playerName = newName;
+        SaveToFile();
+        Debug.Log($"[AccountManager] Name changed: {account} -> {newName}");
+        error = null;
+        return true;
+    }
+
     private void KickOldConnection(string account)
     {
         if (_loggedIn.TryGetValue(account, out var oldConn))

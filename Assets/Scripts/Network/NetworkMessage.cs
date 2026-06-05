@@ -59,6 +59,8 @@ public class NetworkMessage
     public const string TYPE_GAME_FIFTYFIFTY_SELECT = "game_fiftyfifty_select";
     public const string TYPE_GAME_DECK_SELECT = "game_deck_select";
     public const string TYPE_GAME_FORFEIT = "game_forfeit";
+    public const string TYPE_CHANGE_NAME = "change_name";
+    public const string TYPE_CHANGE_NAME_RESULT = "change_name_result";
 
     public string type;
     public string account;

@@ -46,12 +46,17 @@ public class LobbyController : MonoBehaviour
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
 
+    [Header("昵称")]
+    [SerializeField] private TMP_Text _nicknameText;
+    [SerializeField] private GameObject _changeNameDialogPrefab;
+
     private Client _client;
     private readonly List<RoomEntry> _roomEntries = new List<RoomEntry>();
     private readonly List<string> _currentRoomPlayers = new List<string>();
     private bool _isHost;
     private int _currentRoomId = -1;
     private bool _isRejoining;
+    private GameObject _changeNameDialogGo;
 
     [Serializable]
     private class RoomEntry
@@ -120,8 +125,11 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerJoined += OnPlayerJoined;
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
+            _client.OnNameChangeResult += OnNameChangeResult;
 
             _client.RequestRoomList();
+
+            UpdateNicknameDisplay();
         }
 
         UpdateStartButtonState();
@@ -289,6 +297,7 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerJoined -= OnPlayerJoined;
             _client.OnPlayerLeft -= OnPlayerLeft;
             _client.OnGameError -= OnGameError;
+            _client.OnNameChangeResult -= OnNameChangeResult;
         }
         ResetSelection();
         ClearRoomEntries();
@@ -724,6 +733,74 @@ public class LobbyController : MonoBehaviour
         else
         {
             Debug.LogError("[Lobby] 未找到 GameController, 请在场景中确保游戏页面存在 GameController 组件");
+        }
+    }
+
+    private void UpdateNicknameDisplay()
+    {
+        if (_nicknameText == null) return;
+        string playerName = _loginController != null ? _loginController.PlayerName : "未知";
+        _nicknameText.text = playerName;
+    }
+
+    public void OnNicknameTextClicked()
+    {
+        ShowChangeNameDialog();
+    }
+
+    private void ShowChangeNameDialog()
+    {
+        if (_changeNameDialogGo != null) return;
+        if (_changeNameDialogPrefab == null) return;
+
+        var canvas = GetComponentInChildren<Canvas>();
+        if (canvas == null) return;
+
+        _changeNameDialogGo = Instantiate(_changeNameDialogPrefab, canvas.transform);
+
+        var input = _changeNameDialogGo.GetComponentInChildren<TMP_InputField>();
+        if (input != null && _loginController != null)
+            input.text = _loginController.PlayerName;
+
+        var confirmBtn = _changeNameDialogGo.transform.Find("ConfirmButton")?.GetComponent<Button>();
+        if (confirmBtn != null)
+        {
+            confirmBtn.onClick.AddListener(() =>
+            {
+                string newName = input != null ? input.text.Trim() : "";
+                if (!string.IsNullOrEmpty(newName))
+                {
+                    _client?.ChangeName(newName);
+                }
+                CloseChangeNameDialog();
+            });
+        }
+
+        var cancelBtn = _changeNameDialogGo.transform.Find("CancelButton")?.GetComponent<Button>();
+        if (cancelBtn != null)
+            cancelBtn.onClick.AddListener(CloseChangeNameDialog);
+
+        var bgBtn = _changeNameDialogGo.GetComponent<Button>();
+        if (bgBtn != null)
+            bgBtn.onClick.AddListener(CloseChangeNameDialog);
+    }
+
+    private void CloseChangeNameDialog()
+    {
+        if (_changeNameDialogGo != null) Destroy(_changeNameDialogGo);
+        _changeNameDialogGo = null;
+    }
+
+    private void OnNameChangeResult(bool success, string msg)
+    {
+        if (success)
+        {
+            UpdateNicknameDisplay();
+            ShowLobbyStatus("昵称修改成功");
+        }
+        else
+        {
+            ShowLobbyStatus(msg);
         }
     }
 }

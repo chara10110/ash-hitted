@@ -215,6 +215,9 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_FORFEIT:
                 _gameManager.HandleGameMessage(connection, message);
                 break;
+                case NetworkMessage.TYPE_CHANGE_NAME:
+                HandleChangeName(connection, message);
+                break;
             }
         }
         catch (System.Exception ex)
@@ -271,6 +274,33 @@ public partial class Server : MainThreadDispatcher
             };
             connection.Send(JsonUtility.ToJson(reply));
         }
+    }
+
+    private void HandleChangeName(ClientConnection connection, NetworkMessage message)
+    {
+        if (!connection.IsLoggedIn)
+        {
+            var reply = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_CHANGE_NAME_RESULT,
+                success = false,
+                msg = "未登录"
+            };
+            connection.Send(JsonUtility.ToJson(reply));
+            return;
+        }
+
+        string newName = message.playerName;
+        bool success = _accountManager.ChangePlayerName(connection.AccountName, newName, out string error);
+
+        var result = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_CHANGE_NAME_RESULT,
+            success = success,
+            playerName = success ? newName : null,
+            msg = success ? "昵称修改成功" : error
+        };
+        connection.Send(JsonUtility.ToJson(result));
     }
 
     private void HandleChat(ClientConnection connection, NetworkMessage message)

@@ -38,6 +38,7 @@ public class Client : MainThreadDispatcher
     public event Action<TurnStartInfo> OnGameTurnStart;
     public event Action<ConfirmRequestDTO> OnGameConfirmRequest;
     public event Action<int> OnRejoinDetected;
+    public event Action<bool, string> OnNameChangeResult;
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
@@ -123,6 +124,7 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_GAME_SITUATION_SELECT, HandleGameSituationSelect },
                 { NetworkMessage.TYPE_PING, HandlePing },
                 { NetworkMessage.TYPE_ACK, HandleAck },
+                { NetworkMessage.TYPE_CHANGE_NAME_RESULT, HandleChangeNameResult },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -219,6 +221,13 @@ public class Client : MainThreadDispatcher
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_FORFEIT };
+        SendJson(msg);
+    }
+
+    public void ChangeName(string newName)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_CHANGE_NAME, playerName = newName };
         SendJson(msg);
     }
 
@@ -397,6 +406,15 @@ public class Client : MainThreadDispatcher
     private void HandlePlayerLeft(NetworkMessage message)
     {
         EnqueueAction(() => OnPlayerLeft?.Invoke(message.playerId, message.playerName));
+    }
+
+    private void HandleChangeNameResult(NetworkMessage message)
+    {
+        if (message.success)
+        {
+            PlayerName = message.playerName;
+        }
+        EnqueueAction(() => OnNameChangeResult?.Invoke(message.success, message.msg));
     }
 
     private void HandleCreateRoomResult(NetworkMessage message)
