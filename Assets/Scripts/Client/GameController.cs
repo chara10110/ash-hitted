@@ -399,6 +399,8 @@ public class GameController : MonoBehaviour
             if (_opponentHandArranger == null)
                 _opponentHandArranger = _opponentHandContainer.gameObject.AddComponent<HandCardArranger>();
         }
+        if (_opponentHandArranger != null && _handCardArranger != null)
+            _opponentHandArranger.CopySettingsFrom(_handCardArranger);
         if (_handCardContainer != null)
         {
             var handLayout = _handCardContainer.GetComponent<HorizontalLayoutGroup>();
@@ -1332,6 +1334,10 @@ public class GameController : MonoBehaviour
         {
             var back = Instantiate(_opponentCardBackPrefab, _opponentHandContainer);
             back.transform.localScale = Vector3.one * 1.5f;
+            if (back.GetComponent<HoverableCard>() == null)
+                back.AddComponent<HoverableCard>();
+            if (back.GetComponent<FloatingCard>() == null)
+                back.AddComponent<FloatingCard>();
         }
 
         var backSprite = _opponentCardBackPrefab.GetComponent<Image>()?.sprite;

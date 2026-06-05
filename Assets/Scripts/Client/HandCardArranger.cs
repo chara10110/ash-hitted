@@ -64,12 +64,18 @@ public class HandCardArranger : MonoBehaviour
         {
             var child = transform.GetChild(i);
             if (!child.gameObject.activeSelf) continue;
+            var rt = child.GetComponent<RectTransform>();
+            if (rt == null) continue;
             var draggable = child.GetComponent<DraggableCard>();
             if (draggable != null)
             {
-                var rt = child.GetComponent<RectTransform>();
-                if (rt != null)
-                    rt.anchoredPosition = draggable.HomePosition;
+                rt.anchoredPosition = draggable.HomePosition;
+            }
+            else
+            {
+                var hoverable = child.GetComponent<HoverableCard>();
+                if (hoverable != null)
+                    rt.anchoredPosition = hoverable.FixedPosition;
             }
         }
     }
@@ -289,6 +295,19 @@ public class HandCardArranger : MonoBehaviour
     {
         _fixedPositions.Clear();
         _fixedAngles.Clear();
+    }
+
+    public void CopySettingsFrom(HandCardArranger source)
+    {
+        if (source == null) return;
+        _moveDuration = source._moveDuration;
+        _staggerDelay = source._staggerDelay;
+        _cardSpacing = source._cardSpacing;
+        _maxHandWidth = source._maxHandWidth;
+        _minSpacing = source._minSpacing;
+        _curveIntensity = source._curveIntensity;
+        _handAreaOffset = source._handAreaOffset;
+        _maxRotationAngle = source._maxRotationAngle;
     }
 
     private void OnDestroy()

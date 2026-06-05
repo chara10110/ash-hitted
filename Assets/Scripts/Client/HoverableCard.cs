@@ -54,7 +54,6 @@ public class HoverableCard : MonoBehaviour
         _rectTransform = GetComponent<RectTransform>();
         _cardImage = GetComponent<Image>();
         _floatingCard = GetComponent<FloatingCard>();
-        _restScale = Vector3.one;
     }
 
     private void Start()
@@ -62,6 +61,8 @@ public class HoverableCard : MonoBehaviour
         _draggableCard = GetComponent<DraggableCard>();
         _fixedPosition = _rectTransform.anchoredPosition;
         _fixedAreaSize = _rectTransform.rect.size;
+        if (_draggableCard == null)
+            _restScale = transform.localScale;
     }
 
     private Rect GetFixedAreaScreenRect()
@@ -106,16 +107,24 @@ public class HoverableCard : MonoBehaviour
             halfH * 2f);
     }
 
+    private Rect GetMyFixedArea()
+    {
+        return _cachedFixedArea;
+    }
+
+    private Rect _cachedFixedArea;
+
     private void Update()
     {
         if (_isDragging || HoverPaused) return;
 
         Vector2 mousePos = Input.mousePosition;
-        Rect fixedArea = GetFixedAreaScreenRect();
+        _cachedFixedArea = GetFixedAreaScreenRect();
 
-        bool mouseInside = fixedArea.Contains(mousePos);
+        bool mouseInside = _cachedFixedArea.Contains(mousePos);
+        bool blocked = mouseInside && IsBlockedByHigherSibling(mousePos);
 
-        if (mouseInside && !_isHovered)
+        if (mouseInside && !blocked && !_isHovered)
         {
             _isHovered = true;
             _previewTimer = 0f;
@@ -127,11 +136,14 @@ public class HoverableCard : MonoBehaviour
                     _floatingCard.Paused = true;
 
                 if (_draggableCard != null)
+                {
                     _restPosition = _draggableCard.HomePosition;
+                    _restScale = _draggableCard.RestingScale;
+                }
                 else
-                    _restPosition = _rectTransform.anchoredPosition;
-
-                _restScale = _draggableCard != null ? _draggableCard.RestingScale : transform.localScale;
+                {
+                    _restPosition = _fixedPosition;
+                }
                 transform.localScale = _restScale;
 
                 if (_floatingCard != null)
@@ -145,7 +157,7 @@ public class HoverableCard : MonoBehaviour
                 _hoverCoroutine = StartCoroutine(HoverUp());
             }
         }
-        else if (!mouseInside && _isHovered)
+        else if ((!mouseInside || blocked) && _isHovered)
         {
             _isHovered = false;
             _previewTimer = 0f;
@@ -211,12 +223,36 @@ public class HoverableCard : MonoBehaviour
             _rectTransform.anchoredPosition = _draggableCard.HomePosition;
             transform.localScale = _draggableCard.RestingScale;
         }
+        else
+        {
+            _rectTransform.anchoredPosition = _fixedPosition;
+        }
 
         if (_floatingCard != null)
             _floatingCard.ResetBasePosition();
 
         if (_floatingCard != null)
             _floatingCard.Paused = false;
+    }
+
+    private bool IsBlockedByHigherSibling(Vector2 mousePos)
+    {
+        Transform parent = transform.parent;
+        if (parent == null) return false;
+
+        int myIndex = transform.GetSiblingIndex();
+
+        for (int i = myIndex + 1; i < parent.childCount; i++)
+        {
+            var sibling = parent.GetChild(i);
+            if (!sibling.gameObject.activeSelf) continue;
+            var siblingHover = sibling.GetComponent<HoverableCard>();
+            if (siblingHover == null) continue;
+            if (siblingHover.GetMyFixedArea().Contains(mousePos))
+                return true;
+        }
+
+        return false;
     }
 
     public void CancelHover()
@@ -240,6 +276,10 @@ public class HoverableCard : MonoBehaviour
         {
             _rectTransform.anchoredPosition = _draggableCard.HomePosition;
             transform.localScale = _draggableCard.RestingScale;
+        }
+        else
+        {
+            _rectTransform.anchoredPosition = _fixedPosition;
         }
 
         if (_floatingCard != null)
