@@ -368,20 +368,85 @@ public partial class Server : MainThreadDispatcher
     {
         if (!connection.IsLoggedIn) return;
 
-        if (connection.HasRoomId)
-        {
-            SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "已在房间中,无法加入其他房间");
-            return;
-        }
-
         lock (_roomLock)
         {
-            if (!_rooms.TryGetValue(message.roomId, out var room))
+            // Check for rejoin: player has an active game in this room
+            bool isRejoinCandidate = _gameManager.HasGame(message.roomId) && _gameManager.IsPlayerInGame(message.roomId, connection.PlayerId);
+            bool alreadyInRoom = connection.HasRoomId && connection.RoomId == message.roomId;
+            bool roomExists = _rooms.TryGetValue(message.roomId, out var room);
+            bool playerInRoom = roomExists && room.HasPlayer(connection.PlayerId);
+
+            Debug.Log($"[Server] HandleJoinRoom: roomId={message.roomId}, playerId={connection.PlayerId}, " +
+                $"isRejoinCandidate={isRejoinCandidate}, alreadyInRoom={alreadyInRoom}, " +
+                $"HasRoomId={connection.HasRoomId}, roomExists={roomExists}, playerInRoom={playerInRoom}");
+
+            // Case 1: Already in the same room with an active game → rejoin
+            if (alreadyInRoom && isRejoinCandidate)
+            {
+                var rejoinDirectReply = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_JOIN_ROOM_RESULT,
+                    success = true,
+                    msg = "加入成功",
+                    roomId = message.roomId,
+                    roomName = room?.roomName ?? "",
+                    hostName = room?.hostName ?? "",
+                    playerCount = room?.GetPlayerCount() ?? 0,
+                    maxPlayers = room?.maxPlayers ?? 0,
+                    playerNames = room?.GetPlayerNames() ?? new List<string>(),
+                    isRejoin = true
+                };
+                connection.Send(JsonUtility.ToJson(rejoinDirectReply));
+                _gameManager.ResumeGameForPlayer(message.roomId, connection);
+                return;
+            }
+
+            // Case 2: In a different room → reject
+            if (connection.HasRoomId && !alreadyInRoom)
+            {
+                SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "已在房间中,无法加入其他房间");
+                return;
+            }
+
+            if (!roomExists)
             {
                 SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "房间不存在");
                 return;
             }
 
+            // Case 3: Has active game but not in room → rejoin
+            if (isRejoinCandidate && !playerInRoom)
+            {
+                room.AddPlayer(connection);
+                connection.SetRoomId(room.roomId);
+                var rejoinReply = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_JOIN_ROOM_RESULT,
+                    success = true,
+                    msg = "加入成功",
+                    roomId = room.roomId,
+                    roomName = room.roomName,
+                    hostName = room.hostName,
+                    playerCount = room.GetPlayerCount(),
+                    maxPlayers = room.maxPlayers,
+                    playerNames = room.GetPlayerNames(),
+                    isRejoin = true
+                };
+                connection.Send(JsonUtility.ToJson(rejoinReply));
+                _gameManager.ResumeGameForPlayer(room.roomId, connection);
+
+                var rejoinNotifyMsg = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_PLAYER_JOINED,
+                    playerId = connection.PlayerId,
+                    playerName = connection.AccountName
+                };
+                room.SendToPlayers(JsonUtility.ToJson(rejoinNotifyMsg), connection);
+                BroadcastRoomList();
+                return;
+            }
+
+            // Case 4: Normal join
             if (!room.AddPlayer(connection))
             {
                 SendRoomResult(connection, NetworkMessage.TYPE_JOIN_ROOM_RESULT, false, "房间已满");

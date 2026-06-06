@@ -60,6 +60,15 @@ public partial class Server
         public int GetPlayerCount() => _players.Count;
         public int GetSpectatorCount() => _spectators.Count;
 
+        public bool HasPlayer(int playerId)
+        {
+            foreach (var p in _players)
+            {
+                if (p != null && p.PlayerId == playerId) return true;
+            }
+            return false;
+        }
+
         public List<int> GetPlayerIds()
         {
             var ids = new List<int>();

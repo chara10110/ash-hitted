@@ -719,15 +719,11 @@ public class LobbyController : MonoBehaviour
 
         if (gc != null)
         {
-            bool wasActive = gc.gameObject.activeSelf;
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
 
             gc.gameObject.SetActive(true);
-            if (!wasActive)
-            {
-                gc.HandleGameStart(state);
-            }
+            gc.HandleGameStart(state);
             gameObject.SetActive(false);
         }
         else

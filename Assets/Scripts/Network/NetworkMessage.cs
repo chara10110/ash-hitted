@@ -61,6 +61,8 @@ public class NetworkMessage
     public const string TYPE_GAME_FORFEIT = "game_forfeit";
     public const string TYPE_CHANGE_NAME = "change_name";
     public const string TYPE_CHANGE_NAME_RESULT = "change_name_result";
+    public const string TYPE_INITIAL_SELECT_CONFIRM = "initial_select_confirm";
+    public const string TYPE_INITIAL_SELECT_OPPONENT_DONE = "initial_select_opponent_done";
 
     public string type;
     public string account;
@@ -81,6 +83,7 @@ public class NetworkMessage
     public string data;
     public int situation;
     public bool isRejoin;
+    public int opponentHandCount;
 
     public int gameId;
     public int cardId;

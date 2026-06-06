@@ -208,11 +208,18 @@ public class GameManager
             }
         }
 
+        var opponent = state.GetOpponent(playerId);
+        var opponentAccount = _server.AccountManager.GetAccountById(opponent?.playerId ?? 0);
+        var myAccount = _server.AccountManager.GetAccountById(playerId);
+
         var wrapper = new InitialDrawData
         {
             gameId = state.gameId,
             cards = cardDataList,
-            firstPlayerId = state.firstPlayerId
+            firstPlayerId = state.firstPlayerId,
+            myPlayerName = myAccount?.playerName ?? "玩家",
+            opponentPlayerName = opponentAccount?.playerName ?? "对手",
+            initialHp = state.GetPlayer(playerId)?.maxHp ?? 50
         };
 
         var reply = new NetworkMessage
@@ -257,6 +264,9 @@ public class GameManager
             return;
         }
 
+        // Send confirmation to the selecting player with their hand cards
+        SendInitialSelectConfirm(state, connection.PlayerId);
+
         if (state.BothInitialSelected())
         {
             GameLogic.StartPlayingPhase(state);
@@ -265,8 +275,60 @@ public class GameManager
             SendTurnStart(state, state.currentTurnPlayerId);
             SendActionRequestToTurnPlayer(state);
         }
+        else
+        {
+            // Notify the opponent that this player has finished selecting
+            var opponent = state.GetOpponent(connection.PlayerId);
+            if (opponent != null)
+            {
+                var opponentMsg = new NetworkMessage
+                {
+                    type = NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE,
+                    gameId = state.gameId,
+                    opponentHandCount = state.GetPlayer(connection.PlayerId)?.handCardIds?.Count ?? 5
+                };
+                _server.SendToClientById(opponent.playerId, JsonUtility.ToJson(opponentMsg));
+            }
+        }
 
         SendAck(connection, message.seq);
+    }
+
+    private void SendInitialSelectConfirm(GameState state, int playerId)
+    {
+        var player = state.GetPlayer(playerId);
+        if (player == null) return;
+
+        var handCards = new List<CardInfo>();
+        foreach (var cardId in player.handCardIds)
+        {
+            var card = CardLibrary.GetCardById(cardId);
+            if (card != null)
+            {
+                handCards.Add(new CardInfo
+                {
+                    cardId = card.cardId,
+                    cardName = card.cardName,
+                    cardType = (int)card.cardType,
+                    level = card.level,
+                    effects = card.effects
+                });
+            }
+        }
+
+        var confirmData = new InitialSelectConfirmData
+        {
+            gameId = state.gameId,
+            handCards = handCards
+        };
+
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_INITIAL_SELECT_CONFIRM,
+            gameId = state.gameId,
+            data = JsonUtility.ToJson(confirmData)
+        };
+        _server.SendToClientById(playerId, JsonUtility.ToJson(msg));
     }
 
     private void SendGameStart(GameState state)
@@ -1823,6 +1885,16 @@ public class GameManager
         public int gameId;
         public List<CardInfo> cards;
         public int firstPlayerId;
+        public string myPlayerName;
+        public string opponentPlayerName;
+        public int initialHp;
+    }
+
+    [Serializable]
+    private class InitialSelectConfirmData
+    {
+        public int gameId;
+        public List<CardInfo> handCards;
     }
 
     [Serializable]

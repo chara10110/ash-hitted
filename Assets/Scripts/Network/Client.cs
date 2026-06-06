@@ -39,6 +39,8 @@ public class Client : MainThreadDispatcher
     public event Action<ConfirmRequestDTO> OnGameConfirmRequest;
     public event Action<int> OnRejoinDetected;
     public event Action<bool, string> OnNameChangeResult;
+    public event Action<InitialSelectConfirmInfo> OnInitialSelectConfirm;
+    public event Action<int> OnInitialSelectOpponentDone;
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
@@ -125,6 +127,8 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_PING, HandlePing },
                 { NetworkMessage.TYPE_ACK, HandleAck },
                 { NetworkMessage.TYPE_CHANGE_NAME_RESULT, HandleChangeNameResult },
+                { NetworkMessage.TYPE_INITIAL_SELECT_CONFIRM, HandleInitialSelectConfirm },
+                { NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE, HandleInitialSelectOpponentDone },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -415,6 +419,27 @@ public class Client : MainThreadDispatcher
             PlayerName = message.playerName;
         }
         EnqueueAction(() => OnNameChangeResult?.Invoke(message.success, message.msg));
+    }
+
+    private void HandleInitialSelectConfirm(NetworkMessage message)
+    {
+        InitialSelectConfirmInfo info = null;
+        try
+        {
+            if (!string.IsNullOrEmpty(message.data))
+                info = JsonUtility.FromJson<InitialSelectConfirmInfo>(message.data);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError("[Client] Failed to parse InitialSelectConfirmInfo: " + ex.Message);
+        }
+        if (info != null)
+            EnqueueAction(() => OnInitialSelectConfirm?.Invoke(info));
+    }
+
+    private void HandleInitialSelectOpponentDone(NetworkMessage message)
+    {
+        EnqueueAction(() => OnInitialSelectOpponentDone?.Invoke(message.opponentHandCount));
     }
 
     private void HandleCreateRoomResult(NetworkMessage message)

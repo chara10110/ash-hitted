@@ -237,9 +237,9 @@ public class GameController : MonoBehaviour
             _closeHistoryButton.onClick.AddListener(HideHistoryPanel);
 
         if (_thButton != null)
-            _thButton.onClick.AddListener(() => { Debug.Log("[GameController] thButton clicked"); if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: false); });
+            _thButton.onClick.AddListener(() => { if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: false); });
         if (_opthButton != null)
-            _opthButton.onClick.AddListener(() => { Debug.Log("[GameController] opthButton clicked"); if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: true); });
+            _opthButton.onClick.AddListener(() => { if (_discardPanelOpen) CloseDiscardPanel(); else ShowDiscardPanel(isOpponent: true); });
         if (_exitButton != null)
             _exitButton.onClick.AddListener(() => { Debug.Log("[GameController] ExitButton clicked"); ShowExitConfirm(); });
 
@@ -289,6 +289,8 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationSelectConfirm += HandleSituationSelectConfirm;
             _client.OnPlayerLeft += HandlePlayerLeft;
             _client.OnPlayerJoined += HandlePlayerJoinedInGame;
+            _client.OnInitialSelectConfirm += HandleInitialSelectConfirm;
+            _client.OnInitialSelectOpponentDone += HandleInitialSelectOpponentDone;
         }
 
         RegisterStaticDelegates();
@@ -355,6 +357,8 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationSelectConfirm -= HandleSituationSelectConfirm;
             _client.OnPlayerLeft -= HandlePlayerLeft;
             _client.OnPlayerJoined -= HandlePlayerJoinedInGame;
+            _client.OnInitialSelectConfirm -= HandleInitialSelectConfirm;
+            _client.OnInitialSelectOpponentDone -= HandleInitialSelectOpponentDone;
         }
         DraggableCard.OnCardDroppedOnCenter -= OnCardDroppedToCenter;
         DraggableCard.CanDragCard = null;
@@ -558,13 +562,56 @@ public class GameController : MonoBehaviour
     {
         if (_client != null)
             _myPlayerId = _client.PlayerId;
+
+        // Show player info during deck selection
+        ShowPlayerInfoDuringDeckSelection(info);
+
         HandleInitialDraw(info);
+    }
+
+    private void ShowPlayerInfoDuringDeckSelection(InitialDrawInfo info)
+    {
+        if (_gamePanel != null)
+            _gamePanel.SetActive(true);
+
+        if (_myNameText != null)
+            _myNameText.text = info.myPlayerName ?? "我";
+        if (_myScoreText != null)
+            _myScoreText.text = (info.initialHp > 0 ? info.initialHp : 40).ToString();
+        if (_opponentNameText != null)
+            _opponentNameText.text = info.opponentPlayerName ?? "对手";
+        if (_opponentScoreText != null)
+            _opponentScoreText.text = (info.initialHp > 0 ? info.initialHp : 40).ToString();
+        if (_opponentCardCountText != null)
+            _opponentCardCountText.text = "0";
     }
 
     private void HandleGameInitialDraw(InitialDrawInfo info)
     {
         ResetAllGameState();
         ReceiveInitialDraw(info);
+    }
+
+    private void HandleInitialSelectConfirm(InitialSelectConfirmInfo info)
+    {
+        // Store hand cards for later use when both players have selected
+        if (info.handCards != null && info.handCards.Count > 0)
+        {
+            _handCardIds = new List<int>();
+            foreach (var card in info.handCards)
+                _handCardIds.Add(card.cardId);
+        }
+    }
+
+    private void HandleInitialSelectOpponentDone(int opponentHandCount)
+    {
+        // Update opponent hand count
+        if (_opponentCardCountText != null)
+            _opponentCardCountText.text = opponentHandCount.ToString();
+
+        // Show opponent done hint on the draw panel
+        if (_drawHintText != null)
+            _drawHintText.text = "对手已选完";
     }
 
     private void HandleInitialDraw(InitialDrawInfo info)
@@ -581,8 +628,7 @@ public class GameController : MonoBehaviour
 
     private void ShowDrawPanel(InitialDrawInfo info)
     {
-        string hintText = info.firstPlayerId == _myPlayerId ? "你是先手! 请选择5张手牌" : "请选择5张手牌";
-        ShowDrawPanelCore(info.cards, hintText);
+        ShowDrawPanelCore(info.cards, "请选择5张手牌");
     }
 
     private void ShowDrawPanelCore(List<CardInfo> cards, string hintText)
@@ -743,12 +789,38 @@ public class GameController : MonoBehaviour
             {
                 _client?.SelectInitialHand(keptList);
             }
-            if (_drawPanel != null) _drawPanel.SetActive(false);
+
+            // Don't close the draw panel - keep it visible
+            // Hide confirm button
+            if (_drawConfirmButton != null)
+                _drawConfirmButton.gameObject.SetActive(false);
+
+            // Hide unselected cards, keep only selected ones
+            if (_drawCardContainer != null)
+            {
+                for (int i = 0; i < _drawCardContainer.childCount; i++)
+                {
+                    if (!_selectedIndices.Contains(i))
+                        _drawCardContainer.GetChild(i).gameObject.SetActive(false);
+                }
+            }
+
+            // Show waiting hint
+            if (_drawHintText != null)
+                _drawHintText.text = "已选择,等待对手...";
         }
     }
 
     public void HandleGameStart(ClientGameState state)
     {
+        // Close the draw panel if it's still open
+        if (_drawPanel != null)
+            _drawPanel.SetActive(false);
+
+        // Ensure _myPlayerId is set (critical for reconnection)
+        if (_client != null)
+            _myPlayerId = _client.PlayerId;
+
         ResetAllGameState();
 
         _currentState = state;
@@ -3680,7 +3752,6 @@ public class GameController : MonoBehaviour
 
     private void EnsureBuffTooltip()
     {
-        Debug.Log($"[GameController] EnsureBuffTooltip: myBuffs={_myBuffsText != null}, opBuffs={_opponentBuffsText != null}, myCardCount={_myCardCountText != null}, opCardCount={_opCardCountText != null}");
         if (_myBuffsText == null && _opponentBuffsText == null) return;
 
         TMP_FontAsset msyhFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/MSYH SDF");
@@ -3701,7 +3772,6 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
         if (rootCanvas == null)
         {
-            Debug.Log("[GameController] EnsureBuffTooltip: rootCanvas is null, skipping tooltip creation");
             return;
         }
         Transform root = rootCanvas.transform;
@@ -3764,13 +3834,11 @@ public class GameController : MonoBehaviour
         if (existing != null)
         {
             existing.Init(tooltipPanel, tooltipText, tooltipRect);
-            Debug.Log($"[GameController] SetupBuffTooltip: reusing existing BuffTooltip on '{go.name}'");
             return;
         }
 
         var tip = go.AddComponent<BuffTooltip>();
         tip.Init(tooltipPanel, tooltipText, tooltipRect);
-        Debug.Log($"[GameController] SetupBuffTooltip: created BuffTooltip on '{go.name}', text='{buffText.text}'");
     }
 
     private void StyleGamePanel(GameObject panel)
@@ -4794,20 +4862,17 @@ public class GameController : MonoBehaviour
 
     private void ShowDiscardPanel(bool isOpponent)
     {
-        Debug.Log($"[DiscardPanel] ShowDiscardPanel called: isOpponent={isOpponent}");
-        if (_currentState == null) { Debug.Log("[DiscardPanel] _currentState is null"); return; }
+        if (_currentState == null) return;
         var prefab = _thCardPanelPrefab != null ? _thCardPanelPrefab : _cardSelectionPanelPrefab;
-        if (prefab == null) { Debug.Log("[DiscardPanel] prefab is null"); return; }
-        if (_handCardPrefab == null) { Debug.Log("[DiscardPanel] _handCardPrefab is null"); return; }
+        if (prefab == null) return;
+        if (_handCardPrefab == null) return;
 
         CloseDiscardPanel();
 
         var player = isOpponent
             ? _currentState.GetOpponent(_myPlayerId)
             : _currentState.GetMe(_myPlayerId);
-        if (player == null) { Debug.Log($"[DiscardPanel] player is null, isOpponent={isOpponent}, myPlayerId={_myPlayerId}"); return; }
-
-        Debug.Log($"[DiscardPanel] player={player.playerName}, discardCount={player.discardPileCardIds?.Count ?? 0}");
+        if (player == null) return;
 
         List<int> cardIds = player.discardPileCardIds;
         if (cardIds == null) cardIds = new List<int>();
@@ -4815,14 +4880,13 @@ public class GameController : MonoBehaviour
         Canvas rootCanvas = _rootCanvas?.rootCanvas;
         if (rootCanvas == null && _handCardContainer != null)
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
-        if (rootCanvas == null) { Debug.Log("[DiscardPanel] rootCanvas is null"); return; }
+        if (rootCanvas == null) return;
 
         var panelGo = Instantiate(prefab, rootCanvas.transform);
         var panel = panelGo.GetComponent<CardSelectionPanel>();
-        if (panel == null) { Debug.Log("[DiscardPanel] CardSelectionPanel component not found on prefab"); Destroy(panelGo); return; }
+        if (panel == null) { Destroy(panelGo); return; }
 
         var panelRect = panelGo.GetComponent<RectTransform>();
-        Debug.Log($"[DiscardPanel] Instantiated: pos={panelRect?.anchoredPosition}, size={panelRect?.sizeDelta}, parent={panelGo.transform.parent?.name}, siblingIndex={panelGo.transform.GetSiblingIndex()}, canvasSortOrder={rootCanvas.sortingOrder}");
 
         _activeDiscardPanel = panel;
         _activeDiscardPanelGo = panelGo;
@@ -4931,7 +4995,7 @@ public class GameController : MonoBehaviour
 
     private void ConfirmExit()
     {
-        _client?.ForfeitGame();
+        // Don't forfeit - keep game alive for reconnection
         ReturnToLobby();
     }
 

@@ -68,6 +68,16 @@ public class InitialDrawInfo
     public int gameId;
     public List<CardInfo> cards;
     public int firstPlayerId;
+    public string myPlayerName;
+    public string opponentPlayerName;
+    public int initialHp;
+}
+
+[Serializable]
+public class InitialSelectConfirmInfo
+{
+    public int gameId;
+    public List<CardInfo> handCards;
 }
 
 [Serializable]
