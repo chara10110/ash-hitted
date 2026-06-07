@@ -36,6 +36,7 @@ public class LobbyController : MonoBehaviour
 
     [Header("设置按钮(右上)")]
     [SerializeField] private Button _settingsButton;
+    [SerializeField] private GameObject _codexPrefab;
     [SerializeField] private RectTransform _settingsPanel;
     [SerializeField] private float _expandDuration = 0.25f;
     private float _panelDefaultHeight;
@@ -443,6 +444,18 @@ public class LobbyController : MonoBehaviour
             startPage.StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
         }
         gameObject.SetActive(false);
+    }
+
+    public void OpenCodex()
+    {
+        if (_codexPrefab != null)
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas != null)
+                Instantiate(_codexPrefab, canvas.transform);
+            else
+                Instantiate(_codexPrefab);
+        }
     }
 
     private void ToggleSettings()

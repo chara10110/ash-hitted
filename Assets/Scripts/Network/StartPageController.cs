@@ -16,6 +16,7 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _settingsButton;
     [SerializeField] private RectTransform _settingsPanel;
     [SerializeField] private float _expandDuration = 0.25f;
+    [SerializeField] private GameObject _codexPrefab;
     private float _panelDefaultHeight;
     private bool _settingsOpen;
     private Coroutine _settingsCoroutine;
@@ -227,6 +228,18 @@ public class StartPageController : MonoBehaviour
     {
         if (_settingsButton == null || _settingsPanel == null) return;
         _settingsButton.onClick.AddListener(ToggleSettings);
+    }
+
+    public void OpenCodex()
+    {
+        if (_codexPrefab != null)
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas != null)
+                Instantiate(_codexPrefab, canvas.transform);
+            else
+                Instantiate(_codexPrefab);
+        }
     }
 
     private void ToggleSettings()

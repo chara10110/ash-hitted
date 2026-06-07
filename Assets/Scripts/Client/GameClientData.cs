@@ -140,3 +140,45 @@ public class GameHistoryEntry
         this.description = description;
     }
 }
+
+public class CodexCardData
+{
+    public int cardId;
+    public string cardName;
+    public CardType cardType;
+    public int deckCount;
+    public string spritePath;
+
+    public CodexCardData(int id, string name, CardType type, int count, string sprite)
+    {
+        cardId = id;
+        cardName = name;
+        cardType = type;
+        deckCount = count;
+        spritePath = sprite;
+    }
+}
+
+public class CodexBuffData
+{
+    public string buffName;
+    public string description;
+
+    public CodexBuffData(string name, string desc)
+    {
+        buffName = name;
+        description = desc;
+    }
+}
+
+public class CodexKeywordData
+{
+    public string keywordName;
+    public string description;
+
+    public CodexKeywordData(string name, string desc)
+    {
+        keywordName = name;
+        description = desc;
+    }
+}
