@@ -1008,15 +1008,29 @@ public class GameManager
             GameLogic.AddCardToHandIfRoom(state, player, chosenCardId);
         }
 
-        for (int i = state.pendingDeckSelectCardIds.Count - 1; i >= 0; i--)
+        if (state.pendingDeckSelectOriginalIndices != null && state.pendingDeckSelectOriginalIndices.Count == state.pendingDeckSelectCardIds.Count)
         {
-            if (i == selectedIndex) continue;
-            state.sharedDrawPileCardIds.Insert(0, state.pendingDeckSelectCardIds[i]);
+            var unchosenPairs = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, int>>();
+            for (int i = 0; i < state.pendingDeckSelectCardIds.Count; i++)
+            {
+                if (i == selectedIndex) continue;
+                unchosenPairs.Add(new System.Collections.Generic.KeyValuePair<int, int>(
+                    state.pendingDeckSelectOriginalIndices[i], state.pendingDeckSelectCardIds[i]));
+            }
+            unchosenPairs.Sort((a, b) => a.Key.CompareTo(b.Key));
+            foreach (var pair in unchosenPairs)
+            {
+                int insertPos = pair.Key;
+                if (insertPos > state.sharedDrawPileCardIds.Count)
+                    insertPos = state.sharedDrawPileCardIds.Count;
+                state.sharedDrawPileCardIds.Insert(insertPos, pair.Value);
+            }
         }
 
         state.pendingDeckSelect = false;
         state.pendingDeckSelectPlayerId = 0;
         state.pendingDeckSelectCardIds = null;
+        state.pendingDeckSelectOriginalIndices = null;
 
         state.resolveCompleteFromPlayerA = false;
         state.resolveCompleteFromPlayerB = false;

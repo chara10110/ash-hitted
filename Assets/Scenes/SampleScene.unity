@@ -5655,6 +5655,13 @@ MonoBehaviour:
   _theWorldExpandDuration: 0.45
   _theWorldRestoreDuration: 1
   _theWorldShader: {fileID: 4800000, guid: 393eec3ef190cac4988c844132990104, type: 3}
+  _dissolveShader: {fileID: 4800000, guid: 0e924d8159e476742b1fc0782a7854ae, type: 3}
+  _dissolveNoiseTex: {fileID: 2800000, guid: ebfcbed8f97fade46908e9a543bb8016, type: 3}
+  _dissolveBurnRampTex: {fileID: 2800000, guid: c924cc5e7ed4d0c4384dcca7a637a240, type: 3}
+  _dissolveEdgeColor: {r: 1, g: 0.9831132, b: 0.9764151, a: 1}
+  _dissolveEdgeWidth: 0.06
+  _dissolveEdgeGlow: 0.8
+  _dissolveDuration: 1
 --- !u!1 &596481862
 GameObject:
   m_ObjectHideFlags: 0
@@ -16304,7 +16311,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1873325310
 RectTransform:
   m_ObjectHideFlags: 0

@@ -12,7 +12,7 @@ public class CardImageImporter : AssetPostprocessor
         importer.spritePixelsPerUnit = 6.2f;
         importer.compressionQuality = 100;
         importer.mipmapEnabled = true;
-        importer.filterMode = UnityEngine.FilterMode.Bilinear;
+        importer.filterMode = UnityEngine.FilterMode.Trilinear;
         importer.maxTextureSize = 2048;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.spriteImportMode = SpriteImportMode.Single;

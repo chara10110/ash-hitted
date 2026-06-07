@@ -156,6 +156,15 @@ public class GameController : MonoBehaviour
     [SerializeField] private float _theWorldRestoreDuration = 1.0f;
     [SerializeField] private Shader _theWorldShader;
 
+    [Header("溶解效果")]
+    [SerializeField] private Shader _dissolveShader;
+    [SerializeField] private Texture2D _dissolveNoiseTex;
+    [SerializeField] private Texture2D _dissolveBurnRampTex;
+    [SerializeField] private Color _dissolveEdgeColor = new Color(1f, 0.3f, 0.02f, 1f);
+    [SerializeField] private float _dissolveEdgeWidth = 0.08f;
+    [SerializeField] private float _dissolveEdgeGlow = 0.6f;
+    [SerializeField] private float _dissolveDuration = 0.6f;
+
     private Client _client;
     private int _myPlayerId;
     private Coroutine _pageFadeCoroutine;
@@ -177,6 +186,7 @@ public class GameController : MonoBehaviour
     private bool _theWorldActive;
     private GameObject _theWorldOverlayGo;
     private Material _theWorldOverlayMat;
+    private Material _dissolveMaterialBase;
     private Canvas _theWorldOverlayCanvas;
     private Coroutine _theWorldOverlayCoroutine;
 
@@ -729,7 +739,10 @@ public class GameController : MonoBehaviour
             _drawHintText.text = hintText;
 
         if (_drawConfirmButton != null)
+        {
+            _drawConfirmButton.gameObject.SetActive(true);
             _drawConfirmButton.transform.SetAsLastSibling();
+        }
 
         UpdateDrawConfirmButton();
     }
@@ -3236,6 +3249,42 @@ public class GameController : MonoBehaviour
         card.transform.SetParent(_centerCardArea, true);
     }
 
+    private IEnumerator AnimateCardToDisplayArea(RectTransform cardRt)
+    {
+        if (cardRt == null || _centerCardArea == null) yield break;
+
+        Vector3 startWorldPos = cardRt.position;
+        Vector3 targetWorldPos = _centerCardArea.position;
+        Vector3 startScale = cardRt.localScale;
+        Vector3 targetScale = Vector3.one * 1.35f;
+        Quaternion startRot = cardRt.localRotation;
+
+        CanvasGroup cg = cardRt.GetComponent<CanvasGroup>();
+        if (cg == null) cg = cardRt.gameObject.AddComponent<CanvasGroup>();
+        cg.alpha = 0f;
+
+        float duration = 0.35f;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            if (cardRt == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
+            cardRt.position = Vector3.Lerp(startWorldPos, targetWorldPos, t);
+            cardRt.localScale = Vector3.Lerp(startScale, targetScale, t);
+            cardRt.localRotation = Quaternion.Slerp(startRot, Quaternion.identity, t);
+            cg.alpha = Mathf.Lerp(0f, 1f, Mathf.Clamp01(elapsed / (duration * 0.5f)));
+            yield return null;
+        }
+
+        if (cardRt == null) yield break;
+        cardRt.SetParent(_centerCardArea, true);
+        cardRt.localScale = targetScale;
+        cardRt.localRotation = Quaternion.identity;
+        cg.alpha = 1f;
+    }
+
     private void StripInteractiveComponents(GameObject go)
     {
         var hoverable = go.GetComponent<HoverableCard>();
@@ -3357,17 +3406,30 @@ public class GameController : MonoBehaviour
 
         yield return new WaitForSeconds(0.8f);
 
-        float dissolveDuration = 0.4f;
+        EnsureDissolveMaterial();
+        var cardImage = card.GetComponent<Image>();
+        Material dissolveMat = null;
+        if (cardImage != null && _dissolveMaterialBase != null)
+        {
+            dissolveMat = new Material(_dissolveMaterialBase);
+            dissolveMat.SetFloat("_BurnAmount", 0f);
+            cardImage.material = dissolveMat;
+        }
+        cg.alpha = 1f;
+
+        float dissolveDuration = _dissolveDuration;
         elapsed = 0f;
-        Vector3 dissolveScale = targetScale * 1.1f;
         while (elapsed < dissolveDuration)
         {
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseInCubic(Mathf.Clamp01(elapsed / dissolveDuration));
-            rt.localScale = Vector3.Lerp(targetScale, dissolveScale, t);
-            cg.alpha = Mathf.Lerp(1f, 0f, t);
+            if (dissolveMat != null)
+                dissolveMat.SetFloat("_BurnAmount", t);
             yield return null;
         }
+
+        if (dissolveMat != null)
+            dissolveMat.SetFloat("_BurnAmount", 1f);
 
         Destroy(card);
     }
@@ -3640,10 +3702,9 @@ public class GameController : MonoBehaviour
             if (card != null)
             {
                 _handCardIds.Remove(cardId);
-                card.transform.SetParent(_centerCardArea, true);
-                card.transform.localScale = Vector3.one * 1.35f;
+                RectTransform cardRt = card.GetComponent<RectTransform>();
                 StripInteractiveComponents(card.gameObject);
-                StartCoroutine(UIAnimationHelper.FadePageIn(card.gameObject, 0.15f));
+                StartCoroutine(AnimateCardToDisplayArea(cardRt));
                 Canvas.ForceUpdateCanvases();
                 _handCardArranger?.ArrangeCards();
             }
@@ -4737,11 +4798,11 @@ public class GameController : MonoBehaviour
 
     private void HandleSituationDraw(SituationDrawInfo info)
     {
-        if (info == null || info.cards == null) return;
-        _initialDrawCards = info.cards;
+        if (info == null) return;
+        _initialDrawCards = info.cards ?? new List<CardInfo>();
         _selectedIndices.Clear();
         _isSituationDraw = true;
-        _requiredSelectionCount = info.requiredCount > 0 ? info.requiredCount : 5;
+        _requiredSelectionCount = info.requiredCount;
         _canRespond = false;
         _respondableHandIndices = null;
         DraggableCard.DropAllowed = false;
@@ -4751,15 +4812,16 @@ public class GameController : MonoBehaviour
 
     private void ShowDrawPanelForSituation(SituationDrawInfo info)
     {
-        string hintText = info.situation == (int)GameSituation.MidGame
-            ? $"进入中盘! 请选择{_requiredSelectionCount}张手牌"
-            : $"进入终盘! 请选择{_requiredSelectionCount}张手牌";
-        ShowDrawPanelCore(info.cards, hintText);
+        string stageName = info.situation == (int)GameSituation.MidGame ? "中盘" : "终盘";
+        string hintText = _requiredSelectionCount > 0
+            ? $"进入{stageName}! 请选择{_requiredSelectionCount}张手牌"
+            : $"进入{stageName}! 手牌已满，无需选牌";
+        var cards = info.cards ?? new List<CardInfo>();
+        ShowDrawPanelCore(cards, hintText);
     }
 
     private void HandleSituationSelectConfirm()
     {
-        if (_drawPanel != null) _drawPanel.SetActive(false);
     }
 
     private void OnCardPreviewShow(Sprite sprite)
@@ -5360,6 +5422,74 @@ public class GameController : MonoBehaviour
         }
 
         _theWorldOverlayCoroutine = null;
+    }
+
+    private void EnsureDissolveMaterial()
+    {
+        if (_dissolveMaterialBase != null) return;
+
+        var shader = _dissolveShader != null ? _dissolveShader : Shader.Find("UI/Dissolve");
+        if (shader == null)
+        {
+            Debug.LogWarning("[GameController] Dissolve shader UI/Dissolve not found.");
+            return;
+        }
+
+        _dissolveMaterialBase = new Material(shader);
+
+        var noiseTex = _dissolveNoiseTex;
+        if (noiseTex == null)
+            noiseTex = GenerateDissolveNoise(256);
+        _dissolveMaterialBase.SetTexture("_NoiseTex", noiseTex);
+
+        if (_dissolveBurnRampTex != null)
+            _dissolveMaterialBase.SetTexture("_BurnRampTex", _dissolveBurnRampTex);
+
+        _dissolveMaterialBase.SetColor("_EdgeColor", _dissolveEdgeColor);
+        _dissolveMaterialBase.SetFloat("_EdgeWidth", _dissolveEdgeWidth);
+        _dissolveMaterialBase.SetFloat("_EdgeGlow", _dissolveEdgeGlow);
+        _dissolveMaterialBase.SetFloat("_BurnAmount", 0f);
+    }
+
+    private Texture2D GenerateDissolveNoise(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        var pixels = new Color[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float v = FractalPerlin(x, y, size);
+                pixels[y * size + x] = new Color(v, v, v, 1f);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+        return tex;
+    }
+
+    private float FractalPerlin(int x, int y, int size)
+    {
+        float v = 0f;
+        float amp = 1f;
+        float freq = 3f / size;
+        float totalAmp = 0f;
+
+        for (int octave = 0; octave < 4; octave++)
+        {
+            v += amp * (Mathf.PerlinNoise(x * freq, y * freq) - 0.5f);
+            totalAmp += amp;
+            amp *= 0.5f;
+            freq *= 2f;
+        }
+
+        v = v / totalAmp + 0.5f;
+        return Mathf.Clamp01(v);
     }
 
     private IEnumerator FlashScreenRed()

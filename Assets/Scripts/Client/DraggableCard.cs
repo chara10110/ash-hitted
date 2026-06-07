@@ -15,6 +15,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     [Header("Home Position")]
     public Vector2 HomePosition;
+    public float FixedAngle;
 
     public Vector3 RestingScale { get; private set; }
 
@@ -123,7 +124,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             transform.SetParent(_originalParent, false);
             transform.SetSiblingIndex(_originalSiblingIndex);
             transform.localScale = RestingScale;
-            transform.rotation = Quaternion.identity;
+            transform.rotation = Quaternion.Euler(0f, 0f, FixedAngle);
             _rectTransform.anchoredPosition = HomePosition;
 
             if (_cardImage != null)
@@ -283,7 +284,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
             _rectTransform.anchoredPosition = Vector2.Lerp(startPos, targetPos, t);
             transform.localScale = Vector3.Lerp(startScale, RestingScale, t);
-            transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(startRotationZ, 0f, t));
+            transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(startRotationZ, FixedAngle, t));
 
             yield return null;
         }
@@ -297,7 +298,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         transform.SetParent(_originalParent, false);
         transform.SetSiblingIndex(_originalSiblingIndex);
         transform.localScale = RestingScale;
-        transform.rotation = Quaternion.identity;
+        transform.rotation = Quaternion.Euler(0f, 0f, FixedAngle);
         _rectTransform.anchoredPosition = HomePosition;
 
         if (_cardImage != null)

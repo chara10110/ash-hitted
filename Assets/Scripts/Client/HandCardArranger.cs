@@ -70,12 +70,16 @@ public class HandCardArranger : MonoBehaviour
             if (draggable != null)
             {
                 rt.anchoredPosition = draggable.HomePosition;
+                rt.localRotation = Quaternion.Euler(0f, 0f, draggable.FixedAngle);
             }
             else
             {
                 var hoverable = child.GetComponent<HoverableCard>();
                 if (hoverable != null)
+                {
                     rt.anchoredPosition = hoverable.FixedPosition;
+                    rt.localRotation = Quaternion.Euler(0f, 0f, hoverable.FixedAngle);
+                }
             }
         }
     }
@@ -162,9 +166,17 @@ public class HandCardArranger : MonoBehaviour
         {
             targetPositions.Add(_fixedPositions[i]);
             var drag = cards[i].GetComponent<DraggableCard>();
-            if (drag != null) drag.HomePosition = _fixedPositions[i];
+            if (drag != null)
+            {
+                drag.HomePosition = _fixedPositions[i];
+                drag.FixedAngle = _fixedAngles[i];
+            }
             var hoverable = cards[i].GetComponent<HoverableCard>();
-            if (hoverable != null) hoverable.FixedPosition = _fixedPositions[i];
+            if (hoverable != null)
+            {
+                hoverable.FixedPosition = _fixedPositions[i];
+                hoverable.FixedAngle = _fixedAngles[i];
+            }
         }
 
         for (int i = 0; i < cards.Count; i++)
@@ -181,9 +193,17 @@ public class HandCardArranger : MonoBehaviour
         {
             if (cards[i] == null) continue;
             var drag = cards[i].GetComponent<DraggableCard>();
-            if (drag != null) drag.HomePosition = targetPositions[i];
+            if (drag != null)
+            {
+                drag.HomePosition = targetPositions[i];
+                drag.FixedAngle = _fixedAngles[i];
+            }
             var hoverable = cards[i].GetComponent<HoverableCard>();
-            if (hoverable != null) hoverable.FixedPosition = _fixedPositions[i];
+            if (hoverable != null)
+            {
+                hoverable.FixedPosition = _fixedPositions[i];
+                hoverable.FixedAngle = _fixedAngles[i];
+            }
             cards[i].localRotation = Quaternion.Euler(0f, 0f, _fixedAngles[i]);
             var floatingCard = cards[i].GetComponent<FloatingCard>();
             if (floatingCard != null)
@@ -219,9 +239,17 @@ public class HandCardArranger : MonoBehaviour
         card.anchoredPosition = targetPos;
         card.localRotation = targetRot;
         var drag = card.GetComponent<DraggableCard>();
-        if (drag != null) drag.HomePosition = targetPos;
+        if (drag != null)
+        {
+            drag.HomePosition = targetPos;
+            drag.FixedAngle = targetAngle;
+        }
         var hoverable = card.GetComponent<HoverableCard>();
-        if (hoverable != null) hoverable.FixedPosition = targetPos;
+        if (hoverable != null)
+        {
+            hoverable.FixedPosition = targetPos;
+            hoverable.FixedAngle = targetAngle;
+        }
     }
 
     public void CalculateFixedPositions(int handCardCount, Vector2 handAreaPosition, float cardWidth, float cardSpacing)

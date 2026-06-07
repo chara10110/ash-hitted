@@ -198,6 +198,7 @@ public class GameState
     public bool pendingDeckSelect;
     public int pendingDeckSelectPlayerId;
     public List<int> pendingDeckSelectCardIds;
+    public List<int> pendingDeckSelectOriginalIndices;
     public bool foreseeFuturePending;
     public int foreseeFuturePlayerId;
     public int foreseeFutureDiscardType;
@@ -358,6 +359,7 @@ public static class GameLogic
             takenIndices.Add(idx);
         }
         takenIndices.Sort();
+        state.pendingDeckSelectOriginalIndices = new List<int>(takenIndices);
         for (int i = takenIndices.Count - 1; i >= 0; i--)
         {
             int idx = takenIndices[i];

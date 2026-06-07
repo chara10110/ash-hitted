@@ -38,6 +38,7 @@ public class HoverableCard : MonoBehaviour
     private bool _isHovered;
 
     private Vector2 _fixedPosition;
+    private float _fixedAngle;
     private Vector2 _fixedAreaSize;
 
     private float _previewTimer;
@@ -47,6 +48,12 @@ public class HoverableCard : MonoBehaviour
     {
         get { return _fixedPosition; }
         set { _fixedPosition = value; }
+    }
+
+    public float FixedAngle
+    {
+        get { return _fixedAngle; }
+        set { _fixedAngle = value; }
     }
 
     private void Awake()
@@ -222,10 +229,12 @@ public class HoverableCard : MonoBehaviour
         {
             _rectTransform.anchoredPosition = _draggableCard.HomePosition;
             transform.localScale = _draggableCard.RestingScale;
+            transform.localRotation = Quaternion.Euler(0f, 0f, _draggableCard.FixedAngle);
         }
         else
         {
             _rectTransform.anchoredPosition = _fixedPosition;
+            transform.localRotation = Quaternion.Euler(0f, 0f, _fixedAngle);
         }
 
         if (_floatingCard != null)
@@ -276,10 +285,12 @@ public class HoverableCard : MonoBehaviour
         {
             _rectTransform.anchoredPosition = _draggableCard.HomePosition;
             transform.localScale = _draggableCard.RestingScale;
+            transform.localRotation = Quaternion.Euler(0f, 0f, _draggableCard.FixedAngle);
         }
         else
         {
             _rectTransform.anchoredPosition = _fixedPosition;
+            transform.localRotation = Quaternion.Euler(0f, 0f, _fixedAngle);
         }
 
         if (_floatingCard != null)
