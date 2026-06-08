@@ -164,7 +164,7 @@ public class AccountManager
         }
     }
 
-    private void SaveToFile()
+    public void SaveToFile()
     {
         var list = new List<PlayerAccount>(_accounts.Values);
         var json = JsonUtility.ToJson(new AccountListWrapper { accounts = list }, true);

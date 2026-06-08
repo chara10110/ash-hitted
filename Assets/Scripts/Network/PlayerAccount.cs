@@ -7,6 +7,7 @@ public class PlayerAccount
     public string password;
     public int playerId;
     public string playerName;
+    public IronConfig ironConfig;
 
     public PlayerAccount(string account, string password, int playerId, string playerName = null)
     {

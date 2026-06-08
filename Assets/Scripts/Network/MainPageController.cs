@@ -1,0 +1,271 @@
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using System.Collections;
+
+public class MainPageController : MonoBehaviour
+{
+    [Header("网络")]
+    [SerializeField] private LoginController _loginController;
+
+    [Header("页面入口按钮")]
+    [SerializeField] private Button _enterLobbyButton;
+    [SerializeField] private Button _backButton;
+
+    [Header("下一页面(大厅)")]
+    [SerializeField] private GameObject _lobbyPage;
+
+    [Header("配置页面(Iron)")]
+    [SerializeField] private GameObject _ironPage;
+    [SerializeField] private Button _enterIronButton;
+
+    [Header("返回开始页")]
+    [SerializeField] private StartPageController _startPageController;
+
+    [Header("设置按钮")]
+    [SerializeField] private Button _settingsButton;
+    [SerializeField] private GameObject _codexPrefab;
+    [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private float _expandDuration = 0.25f;
+    private float _panelDefaultHeight;
+    private bool _settingsOpen;
+    private Coroutine _settingsCoroutine;
+
+    [Header("过渡页面")]
+    [SerializeField] private TransitionOverlay _transitionOverlay;
+
+    [Header("昵称")]
+    [SerializeField] private TMP_Text _nicknameText;
+
+    private Client _client;
+    private static Client s_client;
+
+    public static void SetSharedClient(Client client)
+    {
+        s_client = client;
+    }
+
+    private void OnEnable()
+    {
+        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
+        cg.alpha = 0f;
+
+        var canvases = GetComponentsInChildren<Canvas>(true);
+        if (canvases == null || canvases.Length == 0)
+        {
+            Debug.LogError("[MainPage] 主页面缺少 Canvas 组件! 请在 Inspector 中为主页面添加 Canvas");
+            return;
+        }
+
+        foreach (var c in canvases)
+        {
+            c.gameObject.SetActive(true);
+            UIHelper.EnsureCanvasScaler(c);
+            UIHelper.EnsureGraphicRaycaster(c);
+        }
+
+        _client = _loginController != null ? _loginController.Client : s_client;
+        if (_client == null)
+            _client = FindObjectOfType<Client>();
+        if (_client != null)
+            s_client = _client;
+
+        UpdateNicknameDisplay();
+
+        if (_settingsPanel != null)
+        {
+            _panelDefaultHeight = _settingsPanel.sizeDelta.y;
+            _settingsPanel.gameObject.SetActive(false);
+            _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
+        }
+
+        BindButtons();
+        ApplyStyles();
+
+        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
+    }
+
+    private void ApplyStyles()
+    {
+        UIHelper.ApplyButtonFeedback(_enterLobbyButton);
+        UIHelper.ApplyButtonFeedback(_backButton);
+        UIHelper.ApplyButtonFeedback(_settingsButton);
+        UIHelper.ApplyButtonFeedback(_enterIronButton);
+
+        if (_settingsPanel != null)
+        {
+            var img = _settingsPanel.GetComponent<Image>();
+            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
+    }
+
+    private void BindButtons()
+    {
+        if (_enterLobbyButton != null)
+        {
+            _enterLobbyButton.onClick.RemoveAllListeners();
+            _enterLobbyButton.onClick.AddListener(OnEnterLobbyClick);
+        }
+        if (_backButton != null)
+        {
+            _backButton.onClick.RemoveAllListeners();
+            _backButton.onClick.AddListener(OnBackClick);
+        }
+        if (_settingsButton != null)
+        {
+            _settingsButton.onClick.RemoveAllListeners();
+            _settingsButton.onClick.AddListener(ToggleSettings);
+        }
+        if (_enterIronButton != null)
+        {
+            _enterIronButton.onClick.RemoveAllListeners();
+            _enterIronButton.onClick.AddListener(OnEnterIronClick);
+        }
+    }
+
+    private void OnEnterLobbyClick()
+    {
+        AudioManager.PlayLobbyMusic(AudioManager.SwitchDelay);
+
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoEnterLobby);
+        }
+        else
+        {
+            DoEnterLobby();
+        }
+    }
+
+    private void DoEnterLobby()
+    {
+        if (_lobbyPage != null)
+        {
+            AudioManager.PlayLobbyEnterSFX();
+            LobbyController.SetSharedClient(_client);
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
+            _lobbyPage.SetActive(true);
+        }
+        else
+        {
+            Debug.LogError("[MainPage] _lobbyPage 未赋值! 请在 Inspector 中将大厅页面拖入 MainPageController 的 Lobby Page 字段");
+        }
+    }
+
+    private void OnEnterIronClick()
+    {
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoEnterIron);
+        }
+        else
+        {
+            DoEnterIron();
+        }
+    }
+
+    private void DoEnterIron()
+    {
+        if (_ironPage != null)
+        {
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
+            _ironPage.SetActive(true);
+
+            var ironCtrl = _ironPage.GetComponentInChildren<IronPageController>(true);
+            if (ironCtrl != null)
+            {
+                var mainPageField = ironCtrl.GetType().GetField("_mainPageController",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (mainPageField != null)
+                    mainPageField.SetValue(ironCtrl, this);
+
+                var clientField = ironCtrl.GetType().GetField("_client",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (clientField != null)
+                    clientField.SetValue(ironCtrl, _client);
+            }
+        }
+        else
+        {
+            Debug.LogError("[MainPage] _ironPage 未赋值! 请在 Inspector 中将配置页面拖入 MainPageController 的 Iron Page 字段");
+        }
+    }
+
+    private void OnBackClick()
+    {
+        AudioManager.PlayLoginMusic(AudioManager.SwitchDelay);
+
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoBack);
+        }
+        else
+        {
+            DoBack();
+        }
+    }
+
+    private void DoBack()
+    {
+        var startPage = _startPageController;
+        if (startPage == null)
+            startPage = FindObjectOfType<StartPageController>(true);
+
+        if (startPage != null)
+        {
+            var cg = UIHelper.GetOrAddCanvasGroup(startPage.gameObject);
+            cg.alpha = 0f;
+            var canvas = startPage.GetComponentInChildren<Canvas>(true);
+            if (canvas != null) canvas.gameObject.SetActive(true);
+            startPage.StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
+        }
+        gameObject.SetActive(false);
+    }
+
+    public void OpenCodex()
+    {
+        if (_codexPrefab != null)
+        {
+            var canvas = FindObjectOfType<Canvas>();
+            if (canvas != null)
+                Instantiate(_codexPrefab, canvas.transform);
+            else
+                Instantiate(_codexPrefab);
+        }
+    }
+
+    private void ToggleSettings()
+    {
+        _settingsOpen = !_settingsOpen;
+
+        if (_settingsCoroutine != null)
+            StopCoroutine(_settingsCoroutine);
+
+        if (_settingsOpen)
+        {
+            _settingsPanel.gameObject.SetActive(true);
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
+        }
+        else
+        {
+            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
+            {
+                _settingsPanel.gameObject.SetActive(false);
+            }));
+        }
+    }
+
+    private void UpdateNicknameDisplay()
+    {
+        if (_nicknameText == null) return;
+        string playerName = _loginController != null ? _loginController.PlayerName : "未知";
+        _nicknameText.text = playerName;
+    }
+}

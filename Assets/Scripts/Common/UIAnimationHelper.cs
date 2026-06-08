@@ -179,48 +179,34 @@ public static class UIAnimationHelper
         cg.alpha = 1f;
     }
 
-    public static IEnumerator ScoreBounce(TMPro.TMP_Text text, float duration = 0.5f, bool isDamage = true)
+    public static IEnumerator SlideBannerIn(RectTransform rt, float targetX, float duration)
     {
-        if (text == null) yield break;
-
-        RectTransform rt = text.rectTransform;
-        Color originalColor = text.color;
-        Color flashColor = isDamage ? new Color(1f, 0.25f, 0.2f, 1f) : new Color(0.3f, 1f, 0.4f, 1f);
-
-        Vector3 startScale = rt.localScale;
-        float peakScale = 1.75f;
-        float flashDuration = 0.3f;
-
+        if (rt == null) yield break;
+        float startX = rt.anchoredPosition.x;
         float elapsed = 0f;
-        float halfDuration = duration * 0.5f;
-
-        while (elapsed < halfDuration)
+        while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
-            float t = EaseOutBack(Mathf.Clamp01(elapsed / halfDuration));
-            rt.localScale = Vector3.Lerp(startScale, Vector3.one * peakScale, t);
-
-            if (elapsed <= flashDuration)
-            {
-                float ft = elapsed / flashDuration;
-                text.color = Color.Lerp(flashColor, originalColor, ft * ft);
-            }
-
+            float t = EaseOutCubic(Mathf.Clamp01(elapsed / duration));
+            rt.anchoredPosition = new Vector2(Mathf.Lerp(startX, targetX, t), rt.anchoredPosition.y);
             yield return null;
         }
+        rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
+    }
 
-        elapsed = 0f;
-        Vector3 peakStart = Vector3.one * peakScale;
-        while (elapsed < halfDuration)
+    public static IEnumerator SlideBannerOut(RectTransform rt, float targetX, float duration)
+    {
+        if (rt == null) yield break;
+        float startX = rt.anchoredPosition.x;
+        float elapsed = 0f;
+        while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
-            float t = EaseOutCubic(Mathf.Clamp01(elapsed / halfDuration));
-            rt.localScale = Vector3.Lerp(peakStart, startScale, t);
+            float t = EaseInCubic(Mathf.Clamp01(elapsed / duration));
+            rt.anchoredPosition = new Vector2(Mathf.Lerp(startX, targetX, t), rt.anchoredPosition.y);
             yield return null;
         }
-
-        rt.localScale = startScale;
-        text.color = originalColor;
+        rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
     }
 
     private static CanvasGroup GetOrAddCanvasGroup(GameObject go)

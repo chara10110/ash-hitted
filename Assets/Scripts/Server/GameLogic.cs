@@ -43,6 +43,14 @@ public class GamePlayerState
     public int stanceDamageReceived;
     public int successfulResponseCount;
     public int totalDamageInstances;
+    public string characterId;
+    public List<int> selectedCardIds;
+    public List<string> activePassiveIds;
+    public bool passivePhase1FirstOwnTurn;
+    public bool passivePhase3FirstOwnTurn;
+    public bool passivePhase1FirstTurnUsed;
+    public bool passiveSituationFirstTurn;
+    public bool doublePhysicalDamageThisTurn;
 
     public GamePlayerState()
     {
@@ -383,9 +391,15 @@ public static class GameLogic
         }
     }
 
-    public static void InitializeGame(GameState state, int playerAId, string playerAName, int playerBId, string playerBName)
+    public static void InitializeGame(GameState state, int playerAId, string playerAName, int playerBId, string playerBName,
+        IronConfig configA = null, IronConfig configB = null)
     {
         var deck = CardLibrary.CreateShuffledDeck();
+
+        var rng = new System.Random();
+        int firstPlayer = rng.Next(2) == 0 ? playerAId : playerBId;
+        state.firstPlayerId = firstPlayer;
+        state.currentTurnPlayerId = firstPlayer;
 
         state.sharedDrawPileCardIds = new List<int>();
         foreach (var card in deck)
@@ -393,10 +407,6 @@ public static class GameLogic
             state.sharedDrawPileCardIds.Add(card.cardId);
         }
 
-        var rng = new System.Random();
-        int firstPlayer = rng.Next(2) == 0 ? playerAId : playerBId;
-        state.firstPlayerId = firstPlayer;
-        state.currentTurnPlayerId = firstPlayer;
         state.phase = GamePhase.InitialDraw;
         state.turnNumber = 1;
         state.revealChoiceIndex = -1;
@@ -406,7 +416,10 @@ public static class GameLogic
             playerId = playerAId,
             playerName = playerAName,
             hp = 40,
-            maxHp = 50
+            maxHp = 50,
+            passivePhase1FirstOwnTurn = true,
+            passivePhase3FirstOwnTurn = true,
+            passiveSituationFirstTurn = true,
         };
 
         state.playerB = new GamePlayerState
@@ -414,8 +427,75 @@ public static class GameLogic
             playerId = playerBId,
             playerName = playerBName,
             hp = 40,
-            maxHp = 50
+            maxHp = 50,
+            passivePhase1FirstOwnTurn = true,
+            passivePhase3FirstOwnTurn = true,
+            passiveSituationFirstTurn = true,
         };
+
+        ApplyIronConfig(state.playerA, configA);
+        ApplyIronConfig(state.playerB, configB);
+
+        ProcessPreGamePassives(state);
+    }
+
+    private static void ApplyIronConfig(GamePlayerState player, IronConfig config)
+    {
+        if (player == null || config == null || string.IsNullOrEmpty(config.characterId)) return;
+
+        player.characterId = config.characterId;
+
+        if (config.selectedCardIds != null && config.selectedCardIds.Count == 3)
+        {
+            player.selectedCardIds = new List<int>(config.selectedCardIds);
+        }
+
+        if (config.selectedPassiveIndices != null)
+        {
+            player.activePassiveIds = CharacterLibrary.GetActivePassiveIds(
+                config.characterId, config.selectedPassiveIndices);
+        }
+    }
+
+    private static void ProcessPreGamePassives(GameState state)
+    {
+        ProcessPlayerPreGamePassives(state, state.playerA, state.playerB);
+        ProcessPlayerPreGamePassives(state, state.playerB, state.playerA);
+    }
+
+    private static void ProcessPlayerPreGamePassives(GameState state, GamePlayerState player, GamePlayerState opponent)
+    {
+        if (player == null || player.activePassiveIds == null) return;
+
+        foreach (var passiveId in player.activePassiveIds)
+        {
+            switch (passiveId)
+            {
+                case CharacterLibrary.PASSIVE_1A:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        state.sharedDrawPileCardIds.Add(1);
+                    }
+                    break;
+            }
+        }
+
+        if (player.selectedCardIds != null && player.selectedCardIds.Count > 0)
+        {
+            foreach (int cardId in player.selectedCardIds)
+            {
+                state.sharedDrawPileCardIds.Add(cardId);
+            }
+        }
+
+        var rng = new System.Random();
+        for (int i = state.sharedDrawPileCardIds.Count - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            int temp = state.sharedDrawPileCardIds[i];
+            state.sharedDrawPileCardIds[i] = state.sharedDrawPileCardIds[j];
+            state.sharedDrawPileCardIds[j] = temp;
+        }
     }
 
     public static List<int> DrawInitialCards(GameState state, int playerId)
@@ -494,6 +574,10 @@ public static class GameLogic
         player.playedOraThisTurn = false;
         player.lastPlayedWasResponded = false;
 
+        player.doublePhysicalDamageThisTurn = false;
+
+        ProcessTurnStartPassives(state, player);
+
         if (player.stanceCardId == 98)
         {
             player.hp -= player.ownTurnsCompleted;
@@ -545,6 +629,165 @@ public static class GameLogic
                     break;
                 }
             }
+        }
+    }
+
+    private static void ProcessTurnStartPassives(GameState state, GamePlayerState player)
+    {
+        if (player == null) return;
+
+        if (player.buffs != null)
+        {
+            for (int i = player.buffs.Count - 1; i >= 0; i--)
+            {
+                var buff = player.buffs[i];
+                if (buff.shatteredBuff)
+                {
+                    buff.shatteredTurns--;
+                    if (buff.shatteredTurns <= 0)
+                        player.buffs.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+
+        if (state.fieldCardId == 200)
+        {
+            BuffSystem.AddShieldToPlayer(player, 1);
+        }
+
+        if (player.buffs != null)
+        {
+            foreach (var buff in player.buffs)
+            {
+                if (buff.wantedBuff)
+                {
+                    var opponent = state.GetOpponent(player.playerId);
+                    if (opponent != null && opponent.handCardIds != null && opponent.handCardIds.Count > 0)
+                    {
+                        var rng = new System.Random();
+                        int idx = rng.Next(opponent.handCardIds.Count);
+                        if (!opponent.revealedCardIds.Contains(idx))
+                            opponent.revealedCardIds.Add(idx);
+                        int revealedCount = opponent.revealedCardIds.Count;
+                        opponent.hp -= revealedCount;
+                        if (opponent.hp < 0) opponent.hp = 0;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (player.buffs != null)
+        {
+            foreach (var buff in player.buffs)
+            {
+                if (buff.riotSuppressionBuff)
+                {
+                    for (int i = 0; i < 2; i++)
+                    {
+                        if (player.handCardIds != null && player.handCardIds.Count < MAX_HAND_SIZE)
+                            player.handCardIds.Add(1);
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (player.activePassiveIds != null)
+        {
+            foreach (var passiveId in player.activePassiveIds)
+            {
+                switch (passiveId)
+                {
+                    case CharacterLibrary.PASSIVE_1B:
+                        if (player.passiveSituationFirstTurn)
+                        {
+                            player.passiveSituationFirstTurn = false;
+                            AddCardToHandIfRoom(state, player, 1);
+                        }
+                        break;
+
+                    case CharacterLibrary.PASSIVE_2A:
+                        if (state.currentSituation == 1)
+                            player.playCount++;
+                        break;
+
+                    case CharacterLibrary.PASSIVE_2B:
+                        if (state.currentSituation == 2 && player.passivePhase3FirstOwnTurn)
+                        {
+                            BuffSystem.AddShieldToPlayer(player, 5);
+                            player.passivePhase3FirstOwnTurn = false;
+                        }
+                        break;
+
+                    case CharacterLibrary.PASSIVE_2C:
+                        HealPlayer(player, 1);
+                        break;
+
+                    case CharacterLibrary.PASSIVE_3A:
+                        if (state.currentSituation == 0 && player.passivePhase1FirstOwnTurn && !player.passivePhase1FirstTurnUsed)
+                        {
+                            player.passivePhase1FirstOwnTurn = false;
+                            player.passivePhase1FirstTurnUsed = true;
+                            if (player.selectedCardIds != null && player.selectedCardIds.Count > 0)
+                            {
+                                for (int i = state.sharedDrawPileCardIds.Count - 1; i >= 0; i--)
+                                {
+                                    if (player.selectedCardIds.Contains(state.sharedDrawPileCardIds[i]))
+                                    {
+                                        int cardId = state.sharedDrawPileCardIds[i];
+                                        state.sharedDrawPileCardIds.RemoveAt(i);
+                                        AddCardToHandIfRoom(state, player, cardId);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                }
+            }
+        }
+    }
+
+    private static void ApplyPassiveDamageModifiers(GameState state, GamePlayerState attacker, GamePlayerState defender, GameStats stats)
+    {
+        if (stats.physicalDamage > 0)
+        {
+            if (attacker != null && attacker.activePassiveIds != null
+                && state.currentSituation == 2
+                && attacker.activePassiveIds.Contains(CharacterLibrary.PASSIVE_3C))
+            {
+                stats.AddPhysicalDamage(1);
+            }
+
+            if (defender != null && defender.activePassiveIds != null
+                && state.currentSituation == 0
+                && defender.activePassiveIds.Contains(CharacterLibrary.PASSIVE_1C))
+            {
+                stats.AddPhysicalDamage(-1);
+                if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+            }
+
+            if (defender != null && defender.buffs != null)
+            {
+                int shatteredReduction = 0;
+                foreach (var buff in defender.buffs)
+                {
+                    if (buff.shatteredBuff && buff.shatteredTurns > 0)
+                        shatteredReduction += 2;
+                }
+                if (shatteredReduction > 0)
+                {
+                    stats.AddPhysicalDamage(-shatteredReduction);
+                    if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+                }
+            }
+        }
+
+        if (attacker != null && stats.physicalDamage > 0 && attacker.doublePhysicalDamageThisTurn)
+        {
+            stats.SetPhysicalDamage(stats.physicalDamage * 2);
         }
     }
 
@@ -1356,6 +1599,8 @@ public static class GameLogic
 
         BuffSystem.ApplyAndConsumeChargeEnergy(stats, attacker);
 
+        ApplyPassiveDamageModifiers(state, attacker, opponent, stats);
+
         if (convertedToTrueDamage)
         {
             bool oppHasShield = false;
@@ -1422,6 +1667,14 @@ public static class GameLogic
             else if (attacker.stanceCardId == 118 && state != null && state.currentTurnPlayerId == attacker.playerId
                 && !isNullified && !effectiveKeyword.HasFlag(CardKeyword.Return))
             {
+            }
+            else if (card != null && card.cardId == 1 && attacker.buffs != null)
+            {
+                bool hasRiotSuppression = false;
+                foreach (var b in attacker.buffs)
+                    if (b.riotSuppressionBuff) { hasRiotSuppression = true; break; }
+                if (!hasRiotSuppression)
+                    attacker.playCount--;
             }
             else
             {
@@ -1639,6 +1892,33 @@ public static class GameLogic
                         opponent.buffs.Add(BuffDefs.CreateMemoryDelete());
                 }
 
+                if (cardId == 202)
+                {
+                    if (opponent != null && opponent.buffs != null)
+                    {
+                        opponent.buffs.RemoveAll(b => b.buffName == "盾" && b.shieldStacks > 0);
+                    }
+                    if (attacker != null)
+                    {
+                        if (attacker.buffs == null)
+                            attacker.buffs = new List<PlayerBuff>();
+                        attacker.buffs.Add(BuffDefs.CreateShattered());
+                    }
+                }
+
+                if (cardId == 204)
+                {
+                    if (attacker != null)
+                        attacker.doublePhysicalDamageThisTurn = true;
+                }
+
+                if (card != null && card.HasTag("character") && attacker != null
+                    && attacker.activePassiveIds != null
+                    && attacker.activePassiveIds.Contains(CharacterLibrary.PASSIVE_3B))
+                {
+                    DrawCardsToHand(state, attacker, 1);
+                }
+
                 if (card != null && card.effects != null)
                 {
                     foreach (var effect in card.effects)
@@ -1833,6 +2113,12 @@ public static class GameLogic
                 }
 
                 int scoreGain = stats.TotalOffensiveValue();
+
+                if (!isNullified && cardId == 1 && attacker != null && attacker.stanceCardId == 205)
+                {
+                    scoreGain *= 2;
+                }
+
                 if (opponent != null && opponent.stanceCardId == 101 && scoreGain > 2)
                     scoreGain = 2;
 
@@ -3371,12 +3657,18 @@ public static class GameLogic
         if (state.firstPlayerTurnsCompleted == 4 && state.currentSituation == (int)GameSituation.EarlyGame)
         {
             state.currentSituation = (int)GameSituation.MidGame;
+            state.playerA.passiveSituationFirstTurn = true;
+            state.playerB.passiveSituationFirstTurn = true;
             return state.currentSituation;
         }
 
         if (state.firstPlayerTurnsCompleted == 8 && state.currentSituation == (int)GameSituation.MidGame)
         {
             state.currentSituation = (int)GameSituation.LateGame;
+            state.playerA.passiveSituationFirstTurn = true;
+            state.playerB.passiveSituationFirstTurn = true;
+            state.playerA.passivePhase3FirstOwnTurn = true;
+            state.playerB.passivePhase3FirstOwnTurn = true;
 
             foreach (var p in new GamePlayerState[] { state.playerA, state.playerB })
             {

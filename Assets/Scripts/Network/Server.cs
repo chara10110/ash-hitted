@@ -213,6 +213,8 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
                 case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 case NetworkMessage.TYPE_GAME_FORFEIT:
+                case NetworkMessage.TYPE_IRON_CONFIG:
+                case NetworkMessage.TYPE_IRON_CONFIG_LOAD:
                 _gameManager.HandleGameMessage(connection, message);
                 break;
                 case NetworkMessage.TYPE_CHANGE_NAME:

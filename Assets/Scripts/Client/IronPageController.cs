@@ -1,0 +1,507 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+
+public class IronPageController : MonoBehaviour
+{
+    [Header("角色栏")]
+    [SerializeField] private Transform _characterBarContent;
+    [SerializeField] private GameObject _characterButtonPrefab;
+    [SerializeField] private Button _backButton;
+
+    [Header("角色配置面板")]
+    [SerializeField] private GameObject _configPanel;
+    [SerializeField] private TMP_Text _characterNameText;
+
+    [Header("卡池选择")]
+    [SerializeField] private Transform _cardPoolContent;
+    [SerializeField] private GameObject _cardEntryPrefab;
+    [SerializeField] private TMP_Text _selectedCardsText;
+    [SerializeField] private Button _confirmCardsButton;
+
+    [Header("被动选择")]
+    [SerializeField] private Transform _passiveSlotsContent;
+    [SerializeField] private GameObject _passiveSlotPrefab;
+    [SerializeField] private Button _confirmPassivesButton;
+
+    [Header("保存配置")]
+    [SerializeField] private Button _saveConfigButton;
+
+    [Header("过渡")]
+    [SerializeField] private TransitionOverlay _transitionOverlay;
+    [SerializeField] private MainPageController _mainPageController;
+
+    private Client _client;
+    private IronConfig _currentConfig;
+    private string _currentCharacterId;
+    private List<int> _selectedCardIndices = new List<int>();
+    private List<int> _selectedPassiveIndices = new List<int>();
+
+    private List<GameObject> _characterButtons = new List<GameObject>();
+    private List<GameObject> _cardEntries = new List<GameObject>();
+    private List<GameObject> _passiveSlotObjects = new List<GameObject>();
+
+    private void OnEnable()
+    {
+        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
+        cg.alpha = 0f;
+
+        var canvases = GetComponentsInChildren<Canvas>(true);
+        foreach (var c in canvases)
+        {
+            c.gameObject.SetActive(true);
+            UIHelper.EnsureCanvasScaler(c);
+            UIHelper.EnsureGraphicRaycaster(c);
+        }
+
+        _currentConfig = new IronConfig
+        {
+            selectedCardIds = new List<int>(),
+            selectedPassiveIndices = new List<int>()
+        };
+        _selectedCardIndices = new List<int>();
+        _selectedPassiveIndices = new List<int>();
+        _currentCharacterId = null;
+
+        if (_configPanel != null) _configPanel.SetActive(false);
+
+        BindButtons();
+        BuildCharacterBar();
+
+        RequestSavedConfig();
+
+        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
+    }
+
+    private void OnDisable()
+    {
+        if (_client != null)
+            _client.OnIronConfigData -= OnConfigDataLoaded;
+    }
+
+    private void RequestSavedConfig()
+    {
+        if (_client == null || !_client.IsConnected) return;
+
+        _client.OnIronConfigData -= OnConfigDataLoaded;
+        _client.OnIronConfigData += OnConfigDataLoaded;
+
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_IRON_CONFIG_LOAD };
+        _client.Send(JsonUtility.ToJson(msg));
+    }
+
+    private void OnConfigDataLoaded(IronConfig config)
+    {
+        _client.OnIronConfigData -= OnConfigDataLoaded;
+
+        if (config == null || string.IsNullOrEmpty(config.characterId)) return;
+
+        _currentConfig = config;
+        _currentCharacterId = config.characterId;
+
+        var def = CharacterLibrary.GetCharacter(config.characterId);
+        if (def == null) return;
+
+        _selectedCardIndices.Clear();
+        if (config.selectedCardIds != null)
+        {
+            foreach (int cardId in config.selectedCardIds)
+            {
+                int idx = def.cardPoolCardIds.IndexOf(cardId);
+                if (idx >= 0) _selectedCardIndices.Add(idx);
+            }
+        }
+
+        _selectedPassiveIndices = config.selectedPassiveIndices != null
+            ? new List<int>(config.selectedPassiveIndices)
+            : new List<int> { 0, 0, 0 };
+
+        if (_characterNameText != null)
+            _characterNameText.text = def.characterName;
+
+        if (_configPanel != null)
+            _configPanel.SetActive(true);
+
+        BuildCardPool(def);
+        BuildPassiveSlots(def);
+
+        for (int i = 0; i < _cardEntries.Count && i < def.cardPoolCardIds.Count; i++)
+        {
+            var border = _cardEntries[i].transform.Find("SelectionBorder");
+            if (border != null)
+                border.gameObject.SetActive(_selectedCardIndices.Contains(i));
+        }
+
+        UpdateSelectedCardsText();
+    }
+
+    private void BindButtons()
+    {
+        if (_backButton != null)
+        {
+            _backButton.onClick.RemoveAllListeners();
+            _backButton.onClick.AddListener(OnBackClick);
+        }
+        if (_confirmCardsButton != null)
+        {
+            _confirmCardsButton.onClick.RemoveAllListeners();
+            _confirmCardsButton.onClick.AddListener(OnConfirmCards);
+        }
+        if (_confirmPassivesButton != null)
+        {
+            _confirmPassivesButton.onClick.RemoveAllListeners();
+            _confirmPassivesButton.onClick.AddListener(OnConfirmPassives);
+        }
+        if (_saveConfigButton != null)
+        {
+            _saveConfigButton.onClick.RemoveAllListeners();
+            _saveConfigButton.onClick.AddListener(OnSaveConfig);
+        }
+    }
+
+    private void BuildCharacterBar()
+    {
+        if (_characterBarContent == null || _characterButtonPrefab == null) return;
+
+        foreach (var btn in _characterButtons)
+            Destroy(btn);
+        _characterButtons.Clear();
+
+        EnsureLayoutGroup(_characterBarContent, layoutSpacing: 8f);
+
+        var characters = CharacterLibrary.GetAllCharacters();
+        foreach (var character in characters)
+        {
+            var go = Instantiate(_characterButtonPrefab, _characterBarContent);
+            var btn = go.GetComponent<Button>();
+            var label = go.GetComponentInChildren<TMP_Text>();
+            if (label != null)
+                label.text = character.characterName;
+
+            var capturedId = character.characterId;
+            btn.onClick.AddListener(() => SelectCharacter(capturedId));
+
+            _characterButtons.Add(go);
+        }
+    }
+
+    private void EnsureLayoutGroup(Transform container, float layoutSpacing)
+    {
+        var rt = container.GetComponent<RectTransform>();
+        if (rt == null) return;
+
+        var layout = container.GetComponent<HorizontalLayoutGroup>();
+        if (layout == null) layout = container.gameObject.AddComponent<HorizontalLayoutGroup>();
+
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.spacing = layoutSpacing;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+    }
+
+    private void SelectCharacter(string characterId)
+    {
+        _currentCharacterId = characterId;
+        _currentConfig.characterId = characterId;
+        _selectedCardIndices.Clear();
+        _selectedPassiveIndices.Clear();
+
+        var def = CharacterLibrary.GetCharacter(characterId);
+        if (def == null) return;
+
+        if (_characterNameText != null)
+            _characterNameText.text = def.characterName;
+
+        if (_configPanel != null)
+            _configPanel.SetActive(true);
+
+        BuildCardPool(def);
+        BuildPassiveSlots(def);
+
+        StartCoroutine(UIAnimationHelper.ScalePopIn(_configPanel.GetComponent<RectTransform>(), 0.2f));
+    }
+
+    private void BuildCardPool(CharacterDef def)
+    {
+        if (_cardPoolContent == null || _cardEntryPrefab == null) return;
+
+        foreach (var entry in _cardEntries)
+            Destroy(entry);
+        _cardEntries.Clear();
+
+        EnsureLayoutGroup(_cardPoolContent, layoutSpacing: 12f);
+
+        for (int i = 0; i < def.cardPoolCardIds.Count; i++)
+        {
+            int cardId = def.cardPoolCardIds[i];
+            var card = CardLibrary.GetCardById(cardId);
+            if (card == null) continue;
+
+            var go = Instantiate(_cardEntryPrefab, _cardPoolContent);
+
+            var cardImage = go.GetComponent<Image>();
+            if (cardImage != null)
+            {
+                var sprite = Resources.Load<Sprite>($"CardImages/{cardId}");
+                if (sprite != null)
+                {
+                    cardImage.sprite = sprite;
+                    cardImage.preserveAspect = true;
+                    cardImage.color = Color.white;
+                }
+            }
+
+            var rt = go.GetComponent<RectTransform>();
+            if (rt != null) rt.sizeDelta = new Vector2(120, 160);
+
+            var label = go.GetComponentInChildren<TMP_Text>();
+            if (label != null)
+                label.text = card.cardName;
+
+            var btn = go.GetComponent<Button>();
+            int capturedIndex = i;
+            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex, card.cardName));
+
+            UIHelper.ApplyButtonFeedback(btn);
+            _cardEntries.Add(go);
+        }
+
+        UpdateSelectedCardsText();
+    }
+
+    private void ToggleCardSelection(int index, string cardName)
+    {
+        if (_selectedCardIndices.Contains(index))
+        {
+            _selectedCardIndices.Remove(index);
+        }
+        else
+        {
+            if (_selectedCardIndices.Count >= 3)
+            {
+                if (_selectedCardsText != null)
+                    _selectedCardsText.text = "已选3/3张 (点击已选卡片取消)";
+                return;
+            }
+            _selectedCardIndices.Add(index);
+        }
+
+        for (int i = 0; i < _cardEntries.Count; i++)
+        {
+            var entry = _cardEntries[i];
+            var border = entry.transform.Find("SelectionBorder");
+            if (border != null)
+                border.gameObject.SetActive(_selectedCardIndices.Contains(i));
+        }
+
+        UpdateSelectedCardsText();
+    }
+
+    private void UpdateSelectedCardsText()
+    {
+        if (_selectedCardsText == null) return;
+        var def = CharacterLibrary.GetCharacter(_currentCharacterId);
+        if (def == null) return;
+
+        var names = new List<string>();
+        foreach (int idx in _selectedCardIndices)
+        {
+            if (idx >= 0 && idx < def.cardPoolCardIds.Count)
+            {
+                var card = CardLibrary.GetCardById(def.cardPoolCardIds[idx]);
+                if (card != null) names.Add(card.cardName);
+            }
+        }
+        _selectedCardsText.text = $"已选 {names.Count}/3: {string.Join(", ", names)}";
+    }
+
+    private void OnConfirmCards()
+    {
+        if (_selectedCardIndices.Count != 3) return;
+
+        _currentConfig.selectedCardIds.Clear();
+        var def = CharacterLibrary.GetCharacter(_currentCharacterId);
+        if (def == null) return;
+
+        foreach (int idx in _selectedCardIndices)
+        {
+            if (idx >= 0 && idx < def.cardPoolCardIds.Count)
+                _currentConfig.selectedCardIds.Add(def.cardPoolCardIds[idx]);
+        }
+
+        if (_selectedCardsText != null)
+            _selectedCardsText.text += " ✓";
+    }
+
+    private void BuildPassiveSlots(CharacterDef def)
+    {
+        if (_passiveSlotsContent == null || _passiveSlotPrefab == null) return;
+
+        foreach (var obj in _passiveSlotObjects)
+            Destroy(obj);
+        _passiveSlotObjects.Clear();
+
+        EnsureLayoutGroup(_passiveSlotsContent, layoutSpacing: 16f);
+
+        _selectedPassiveIndices = new List<int>();
+
+        for (int slotIdx = 0; slotIdx < def.passiveSlots.Count; slotIdx++)
+        {
+            var slot = def.passiveSlots[slotIdx];
+            var go = Instantiate(_passiveSlotPrefab, _passiveSlotsContent);
+            _passiveSlotObjects.Add(go);
+
+            var slotLabel = go.transform.Find("slot");
+            if (slotLabel != null)
+            {
+                slotLabel.localScale = Vector3.one;
+                var txt = slotLabel.GetComponent<TMP_Text>();
+                if (txt != null) txt.text = slot.slotName;
+            }
+
+            string[] optionNames = { "op", "op (1)", "op (2)" };
+            for (int optionIdx = 0; optionIdx < slot.options.Count && optionIdx < optionNames.Length; optionIdx++)
+            {
+                var option = slot.options[optionIdx];
+                var optionContainer = go.transform.Find(optionNames[optionIdx]);
+                if (optionContainer == null) continue;
+
+                var descText = optionContainer.Find("descript");
+                if (descText != null)
+                {
+                    var txt = descText.GetComponent<TMP_Text>();
+                    if (txt != null) txt.text = option.description;
+                }
+
+                var btn = optionContainer.GetComponent<Button>();
+                if (btn != null)
+                {
+                    int capturedSlotIdx = slotIdx;
+                    int capturedOptionIdx = optionIdx;
+                    btn.onClick.AddListener(() => SelectPassive(capturedSlotIdx, capturedOptionIdx, go));
+                    UIHelper.ApplyButtonFeedback(btn);
+                }
+            }
+
+            _selectedPassiveIndices.Add(0);
+            SelectPassive(slotIdx, 0, go);
+        }
+    }
+
+    private void SelectPassive(int slotIdx, int optionIdx, GameObject slotGo)
+    {
+        if (slotIdx >= _selectedPassiveIndices.Count) return;
+        _selectedPassiveIndices[slotIdx] = optionIdx;
+
+        string[] optionNames = { "op", "op (1)", "op (2)" };
+        for (int i = 0; i < optionNames.Length; i++)
+        {
+            var optContainer = slotGo.transform.Find(optionNames[i]);
+            if (optContainer == null) continue;
+            var highlight = optContainer.Find("hl");
+            if (highlight != null)
+                highlight.gameObject.SetActive(i == optionIdx);
+        }
+    }
+
+    private void OnConfirmPassives()
+    {
+        _currentConfig.selectedPassiveIndices = new List<int>(_selectedPassiveIndices);
+    }
+
+    private void OnSaveConfig()
+    {
+        if (string.IsNullOrEmpty(_currentConfig.characterId))
+        {
+            ShowHint("请先选择角色");
+            return;
+        }
+
+        var def = CharacterLibrary.GetCharacter(_currentConfig.characterId);
+        if (def == null) return;
+
+        _currentConfig.selectedCardIds.Clear();
+        foreach (int idx in _selectedCardIndices)
+        {
+            if (idx >= 0 && idx < def.cardPoolCardIds.Count)
+                _currentConfig.selectedCardIds.Add(def.cardPoolCardIds[idx]);
+        }
+
+        if (_currentConfig.selectedCardIds.Count != 3)
+        {
+            ShowHint("请选择3张角色牌");
+            return;
+        }
+
+        if (_selectedPassiveIndices.Count == 3)
+            _currentConfig.selectedPassiveIndices = new List<int>(_selectedPassiveIndices);
+        else
+            _currentConfig.selectedPassiveIndices = new List<int> { 0, 0, 0 };
+
+        if (_client != null && _client.IsConnected)
+        {
+            var json = JsonUtility.ToJson(_currentConfig);
+            var msg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_IRON_CONFIG,
+                data = json
+            };
+            _client.Send(JsonUtility.ToJson(msg));
+
+            ShowHint("配置已保存 ✓");
+        }
+        else
+        {
+            ShowHint("未连接到服务器");
+        }
+    }
+
+    private void ShowHint(string text)
+    {
+        if (_selectedCardsText != null)
+        {
+            _selectedCardsText.text = text;
+            CancelInvoke(nameof(ClearHint));
+            Invoke(nameof(ClearHint), 3f);
+        }
+    }
+
+    private void ClearHint()
+    {
+        if (_selectedCardsText != null)
+            UpdateSelectedCardsText();
+    }
+
+    public IronConfig GetConfig()
+    {
+        return _currentConfig;
+    }
+
+    private void OnBackClick()
+    {
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(DoBack);
+        }
+        else
+        {
+            DoBack();
+        }
+    }
+
+    private void DoBack()
+    {
+        if (_mainPageController != null)
+        {
+            var cg = UIHelper.GetOrAddCanvasGroup(_mainPageController.gameObject);
+            cg.alpha = 0f;
+            var canvas = _mainPageController.GetComponentInChildren<Canvas>(true);
+            if (canvas != null) canvas.gameObject.SetActive(true);
+            _mainPageController.StartCoroutine(UIAnimationHelper.FadePageIn(_mainPageController.gameObject));
+        }
+        gameObject.SetActive(false);
+    }
+}

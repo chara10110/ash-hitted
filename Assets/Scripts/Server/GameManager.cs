@@ -120,7 +120,85 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_FORFEIT:
                 HandleForfeit(connection, message);
                 break;
+            case NetworkMessage.TYPE_IRON_CONFIG:
+                HandleIronConfig(connection, message);
+                break;
+            case NetworkMessage.TYPE_IRON_CONFIG_LOAD:
+                HandleIronConfigLoad(connection, message);
+                break;
         }
+    }
+
+    private void HandleIronConfig(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!connection.IsLoggedIn)
+        {
+            SendGameError(connection, "请先登录");
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        try
+        {
+            var config = JsonUtility.FromJson<IronConfig>(message.data);
+            if (config != null && !string.IsNullOrEmpty(config.characterId))
+            {
+                if (config.selectedCardIds == null || config.selectedCardIds.Count != 3)
+                {
+                    SendGameError(connection, "必须选择3张角色牌");
+                    SendAck(connection, message.seq);
+                    return;
+                }
+                foreach (int cardId in config.selectedCardIds)
+                {
+                    if (!CharacterLibrary.IsCardInCharacterPool(config.characterId, cardId))
+                    {
+                        SendGameError(connection, $"卡牌{cardId}不在角色卡池中");
+                        SendAck(connection, message.seq);
+                        return;
+                    }
+                }
+                if (config.selectedPassiveIndices == null || config.selectedPassiveIndices.Count != 3)
+                {
+                    config.selectedPassiveIndices = new List<int> { 0, 0, 0 };
+                }
+
+                var account = _server.AccountManager.GetAccount(connection.AccountName);
+                if (account != null)
+                {
+                    account.ironConfig = config;
+                    _server.AccountManager.SaveToFile();
+                    Debug.Log($"[GameManager] Player {connection.AccountName} saved iron config: {config.characterId}");
+                }
+            }
+        }
+        catch
+        {
+            SendGameError(connection, "配置数据格式错误");
+        }
+
+        SendAck(connection, message.seq);
+    }
+
+    private void HandleIronConfigLoad(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!connection.IsLoggedIn)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        var account = _server.AccountManager.GetAccount(connection.AccountName);
+        var configJson = account?.ironConfig != null ? JsonUtility.ToJson(account.ironConfig) : "";
+
+        var reply = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_IRON_CONFIG_DATA,
+            data = configJson
+        };
+        connection.Send(JsonUtility.ToJson(reply));
+
+        SendAck(connection, message.seq);
     }
 
     private void HandleGameStartRequest(Server.ClientConnection connection, NetworkMessage message)
@@ -172,7 +250,12 @@ public class GameManager
         var playerBName = _server.AccountManager.GetAccountById(playerBId)?.playerName ?? "玩家B";
 
         var state = new GameState { gameId = _nextGameId++, roomId = roomId };
-        GameLogic.InitializeGame(state, playerAId, playerAName, playerBId, playerBName);
+
+        var accountA = _server.AccountManager.GetAccountById(playerAId);
+        var accountB = _server.AccountManager.GetAccountById(playerBId);
+
+        GameLogic.InitializeGame(state, playerAId, playerAName, playerBId, playerBName,
+            accountA?.ironConfig, accountB?.ironConfig);
 
         lock (_lock)
         {
@@ -1308,6 +1391,7 @@ public class GameManager
             enhanceActiveCardIds = enhanceActive,
             stanceCardId = player.stanceCardId,
             stanceDamageReceived = player.stanceDamageReceived,
+            stanceTurnsRemaining = player.stanceTurnsRemaining,
             successfulResponseCount = player.successfulResponseCount,
             totalDamageInstances = player.totalDamageInstances
         };
@@ -1984,6 +2068,7 @@ public class GameManager
         public List<int> enhanceActiveCardIds;
         public int stanceCardId;
         public int stanceDamageReceived;
+        public int stanceTurnsRemaining;
         public int successfulResponseCount;
         public int totalDamageInstances;
     }

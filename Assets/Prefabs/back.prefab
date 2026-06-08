@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!1 &2243567434454434425
 GameObject:
@@ -113,7 +113,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 781e1f1b51df7c24fa268f6a2eba6eab, type: 3}
+  m_Sprite: {fileID: 21300000, guid: d2c65db498e829940a13e57007fe4631, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -138,8 +138,10 @@ MonoBehaviour:
   _hoverLiftDistance: 15
   _hoverScaleMultiplier: 1.05
   _hoverDuration: 0.2
+  _previewDelay: 0.5
   _hoverShadowOffset: {x: 10, y: -10}
   _hoverShadowAlpha: 0.55
+  previewOnly: 0
 --- !u!114 &1102345566476671275
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -159,6 +161,11 @@ MonoBehaviour:
   _shadowOffsetMax: {x: 8, y: -10}
   _shadowAlphaMin: 0.35
   _shadowAlphaMax: 0.5
+  _borderGlowExtend: 22
+  _borderBreathPeriod: 2.2
+  _borderAlphaMin: 0.7
+  _borderAlphaMax: 1
+  _borderParticleCount: 8
 --- !u!1 &7203846174416315493
 GameObject:
   m_ObjectHideFlags: 0
@@ -226,8 +233,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: e8daa818f9510a748b4eb2732e1ef732, type: 2}
-  m_sharedMaterial: {fileID: 2226694813688710824, guid: e8daa818f9510a748b4eb2732e1ef732, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 03754a1723b84804287f7a804522574f, type: 2}
+  m_sharedMaterial: {fileID: 3838860520196200629, guid: 03754a1723b84804287f7a804522574f, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

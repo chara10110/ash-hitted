@@ -26,6 +26,7 @@ public class ClientPlayerState
     public List<int> revealedCardIds;
     public List<int> enhanceActiveCardIds;
     public int stanceCardId;
+    public int stanceTurnsRemaining;
 }
 
 [Serializable]

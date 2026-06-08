@@ -20,8 +20,8 @@ public class LobbyController : MonoBehaviour
     [Header("下一页面(游戏)")]
     [SerializeField] private GameObject _gamePage;
 
-    [Header("返回开始页")]
-    [SerializeField] private StartPageController _startPageController;
+    [Header("返回主页面")]
+    [SerializeField] private MainPageController _mainPageController;
 
     [Header("状态提示")]
     [SerializeField] private TMP_Text _lobbyStatusText;
@@ -417,7 +417,7 @@ public class LobbyController : MonoBehaviour
         if (_roomPlayerPanel != null) _roomPlayerPanel.SetActive(false);
         UpdateStartButtonState();
 
-        AudioManager.PlayLoginMusic(AudioManager.SwitchDelay);
+        AudioManager.PlayMainMusic(AudioManager.SwitchDelay);
 
         if (_transitionOverlay != null)
         {
@@ -431,17 +431,17 @@ public class LobbyController : MonoBehaviour
 
     private void DoLeaveLobby()
     {
-        var startPage = _startPageController;
-        if (startPage == null)
-            startPage = FindObjectOfType<StartPageController>(true);
+        var mainPage = _mainPageController;
+        if (mainPage == null)
+            mainPage = FindObjectOfType<MainPageController>(true);
 
-        if (startPage != null)
+        if (mainPage != null)
         {
-            var cg = UIHelper.GetOrAddCanvasGroup(startPage.gameObject);
+            var cg = UIHelper.GetOrAddCanvasGroup(mainPage.gameObject);
             cg.alpha = 0f;
-            var canvas = startPage.GetComponentInChildren<Canvas>(true);
+            var canvas = mainPage.GetComponentInChildren<Canvas>(true);
             if (canvas != null) canvas.gameObject.SetActive(true);
-            startPage.StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
+            mainPage.StartCoroutine(UIAnimationHelper.FadePageIn(mainPage.gameObject));
         }
         gameObject.SetActive(false);
     }

@@ -40,6 +40,7 @@ public class Client : MainThreadDispatcher
     public event Action<int> OnRejoinDetected;
     public event Action<bool, string> OnNameChangeResult;
     public event Action<InitialSelectConfirmInfo> OnInitialSelectConfirm;
+    public event Action<IronConfig> OnIronConfigData;
     public event Action<int> OnInitialSelectOpponentDone;
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
@@ -129,6 +130,7 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_CHANGE_NAME_RESULT, HandleChangeNameResult },
                 { NetworkMessage.TYPE_INITIAL_SELECT_CONFIRM, HandleInitialSelectConfirm },
                 { NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE, HandleInitialSelectOpponentDone },
+                { NetworkMessage.TYPE_IRON_CONFIG_DATA, HandleIronConfigData },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -440,6 +442,18 @@ public class Client : MainThreadDispatcher
     private void HandleInitialSelectOpponentDone(NetworkMessage message)
     {
         EnqueueAction(() => OnInitialSelectOpponentDone?.Invoke(message.opponentHandCount));
+    }
+
+    private void HandleIronConfigData(NetworkMessage message)
+    {
+        IronConfig config = null;
+        if (!string.IsNullOrEmpty(message.data))
+        {
+            try { config = JsonUtility.FromJson<IronConfig>(message.data); }
+            catch { }
+        }
+        var captured = config;
+        EnqueueAction(() => OnIronConfigData?.Invoke(captured));
     }
 
     private void HandleCreateRoomResult(NetworkMessage message)

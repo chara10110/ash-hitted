@@ -44,6 +44,10 @@ public class PlayerBuff
     public bool mingXinBuff;
     public bool superTang;
     public bool zhuangTang;
+    public bool wantedBuff;
+    public bool riotSuppressionBuff;
+    public bool shatteredBuff;
+    public int shatteredTurns;
 }
 
 public static class BuffDefs
@@ -344,6 +348,34 @@ public static class BuffDefs
         };
     }
 
+    public static PlayerBuff CreateWanted()
+    {
+        return new PlayerBuff
+        {
+            buffName = "追查",
+            wantedBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateRiotSuppression()
+    {
+        return new PlayerBuff
+        {
+            buffName = "镇暴",
+            riotSuppressionBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateShattered()
+    {
+        return new PlayerBuff
+        {
+            buffName = "破碎",
+            shatteredBuff = true,
+            shatteredTurns = 1
+        };
+    }
+
     public static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>
     {
         { "盾", "护盾层数,每层能抵消一点物理和法术伤害,不会受到溢出的伤害" },
@@ -378,6 +410,9 @@ public static class BuffDefs
         { "明心", "抽牌时占卜3" },
         { "超唐", "不可响应" },
         { "装唐", "根据弃牌堆响应牌增伤" },
+        { "追查", "回合开始时公开对手一张手牌" },
+        { "镇暴", "回合开始获得冲击，冲击不消耗行动" },
+        { "破碎", "受到的物理伤害-2" },
     };
 }
 
@@ -596,7 +631,10 @@ public static class BuffSystem
             && b.energyStacks == 0
             && !b.mingXinBuff
             && !b.superTang
-            && !b.zhuangTang);
+            && !b.zhuangTang
+            && !b.wantedBuff
+            && !b.riotSuppressionBuff
+            && !b.shatteredBuff);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)

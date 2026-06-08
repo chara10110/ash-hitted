@@ -565,7 +565,7 @@ public class StartPageController : MonoBehaviour
 
     private void ProceedToNextPage()
     {
-        AudioManager.PlayLobbyMusic(AudioManager.SwitchDelay);
+        AudioManager.PlayMainMusic(AudioManager.SwitchDelay);
         if (_transitionOverlay != null)
         {
             _transitionOverlay.ShowTransition(DoProceedToNextPage);
@@ -581,15 +581,15 @@ public class StartPageController : MonoBehaviour
         if (_nextPage != null)
         {
             AudioManager.PlayLobbyEnterSFX();
-            LobbyController.SetSharedClient(_loginController != null ? _loginController.Client : null);
+            MainPageController.SetSharedClient(_loginController != null ? _loginController.Client : null);
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
             _nextPage.SetActive(true);
         }
         else
         {
-            Debug.LogError("[StartPage] _nextPage 未赋值! 请在 Inspector 中将大厅页面拖入 StartPageController 的 Next Page 字段");
-            ShowLoginStatus("系统错误: 缺少大厅页面, 请检查场景设置");
+            Debug.LogError("[StartPage] _nextPage 未赋值! 请在 Inspector 中将主页面拖入 StartPageController 的 Next Page 字段");
+            ShowLoginStatus("系统错误: 缺少主页面, 请检查场景设置");
             if (_hintText != null) _hintText.text = "请在Inspector设置 Next Page";
         }
     }

@@ -22,7 +22,7 @@ public static class CardLibrary
         _defaultCards = new List<GameCard>
         {
             // level = 1: 开局即可使用  |  level = 2: 第二局势(MidGame)后可用  |  level = 3: 第三局势(LateGame)后可用
-            new GameCard { cardId = 1, cardName = "欧拉", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Enhance, enhanceCondition = "each_played", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, deckCount = 8, level = 1 },
+            new GameCard { cardId = 1, cardName = "冲击", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Enhance, enhanceCondition = "each_played", enhanceEffects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, deckCount = 8, level = 1 },
             new GameCard { cardId = 2, cardName = "奥术飞弹", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 2 } }, deckCount = 6, level = 1 },
             new GameCard { cardId = 3, cardName = "木大", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 1 } }, keyword = CardKeyword.Response, keywordParam = "action", deckCount = 3, level = 2 },
             new GameCard { cardId = 4, cardName = "一闪", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = KEY_PHYSICAL_DAMAGE, value = 2 } }, keyword = CardKeyword.Instant, deckCount = 3, level = 1 },
@@ -35,7 +35,7 @@ public static class CardLibrary
             new GameCard { cardId = 11, cardName = "打断施法", cardType = CardType.Spell, effects = new List<CardEffect> { new CardEffect { key = KEY_MAGIC_DAMAGE, value = 1 } }, keyword = CardKeyword.Response, keywordParam = "spell", deckCount = 3, level = 2 },
             new GameCard { cardId = 12, cardName = "UT", cardType = CardType.Skill, keyword = CardKeyword.Choice, choiceOptions = new List<ChoiceOption> { new ChoiceOption { description = "双方造成的物理和法术伤害加一", effects = new List<CardEffect> { new CardEffect { key = "set_field_damage", value = 1 } } }, new ChoiceOption { description = "双方造成的物理和法术伤害减一", effects = new List<CardEffect> { new CardEffect { key = "set_field_damage", value = -1 } } } }, deckCount = 0, level = 1 },
             new GameCard { cardId = 13, cardName = "白金之星", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = "draw", value = 1 } }, grantBuffs = new List<PlayerBuff> { BuffDefs.CreatePlatinum() }, deckCount = 1, level = 1 },
-            new GameCard { cardId = 14, cardName = "轻装上阵", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "discard_and_add_ora", value = 2 } }, deckCount = 1, level = 1 },
+            new GameCard { cardId = 14, cardName = "集结令", cardType = CardType.Skill, effects = new List<CardEffect> { new CardEffect { key = "discard_and_add_ora", value = 2 } }, deckCount = 1, level = 1 },
             new GameCard { cardId = 15, cardName = "流醉拳", cardType = CardType.Action, effects = new List<CardEffect> { new CardEffect { key = "reveal_and_filter", value = 5 } }, keyword = CardKeyword.Instant, deckCount = 1, level = 1 },
             new GameCard { cardId = 16, cardName = "枪口消音器", cardType = CardType.Skill, grantBuffs = new List<PlayerBuff> { BuffDefs.CreateSilencer() }, deckCount = 1, level = 1 },
             new GameCard { cardId = 17, cardName = "九日凌空", cardType = CardType.Skill, keyword = CardKeyword.Choice, effects = new List<CardEffect> { new CardEffect { key = "unresponsive", value = 1 } }, choiceOptions = new List<ChoiceOption> { new ChoiceOption { description = "对对手造成2点真伤", effects = new List<CardEffect> { new CardEffect { key = KEY_TRUE_DAMAGE, value = 2 } } }, new ChoiceOption { description = "自身回复2点生命", effects = new List<CardEffect> { new CardEffect { key = KEY_HEAL, value = 2 } } } }, deckCount = 1, level = 1 },
@@ -166,7 +166,8 @@ public static class CardLibrary
     {
         GetDefaultCards();
         _cardById.TryGetValue(cardId, out var card);
-        return card;
+        if (card != null) return card;
+        return CharacterLibrary.GetCharacterCardById(cardId);
     }
 
     public static bool HasKeyword(GameCard card, CardKeyword kw)

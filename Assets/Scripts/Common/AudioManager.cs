@@ -5,6 +5,7 @@ public class AudioManager : MonoBehaviour
 {
     [Header("Audio Clips")]
     [SerializeField] private AudioClip _loginMusic;
+    [SerializeField] private AudioClip _mainMusic;
     [SerializeField] private AudioClip _lobbyMusic;
     [SerializeField] private AudioClip[] _gameMusicClips;
     [SerializeField] private AudioClip[] _midGameMusicClips;
@@ -157,6 +158,13 @@ public class AudioManager : MonoBehaviour
         var inst = Instance;
         if (inst == null || inst._loginMusic == null) return;
         inst.CrossfadeTo(inst._loginMusic, delay);
+    }
+
+    public static void PlayMainMusic(float delay = 0f)
+    {
+        var inst = Instance;
+        if (inst == null || inst._mainMusic == null) return;
+        inst.CrossfadeTo(inst._mainMusic, delay);
     }
 
     public static void PlayLobbyMusic(float delay = 0f)
