@@ -221,6 +221,8 @@ public class GameController : MonoBehaviour
     private Coroutine _flyOpponentCardCoroutine;
     private Coroutine _playDiscardAnimCoroutine;
 
+    private int _centerCardSortBase = 100;
+
     private bool _isAnimationLocked;
 
     private bool _projectionSelectActive;
@@ -249,6 +251,15 @@ public class GameController : MonoBehaviour
         BindButtons();
         SetupRevealedCardsButton();
         RegisterStaticDelegates();
+
+        if (_resolvePanel != null)
+        {
+            var resolveCanvas = _resolvePanel.GetComponent<Canvas>();
+            if (resolveCanvas == null)
+                resolveCanvas = _resolvePanel.AddComponent<Canvas>();
+            resolveCanvas.overrideSorting = true;
+            resolveCanvas.sortingOrder = 150;
+        }
 
         if (_historyButton != null)
             _historyButton.onClick.AddListener(ToggleHistoryPanel);
@@ -926,6 +937,7 @@ public class GameController : MonoBehaviour
         EnsureRootVisible();
 
         _choicePanel.SetActive(true);
+        EnsurePanelCanvasTop(_choicePanel, 200);
 
         CleanupRevealScrollView();
 
@@ -1118,6 +1130,7 @@ public class GameController : MonoBehaviour
     {
         if (_choicePanel == null || gameCard?.choiceOptions == null) return;
         _choicePanel.SetActive(true);
+        EnsurePanelCanvasTop(_choicePanel, 200);
 
         CleanupRevealScrollView();
 
@@ -3115,6 +3128,7 @@ public class GameController : MonoBehaviour
 
         flyingCard.transform.SetParent(_centerCardArea, false);
         StripInteractiveComponents(flyingCard);
+        EnsureCenterCardOnTop(flyingCard);
         Sprite frontSprite = GetCardSprite(cardId);
         _flipCoroutine = StartCoroutine(FlipCardReveal(flyingCard, frontSprite));
 
@@ -3178,6 +3192,7 @@ public class GameController : MonoBehaviour
         }
 
         ApplyCardSprite(_centerCardCache, cardId);
+        EnsureCenterCardOnTop(_centerCardCache);
 
         var cg = _centerCardCache.GetComponent<CanvasGroup>();
         if (cg == null)
@@ -3237,6 +3252,7 @@ public class GameController : MonoBehaviour
         rt.position = targetWorldPos;
         rt.localScale = Vector3.one * 1.35f;
         card.transform.SetParent(_centerCardArea, true);
+        EnsureCenterCardOnTop(card);
     }
 
     private IEnumerator AnimateCardToDisplayArea(RectTransform cardRt)
@@ -3273,6 +3289,7 @@ public class GameController : MonoBehaviour
         cardRt.localScale = targetScale;
         cardRt.localRotation = Quaternion.identity;
         cg.alpha = 1f;
+        EnsureCenterCardOnTop(cardRt.gameObject);
     }
 
     private void StripInteractiveComponents(GameObject go)
@@ -3285,6 +3302,41 @@ public class GameController : MonoBehaviour
         if (draggable != null) Destroy(draggable);
         var btn = go.GetComponent<Button>();
         if (btn != null) Destroy(btn);
+        var shadow = go.transform.Find("Shadow");
+        if (shadow != null) Destroy(shadow.gameObject);
+    }
+
+    private void EnsureCenterCardOnTop(GameObject go)
+    {
+        if (go == null || _centerCardArea == null) return;
+        var cardCanvas = go.GetComponent<Canvas>();
+        if (cardCanvas == null)
+            cardCanvas = go.AddComponent<Canvas>();
+        cardCanvas.overrideSorting = true;
+        int count = _centerCardArea.childCount;
+        cardCanvas.sortingOrder = _centerCardSortBase + count;
+        if (go.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
+            go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+    }
+
+    private void EnsurePanelCanvasTop(GameObject panel, int sortOrder)
+    {
+        if (panel == null) return;
+        var panelCanvas = panel.GetComponent<Canvas>();
+        if (panelCanvas == null)
+            panelCanvas = panel.AddComponent<Canvas>();
+        panelCanvas.overrideSorting = true;
+        panelCanvas.sortingOrder = sortOrder;
+        if (panel.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
+            panel.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+    }
+
+    private static void RemovePanelCanvas(GameObject panel)
+    {
+        if (panel == null) return;
+        var canvas = panel.GetComponent<Canvas>();
+        if (canvas != null && canvas.overrideSorting)
+            Destroy(canvas);
     }
 
     private void ClearCenterCard()
@@ -3739,6 +3791,7 @@ public class GameController : MonoBehaviour
                             StripInteractiveComponents(respondGo);
                             ApplyCardSprite(respondGo, cardId);
                             respondGo.transform.SetAsLastSibling();
+                            EnsureCenterCardOnTop(respondGo);
                             var cg = respondGo.GetComponent<CanvasGroup>();
                             if (cg == null) cg = respondGo.AddComponent<CanvasGroup>();
                             cg.alpha = 0f;
@@ -4117,6 +4170,7 @@ public class GameController : MonoBehaviour
         }
 
         _choicePanel.SetActive(true);
+        EnsurePanelCanvasTop(_choicePanel, 200);
         var panelRt = (RectTransform)_choicePanel.transform;
         panelRt.anchorMin = new Vector2(0.5f, 0.5f);
         panelRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -4251,6 +4305,7 @@ public class GameController : MonoBehaviour
         }
 
         _choicePanel.SetActive(true);
+        EnsurePanelCanvasTop(_choicePanel, 200);
         var panelRt = (RectTransform)_choicePanel.transform;
         panelRt.anchorMin = new Vector2(0.5f, 0.5f);
         panelRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -4397,6 +4452,7 @@ public class GameController : MonoBehaviour
         }
 
         _choicePanel.SetActive(true);
+        EnsurePanelCanvasTop(_choicePanel, 200);
         var panelRt = (RectTransform)_choicePanel.transform;
         panelRt.anchorMin = new Vector2(0.5f, 0.5f);
         panelRt.anchorMax = new Vector2(0.5f, 0.5f);

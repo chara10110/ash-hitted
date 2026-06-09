@@ -65,7 +65,7 @@ public class NetworkMessage
     public const string TYPE_INITIAL_SELECT_OPPONENT_DONE = "initial_select_opponent_done";
     public const string TYPE_IRON_CONFIG = "iron_config";
     public const string TYPE_IRON_CONFIG_LOAD = "iron_config_load";
-    public const string TYPE_IRON_CONFIG_DATA = "iron_config_data";
+    public const string TYPE_IRON_CONFIGS_DATA = "iron_configs_data";
 
     public string type;
     public string account;
@@ -87,6 +87,7 @@ public class NetworkMessage
     public int situation;
     public bool isRejoin;
     public int opponentHandCount;
+    public string ironConfigsData;
 
     public int gameId;
     public int cardId;

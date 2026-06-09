@@ -160,4 +160,14 @@ public static class UIHelper
         if (button.GetComponent<UIButtonFeedback>() == null)
             button.gameObject.AddComponent<UIButtonFeedback>();
     }
+
+    public static void ApplyButtonEdgeHighlight(Button button, RectTransform iconRt = null)
+    {
+        if (button == null) return;
+        var highlight = button.GetComponent<ButtonEdgeHighlight>();
+        if (highlight == null)
+            highlight = button.gameObject.AddComponent<ButtonEdgeHighlight>();
+        if (iconRt != null)
+            highlight.SetTargetIcon(iconRt);
+    }
 }

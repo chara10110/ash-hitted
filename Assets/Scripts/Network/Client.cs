@@ -40,7 +40,7 @@ public class Client : MainThreadDispatcher
     public event Action<int> OnRejoinDetected;
     public event Action<bool, string> OnNameChangeResult;
     public event Action<InitialSelectConfirmInfo> OnInitialSelectConfirm;
-    public event Action<IronConfig> OnIronConfigData;
+    public event Action<IronConfigsData> OnIronConfigsData;
     public event Action<int> OnInitialSelectOpponentDone;
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
@@ -59,6 +59,7 @@ public class Client : MainThreadDispatcher
     public bool IsLoggedIn { get; private set; }
     public int PlayerId { get; private set; }
     public string PlayerName { get; private set; }
+    public List<IronConfig> IronConfigs { get; private set; }
 
     private Dictionary<string, Action<NetworkMessage>> _messageHandlers;
 
@@ -130,7 +131,7 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_CHANGE_NAME_RESULT, HandleChangeNameResult },
                 { NetworkMessage.TYPE_INITIAL_SELECT_CONFIRM, HandleInitialSelectConfirm },
                 { NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE, HandleInitialSelectOpponentDone },
-                { NetworkMessage.TYPE_IRON_CONFIG_DATA, HandleIronConfigData },
+                { NetworkMessage.TYPE_IRON_CONFIGS_DATA, HandleIronConfigsData },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -395,6 +396,22 @@ public class Client : MainThreadDispatcher
             PlayerId = message.playerId;
             PlayerName = message.playerName;
             IsLoggedIn = true;
+
+            IronConfigs = new List<IronConfig> { null, null, null, null };
+            if (!string.IsNullOrEmpty(message.ironConfigsData))
+            {
+                try
+                {
+                    var data = JsonUtility.FromJson<IronConfigsData>(message.ironConfigsData);
+                    if (data?.configs != null)
+                    {
+                        IronConfigs = data.configs;
+                    }
+                }
+                catch { }
+            }
+            while (IronConfigs.Count < 4)
+                IronConfigs.Add(null);
         }
         EnqueueAction(() => OnLoginResult?.Invoke(message.success, message.playerId, message.playerName, message.msg));
     }
@@ -444,16 +461,16 @@ public class Client : MainThreadDispatcher
         EnqueueAction(() => OnInitialSelectOpponentDone?.Invoke(message.opponentHandCount));
     }
 
-    private void HandleIronConfigData(NetworkMessage message)
+    private void HandleIronConfigsData(NetworkMessage message)
     {
-        IronConfig config = null;
+        IronConfigsData data = null;
         if (!string.IsNullOrEmpty(message.data))
         {
-            try { config = JsonUtility.FromJson<IronConfig>(message.data); }
+            try { data = JsonUtility.FromJson<IronConfigsData>(message.data); }
             catch { }
         }
-        var captured = config;
-        EnqueueAction(() => OnIronConfigData?.Invoke(captured));
+        var captured = data;
+        EnqueueAction(() => OnIronConfigsData?.Invoke(captured));
     }
 
     private void HandleCreateRoomResult(NetworkMessage message)

@@ -10,7 +10,9 @@ public class MainPageController : MonoBehaviour
 
     [Header("页面入口按钮")]
     [SerializeField] private Button _enterLobbyButton;
+    [SerializeField] private RectTransform _enterLobbyIcon;
     [SerializeField] private Button _backButton;
+    [SerializeField] private RectTransform _backIcon;
 
     [Header("下一页面(大厅)")]
     [SerializeField] private GameObject _lobbyPage;
@@ -18,6 +20,11 @@ public class MainPageController : MonoBehaviour
     [Header("配置页面(Iron)")]
     [SerializeField] private GameObject _ironPage;
     [SerializeField] private Button _enterIronButton;
+    [SerializeField] private RectTransform _enterIronIcon;
+
+    [Header("图鉴按钮")]
+    [SerializeField] private Button _codexButton;
+    [SerializeField] private RectTransform _codexIcon;
 
     [Header("返回开始页")]
     [SerializeField] private StartPageController _startPageController;
@@ -33,6 +40,17 @@ public class MainPageController : MonoBehaviour
 
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
+
+    [Header("背景光照")]
+    [SerializeField] private UIBackgroundLighting _backgroundLighting;
+    [SerializeField] private Image _backgroundImage;
+    [SerializeField] private FlowMapBackground _flowMapBackground;
+
+    [Header("流场背景")]
+    [SerializeField] private Texture2D _flowMapTexture;
+    [SerializeField] private float _flowSpeed = 0.8f;
+    [SerializeField] private float _flowStrength = 0.10f;
+    [SerializeField] private bool _useTestPattern = true;
 
     [Header("昵称")]
     [SerializeField] private TMP_Text _nicknameText;
@@ -79,6 +97,10 @@ public class MainPageController : MonoBehaviour
             _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
         }
 
+        EnsureBackgroundLighting();
+
+        EnsureFlowMapBackground();
+
         BindButtons();
         ApplyStyles();
 
@@ -89,8 +111,14 @@ public class MainPageController : MonoBehaviour
     {
         UIHelper.ApplyButtonFeedback(_enterLobbyButton);
         UIHelper.ApplyButtonFeedback(_backButton);
+        UIHelper.ApplyButtonFeedback(_codexButton);
         UIHelper.ApplyButtonFeedback(_settingsButton);
         UIHelper.ApplyButtonFeedback(_enterIronButton);
+
+        UIHelper.ApplyButtonEdgeHighlight(_enterLobbyButton, _enterLobbyIcon);
+        UIHelper.ApplyButtonEdgeHighlight(_backButton, _backIcon);
+        UIHelper.ApplyButtonEdgeHighlight(_codexButton, _codexIcon);
+        UIHelper.ApplyButtonEdgeHighlight(_enterIronButton, _enterIronIcon);
 
         if (_settingsPanel != null)
         {
@@ -99,9 +127,100 @@ public class MainPageController : MonoBehaviour
         }
     }
 
+    private void EnsureBackgroundLighting()
+    {
+        if (_backgroundLighting != null) return;
+
+        var existing = GetComponentInChildren<UIBackgroundLighting>(true);
+        if (existing != null)
+        {
+            _backgroundLighting = existing;
+            return;
+        }
+
+        var canvas = GetComponentInChildren<Canvas>();
+        var parent = canvas != null ? canvas.transform : transform;
+
+        var lightingGo = new GameObject("BackgroundLighting");
+        var lightingRt = lightingGo.AddComponent<RectTransform>();
+        lightingRt.anchorMin = Vector2.zero;
+        lightingRt.anchorMax = Vector2.one;
+        lightingRt.offsetMin = Vector2.zero;
+        lightingRt.offsetMax = Vector2.zero;
+        lightingGo.transform.SetParent(parent, false);
+
+        if (_backgroundImage != null && _backgroundImage.transform.parent == parent)
+        {
+            lightingGo.transform.SetSiblingIndex(_backgroundImage.transform.GetSiblingIndex() + 1);
+        }
+
+        _backgroundLighting = lightingGo.AddComponent<UIBackgroundLighting>();
+    }
+
+    private void EnsureFlowMapBackground()
+    {
+        if (_flowMapBackground != null) return;
+        if (_backgroundImage == null) return;
+        if (!_backgroundImage) return;
+
+        var bgGo = new GameObject("FlowMapLayer");
+        var bgRt = bgGo.AddComponent<RectTransform>();
+
+        var imgRt = _backgroundImage.rectTransform;
+        bgRt.anchorMin = imgRt.anchorMin;
+        bgRt.anchorMax = imgRt.anchorMax;
+        bgRt.pivot = imgRt.pivot;
+        bgRt.anchoredPosition = imgRt.anchoredPosition;
+        bgRt.sizeDelta = imgRt.sizeDelta;
+        bgRt.localScale = imgRt.localScale;
+        bgRt.localRotation = imgRt.localRotation;
+
+        bgGo.transform.SetParent(imgRt.parent, false);
+        bgGo.transform.SetSiblingIndex(imgRt.GetSiblingIndex() + 1);
+
+        var rawImage = bgGo.AddComponent<RawImage>();
+        rawImage.raycastTarget = false;
+
+        var sprite = _backgroundImage.sprite;
+        if (sprite != null && sprite.texture != null)
+        {
+            rawImage.texture = sprite.texture;
+
+            var tex = sprite.texture;
+            var spriteRect = sprite.rect;
+            rawImage.uvRect = new Rect(
+                spriteRect.x / tex.width,
+                spriteRect.y / tex.height,
+                spriteRect.width / tex.width,
+                spriteRect.height / tex.height
+            );
+        }
+
+        _flowMapBackground = bgGo.AddComponent<FlowMapBackground>();
+        _flowMapBackground.FlowSpeed = _flowSpeed;
+        _flowMapBackground.FlowStrength = _flowStrength;
+        _flowMapBackground.UseTestPattern = _useTestPattern;
+
+        if (_flowMapTexture != null)
+            _flowMapBackground.FlowMap = _flowMapTexture;
+
+        Debug.Log("[MainPage] FlowMapLayer 已创建, 流场图="
+            + (_flowMapTexture != null ? _flowMapTexture.name : "无(中性灰)"));
+    }
+
     private void OnDisable()
     {
         if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
+    }
+
+    private void OnValidate()
+    {
+        if (_flowMapBackground == null) return;
+        _flowMapBackground.FlowSpeed = _flowSpeed;
+        _flowMapBackground.FlowStrength = _flowStrength;
+        _flowMapBackground.UseTestPattern = _useTestPattern;
+        if (_flowMapTexture != null)
+            _flowMapBackground.FlowMap = _flowMapTexture;
     }
 
     private void BindButtons()
@@ -115,6 +234,11 @@ public class MainPageController : MonoBehaviour
         {
             _backButton.onClick.RemoveAllListeners();
             _backButton.onClick.AddListener(OnBackClick);
+        }
+        if (_codexButton != null)
+        {
+            _codexButton.onClick.RemoveAllListeners();
+            _codexButton.onClick.AddListener(OpenCodex);
         }
         if (_settingsButton != null)
         {
@@ -174,10 +298,6 @@ public class MainPageController : MonoBehaviour
     {
         if (_ironPage != null)
         {
-            var canvas = GetComponentInChildren<Canvas>();
-            if (canvas != null) canvas.gameObject.SetActive(false);
-            _ironPage.SetActive(true);
-
             var ironCtrl = _ironPage.GetComponentInChildren<IronPageController>(true);
             if (ironCtrl != null)
             {
@@ -191,6 +311,10 @@ public class MainPageController : MonoBehaviour
                 if (clientField != null)
                     clientField.SetValue(ironCtrl, _client);
             }
+
+            var canvas = GetComponentInChildren<Canvas>();
+            if (canvas != null) canvas.gameObject.SetActive(false);
+            _ironPage.SetActive(true);
         }
         else
         {

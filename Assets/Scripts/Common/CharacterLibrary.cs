@@ -32,6 +32,19 @@ public class IronConfig
     public List<int> selectedPassiveIndices;
 }
 
+[Serializable]
+public class IronConfigSaveData
+{
+    public int slotIndex;
+    public IronConfig config;
+}
+
+[Serializable]
+public class IronConfigsData
+{
+    public List<IronConfig> configs;
+}
+
 public static class CharacterLibrary
 {
     public const string CHARACTER_WIND_ALLEY_GUARD = "wind_alley_guard";

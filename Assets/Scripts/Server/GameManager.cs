@@ -140,7 +140,12 @@ public class GameManager
 
         try
         {
-            var config = JsonUtility.FromJson<IronConfig>(message.data);
+            var saveData = JsonUtility.FromJson<IronConfigSaveData>(message.data);
+            var config = saveData?.config;
+            int slotIndex = saveData != null ? saveData.slotIndex : 0;
+            if (slotIndex < 0) slotIndex = 0;
+            if (slotIndex > 3) slotIndex = 3;
+
             if (config != null && !string.IsNullOrEmpty(config.characterId))
             {
                 if (config.selectedCardIds == null || config.selectedCardIds.Count != 3)
@@ -166,9 +171,9 @@ public class GameManager
                 var account = _server.AccountManager.GetAccount(connection.AccountName);
                 if (account != null)
                 {
-                    account.ironConfig = config;
+                    account.ironConfigs[slotIndex] = config;
                     _server.AccountManager.SaveToFile();
-                    Debug.Log($"[GameManager] Player {connection.AccountName} saved iron config: {config.characterId}");
+                    Debug.Log($"[GameManager] Player {connection.AccountName} saved iron config slot {slotIndex}: {config.characterId}");
                 }
             }
         }
@@ -189,11 +194,12 @@ public class GameManager
         }
 
         var account = _server.AccountManager.GetAccount(connection.AccountName);
-        var configJson = account?.ironConfig != null ? JsonUtility.ToJson(account.ironConfig) : "";
+        var configsData = new IronConfigsData { configs = account?.ironConfigs ?? new List<IronConfig>() };
+        var configJson = JsonUtility.ToJson(configsData);
 
         var reply = new NetworkMessage
         {
-            type = NetworkMessage.TYPE_IRON_CONFIG_DATA,
+            type = NetworkMessage.TYPE_IRON_CONFIGS_DATA,
             data = configJson
         };
         connection.Send(JsonUtility.ToJson(reply));
@@ -254,8 +260,11 @@ public class GameManager
         var accountA = _server.AccountManager.GetAccountById(playerAId);
         var accountB = _server.AccountManager.GetAccountById(playerBId);
 
+        IronConfig configA = accountA?.ironConfigs != null && accountA.ironConfigs.Count > 0 ? accountA.ironConfigs[0] : null;
+        IronConfig configB = accountB?.ironConfigs != null && accountB.ironConfigs.Count > 0 ? accountB.ironConfigs[0] : null;
+
         GameLogic.InitializeGame(state, playerAId, playerAName, playerBId, playerBName,
-            accountA?.ironConfig, accountB?.ironConfig);
+            configA, configB);
 
         lock (_lock)
         {

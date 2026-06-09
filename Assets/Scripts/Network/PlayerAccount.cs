@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 [Serializable]
 public class PlayerAccount
@@ -7,7 +8,7 @@ public class PlayerAccount
     public string password;
     public int playerId;
     public string playerName;
-    public IronConfig ironConfig;
+    public List<IronConfig> ironConfigs;
 
     public PlayerAccount(string account, string password, int playerId, string playerName = null)
     {
@@ -15,5 +16,6 @@ public class PlayerAccount
         this.password = password;
         this.playerId = playerId;
         this.playerName = string.IsNullOrEmpty(playerName) ? account : playerName;
+        this.ironConfigs = new List<IronConfig> { null, null, null, null };
     }
 }

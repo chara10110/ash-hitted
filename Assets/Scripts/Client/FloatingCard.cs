@@ -69,6 +69,10 @@ public class FloatingCard : MonoBehaviour
         _phaseOffset = Random.Range(0f, _floatPeriod);
     }
 
+    private static Sprite _cachedSoftShadowSprite;
+    private static float _cachedSoftShadowCardW;
+    private static float _cachedSoftShadowCardH;
+
     private void FindOrCreateShadow()
     {
         _shadowGo = transform.Find("Shadow")?.gameObject;
@@ -80,6 +84,10 @@ public class FloatingCard : MonoBehaviour
             {
                 _shadowImage.raycastTarget = false;
                 _shadowBaseColor = _shadowImage.color;
+                float cardW = _rectTransform.sizeDelta.x;
+                float cardH = _rectTransform.sizeDelta.y;
+                if (cardW > 1f && cardH > 1f)
+                    _shadowImage.sprite = GetSoftShadowSprite(cardW, cardH);
             }
             FixShadowSorting();
             return;
@@ -95,9 +103,76 @@ public class FloatingCard : MonoBehaviour
             {
                 _shadowImage.raycastTarget = false;
                 _shadowBaseColor = _shadowImage.color;
+                float cardW = _rectTransform.sizeDelta.x;
+                float cardH = _rectTransform.sizeDelta.y;
+                if (cardW > 1f && cardH > 1f)
+                    _shadowImage.sprite = GetSoftShadowSprite(cardW, cardH);
             }
             FixShadowSorting();
         }
+    }
+
+    private Sprite GetSoftShadowSprite(float cardW, float cardH)
+    {
+        float targetW = Mathf.Round(cardW);
+        float targetH = Mathf.Round(cardH);
+        if (_cachedSoftShadowSprite != null && Mathf.Approximately(_cachedSoftShadowCardW, targetW) && Mathf.Approximately(_cachedSoftShadowCardH, targetH))
+            return _cachedSoftShadowSprite;
+
+        int texSize = 256;
+        var tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+
+        float hs = (texSize - 1) * 0.5f;
+
+        float hashVal = (gameObject.GetInstanceID() & 0xFF) / 255f;
+        float blurBase = 0.28f;
+        float blurVariation = hashVal * 0.18f;
+        float blurNorm = blurBase + blurVariation;
+
+        float aspectRatio = Mathf.Max(cardW, cardH) > 0f ? cardH / cardW : 1.3f;
+        float hw = hs * 0.72f;
+        float hh = hw * aspectRatio;
+
+        Color[] pixels = new Color[texSize * texSize];
+
+        for (int py = 0; py < texSize; py++)
+        {
+            for (int px = 0; px < texSize; px++)
+            {
+                float fx = px - hs;
+                float fy = py - hs;
+                float ax = Mathf.Abs(fx);
+                float ay = Mathf.Abs(fy);
+                float dx = ax - hw;
+                float dy = ay - hh;
+                float edgeDist = Mathf.Max(dx, dy);
+
+                float blurPx = blurNorm * hs;
+                float a;
+                if (edgeDist <= -blurPx * 0.5f)
+                    a = 1f;
+                else if (edgeDist >= blurPx * 0.5f)
+                    a = 0f;
+                else
+                {
+                    float t = (edgeDist + blurPx * 0.5f) / blurPx;
+                    t = Mathf.Clamp01(t);
+                    a = 1f - t * t * (3f - 2f * t);
+                }
+
+                pixels[py * texSize + px] = new Color(0f, 0f, 0f, a);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+
+        _cachedSoftShadowSprite = Sprite.Create(tex, new Rect(0, 0, texSize, texSize), new Vector2(0.5f, 0.5f));
+        _cachedSoftShadowCardW = targetW;
+        _cachedSoftShadowCardH = targetH;
+        return _cachedSoftShadowSprite;
     }
 
     private void FixShadowSorting()
@@ -576,6 +651,11 @@ public class FloatingCard : MonoBehaviour
     {
         SetPlayableGlow(false);
         DestroyBorderGlow();
+        if (_shadowGo != null)
+            Destroy(_shadowGo);
+        _shadowGo = null;
+        _shadowRect = null;
+        _shadowImage = null;
         Paused = true;
     }
 }

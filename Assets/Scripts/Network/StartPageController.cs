@@ -892,11 +892,21 @@ public class StartPageController : MonoBehaviour
 
     private IEnumerator ShowPopupAnimated(GameObject popup)
     {
-        yield return UIAnimationHelper.FadeInPanel(popup);
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopIn(rt, 0.25f);
+        else
+            yield return UIAnimationHelper.FadeInPanel(popup);
     }
 
     private IEnumerator HidePopupAnimated(GameObject popup)
     {
-        yield return UIAnimationHelper.FadeOutPanel(popup);
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopOut(rt, 0.2f);
+        else
+            yield return UIAnimationHelper.FadeOutPanel(popup);
     }
 }

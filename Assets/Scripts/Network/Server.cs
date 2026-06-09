@@ -253,13 +253,15 @@ public partial class Server : MainThreadDispatcher
 
         if (success)
         {
+            var configsData = new IronConfigsData { configs = playerAccount.ironConfigs ?? new List<IronConfig>() };
             var reply = new NetworkMessage
             {
                 type = NetworkMessage.TYPE_LOGIN_RESULT,
                 success = true,
                 msg = "登录成功",
                 playerId = playerAccount.playerId,
-                playerName = playerAccount.playerName
+                playerName = playerAccount.playerName,
+                ironConfigsData = JsonUtility.ToJson(configsData)
             };
             connection.Send(JsonUtility.ToJson(reply));
 

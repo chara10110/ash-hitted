@@ -183,6 +183,11 @@ public class AccountManager
 
             foreach (var acc in wrapper.accounts)
             {
+                if (acc.ironConfigs == null || acc.ironConfigs.Count == 0)
+                    acc.ironConfigs = new List<IronConfig> { null, null, null, null };
+                while (acc.ironConfigs.Count < 4)
+                    acc.ironConfigs.Add(null);
+
                 _accounts[acc.account] = acc;
                 _idToAccount[acc.playerId] = acc;
                 if (acc.playerId >= _nextPlayerId)
