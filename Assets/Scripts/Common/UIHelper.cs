@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 public static class UIHelper
 {
@@ -154,11 +155,13 @@ public static class UIHelper
         layout.spacing = UIStyleConfig.MediumSpacing;
     }
 
-    public static void ApplyButtonFeedback(Button button)
+    public static UIButtonFeedback ApplyButtonFeedback(Button button)
     {
-        if (button == null) return;
-        if (button.GetComponent<UIButtonFeedback>() == null)
-            button.gameObject.AddComponent<UIButtonFeedback>();
+        if (button == null) return null;
+        var feedback = button.GetComponent<UIButtonFeedback>();
+        if (feedback == null)
+            feedback = button.gameObject.AddComponent<UIButtonFeedback>();
+        return feedback;
     }
 
     public static void ApplyButtonEdgeHighlight(Button button, RectTransform iconRt = null)
@@ -169,5 +172,59 @@ public static class UIHelper
             highlight = button.gameObject.AddComponent<ButtonEdgeHighlight>();
         if (iconRt != null)
             highlight.SetTargetIcon(iconRt);
+    }
+
+    public static Button CreateExitButton(RectTransform parent)
+    {
+        if (parent == null) return null;
+
+        var btnGo = new GameObject("ExitButton");
+        btnGo.transform.SetParent(parent, false);
+
+        var btnRt = btnGo.AddComponent<RectTransform>();
+        btnRt.anchorMin = new Vector2(0.5f, 0.5f);
+        btnRt.anchorMax = new Vector2(0.5f, 0.5f);
+        btnRt.pivot = new Vector2(0.5f, 0.5f);
+        btnRt.sizeDelta = new Vector2(200, 50);
+
+        btnGo.AddComponent<CanvasRenderer>();
+
+        var btnImg = btnGo.AddComponent<Image>();
+        btnImg.color = UIStyleConfig.DangerColor;
+
+        var button = btnGo.AddComponent<Button>();
+        var colors = button.colors;
+        colors.normalColor = UIStyleConfig.DangerColor;
+        colors.highlightedColor = new Color(0.85f, 0.3f, 0.3f, 1f);
+        colors.pressedColor = new Color(0.7f, 0.2f, 0.2f, 1f);
+        colors.disabledColor = UIStyleConfig.DisabledColor;
+        button.colors = colors;
+
+        var textGo = new GameObject("Text");
+        textGo.transform.SetParent(btnGo.transform, false);
+
+        var textRt = textGo.AddComponent<RectTransform>();
+        textRt.anchorMin = Vector2.zero;
+        textRt.anchorMax = Vector2.one;
+        textRt.sizeDelta = Vector2.zero;
+
+        textGo.AddComponent<CanvasRenderer>();
+
+        var text = textGo.AddComponent<TextMeshProUGUI>();
+        text.text = "退出游戏";
+        text.fontSize = 24;
+        text.color = Color.white;
+        text.alignment = TextAlignmentOptions.Center;
+
+        button.onClick.AddListener(() =>
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        });
+
+        return button;
     }
 }

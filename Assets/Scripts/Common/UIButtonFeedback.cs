@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using System.Collections;
+using System.Collections.Generic;
 
 public class UIButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
 {
@@ -14,6 +15,17 @@ public class UIButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExi
     private Coroutine _scaleCoroutine;
     private bool _isHovered;
     private bool _isPressed;
+    private readonly List<Transform> _excludedChildren = new List<Transform>();
+    private readonly List<Vector3> _excludedOriginalScales = new List<Vector3>();
+
+    public void ExcludeFromScale(Transform child)
+    {
+        if (child == null) return;
+        for (int i = 0; i < _excludedChildren.Count; i++)
+            if (_excludedChildren[i] == child) return;
+        _excludedChildren.Add(child);
+        _excludedOriginalScales.Add(child.localScale);
+    }
 
     private void Awake()
     {
@@ -65,10 +77,37 @@ public class UIButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExi
         {
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / _animDuration));
-            transform.localScale = Vector3.Lerp(start, target, t);
+            Vector3 current = Vector3.Lerp(start, target, t);
+            transform.localScale = current;
+            SyncExcludedChildren(current.x);
             yield return null;
         }
         transform.localScale = target;
+        SyncExcludedChildren(targetScale);
+    }
+
+    private void SyncExcludedChildren(float parentScale)
+    {
+        if (_excludedChildren.Count == 0) return;
+        for (int i = _excludedChildren.Count - 1; i >= 0; i--)
+        {
+            if (_excludedChildren[i] != null)
+                _excludedChildren[i].localScale = _excludedOriginalScales[i] / parentScale;
+            else
+            {
+                _excludedChildren.RemoveAt(i);
+                _excludedOriginalScales.RemoveAt(i);
+            }
+        }
+    }
+
+    private void ResetExcludedChildren()
+    {
+        for (int i = 0; i < _excludedChildren.Count; i++)
+        {
+            if (_excludedChildren[i] != null)
+                _excludedChildren[i].localScale = _excludedOriginalScales[i];
+        }
     }
 
     private void OnDisable()
@@ -76,6 +115,7 @@ public class UIButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExi
         _isHovered = false;
         _isPressed = false;
         transform.localScale = Vector3.one;
+        ResetExcludedChildren();
         if (_scaleCoroutine != null)
         {
             StopCoroutine(_scaleCoroutine);

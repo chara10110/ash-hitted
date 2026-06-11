@@ -126,6 +126,9 @@ public class GameManager
             case NetworkMessage.TYPE_IRON_CONFIG_LOAD:
                 HandleIronConfigLoad(connection, message);
                 break;
+            case NetworkMessage.TYPE_CONFIG_INDEX_SELECT:
+                HandleConfigIndexSelect(connection, message);
+                break;
         }
     }
 
@@ -171,7 +174,10 @@ public class GameManager
                 var account = _server.AccountManager.GetAccount(connection.AccountName);
                 if (account != null)
                 {
+                    while (account.ironConfigs.Count <= slotIndex)
+                        account.ironConfigs.Add(null);
                     account.ironConfigs[slotIndex] = config;
+                    account.lastSelectedConfigIndex = slotIndex;
                     _server.AccountManager.SaveToFile();
                     Debug.Log($"[GameManager] Player {connection.AccountName} saved iron config slot {slotIndex}: {config.characterId}");
                 }
@@ -203,6 +209,28 @@ public class GameManager
             data = configJson
         };
         connection.Send(JsonUtility.ToJson(reply));
+
+        SendAck(connection, message.seq);
+    }
+
+    private void HandleConfigIndexSelect(Server.ClientConnection connection, NetworkMessage message)
+    {
+        if (!connection.IsLoggedIn)
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        int index = message.lastSelectedConfigIndex;
+        if (index < 0) index = 0;
+        if (index > 3) index = 3;
+
+        var account = _server.AccountManager.GetAccount(connection.AccountName);
+        if (account != null)
+        {
+            account.lastSelectedConfigIndex = index;
+            _server.AccountManager.SaveToFile();
+        }
 
         SendAck(connection, message.seq);
     }
@@ -260,8 +288,12 @@ public class GameManager
         var accountA = _server.AccountManager.GetAccountById(playerAId);
         var accountB = _server.AccountManager.GetAccountById(playerBId);
 
-        IronConfig configA = accountA?.ironConfigs != null && accountA.ironConfigs.Count > 0 ? accountA.ironConfigs[0] : null;
-        IronConfig configB = accountB?.ironConfigs != null && accountB.ironConfigs.Count > 0 ? accountB.ironConfigs[0] : null;
+        IronConfig configA = accountA?.ironConfigs != null && accountA.ironConfigs.Count > 0
+            ? accountA.ironConfigs[Mathf.Clamp(accountA.lastSelectedConfigIndex, 0, accountA.ironConfigs.Count - 1)]
+            : null;
+        IronConfig configB = accountB?.ironConfigs != null && accountB.ironConfigs.Count > 0
+            ? accountB.ironConfigs[Mathf.Clamp(accountB.lastSelectedConfigIndex, 0, accountB.ironConfigs.Count - 1)]
+            : null;
 
         GameLogic.InitializeGame(state, playerAId, playerAName, playerBId, playerBName,
             configA, configB);
@@ -711,7 +743,8 @@ public class GameManager
 
         TrimProcessedSeqs(connection.Id);
 
-        int newSituation = GameLogic.CheckAndAdvanceSituation(state, connection.PlayerId);
+        int newSituation = state.lastSituationChange;
+        state.lastSituationChange = -1;
 
         if (state.phase == GamePhase.Ended)
         {
@@ -751,7 +784,8 @@ public class GameManager
     {
         var currentPlayer = state.GetPlayer(state.currentTurnPlayerId);
         bool hasCards = currentPlayer != null && currentPlayer.handCardIds != null && currentPlayer.handCardIds.Count > 0;
-        if (currentPlayer != null && currentPlayer.playCount <= 0 && hasCards && CancelSystem.HasCancelInHand(currentPlayer, state))
+        if (currentPlayer != null && currentPlayer.playCount <= 0 && hasCards
+            && (CancelSystem.HasCancelInHand(currentPlayer, state) || GameLogic.HasInstantCard(state, currentPlayer)))
         {
             var playCardReqMsg = new NetworkMessage
             {
@@ -1322,7 +1356,8 @@ public class GameManager
             playerB = PlayerStateToData(state.playerB, targetPlayerId, state),
             fieldCardId = state.fieldCardId,
             startlingDanceNotification = state.startlingDanceNotification,
-            currentSituation = state.currentSituation
+            currentSituation = state.currentSituation,
+            turnNumber = state.turnNumber
         };
         return JsonUtility.ToJson(data);
     }
@@ -1379,6 +1414,7 @@ public class GameManager
         {
             playerId = player.playerId,
             playerName = player.playerName,
+            characterId = player.characterId,
             hp = player.hp,
             maxHp = player.maxHp,
             handCardCount = player.handCardIds?.Count ?? 0,
@@ -2049,6 +2085,7 @@ public class GameManager
         public int fieldCardId;
         public string startlingDanceNotification;
         public int currentSituation;
+        public int turnNumber;
     }
 
     [Serializable]
@@ -2056,6 +2093,7 @@ public class GameManager
     {
         public int playerId;
         public string playerName;
+        public string characterId;
         public int hp;
         public int maxHp;
         public int handCardCount;

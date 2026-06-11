@@ -220,6 +220,12 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_CHANGE_NAME:
                 HandleChangeName(connection, message);
                 break;
+                case NetworkMessage.TYPE_READY:
+                HandleReady(connection, true);
+                break;
+                case NetworkMessage.TYPE_UNREADY:
+                HandleReady(connection, false);
+                break;
             }
         }
         catch (System.Exception ex)
@@ -261,7 +267,8 @@ public partial class Server : MainThreadDispatcher
                 msg = "登录成功",
                 playerId = playerAccount.playerId,
                 playerName = playerAccount.playerName,
-                ironConfigsData = JsonUtility.ToJson(configsData)
+                ironConfigsData = JsonUtility.ToJson(configsData),
+                lastSelectedConfigIndex = playerAccount.lastSelectedConfigIndex
             };
             connection.Send(JsonUtility.ToJson(reply));
 
@@ -305,6 +312,35 @@ public partial class Server : MainThreadDispatcher
             msg = success ? "昵称修改成功" : error
         };
         connection.Send(JsonUtility.ToJson(result));
+    }
+
+    private void HandleReady(ClientConnection connection, bool ready)
+    {
+        if (!connection.IsLoggedIn || !connection.HasRoomId) return;
+
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(connection.RoomId, out var room)) return;
+            room.SetReady(connection.AccountName, ready);
+            BroadcastReadyStatus(room);
+        }
+    }
+
+    private void BroadcastReadyStatus(Room room)
+    {
+        var status = room.GetReadyStatus();
+        var data = new ReadyStatusData
+        {
+            playerNames = new List<string>(status.Keys),
+            readyStates = new List<bool>(status.Values)
+        };
+
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_READY_STATUS,
+            data = JsonUtility.ToJson(data)
+        };
+        room.SendToPlayers(JsonUtility.ToJson(msg));
     }
 
     private void HandleChat(ClientConnection connection, NetworkMessage message)
@@ -564,6 +600,7 @@ public partial class Server : MainThreadDispatcher
                         room.AssignNewHost();
                     }
                     BroadcastRoomUpdate(room);
+                    BroadcastReadyStatus(room);
                 }
             }
 

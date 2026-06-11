@@ -15,6 +15,7 @@ public class StartPageController : MonoBehaviour
     [Header("设置面板(展开/收起)")]
     [SerializeField] private Button _settingsButton;
     [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private Button _exitButton;
     [SerializeField] private float _expandDuration = 0.25f;
     [SerializeField] private GameObject _codexPrefab;
     private float _panelDefaultHeight;
@@ -227,7 +228,45 @@ public class StartPageController : MonoBehaviour
     private void BindSettingsButton()
     {
         if (_settingsButton == null || _settingsPanel == null) return;
+        _settingsButton.onClick.AddListener(AudioManager.PlayButtonClick);
         _settingsButton.onClick.AddListener(ToggleSettings);
+        BindSettingsToggles();
+    }
+
+    private void BindSettingsToggles()
+    {
+        if (_settingsPanel == null) return;
+        if (_settingsPanel.childCount >= 1)
+        {
+            var musicToggle = _settingsPanel.GetChild(0).GetComponent<Toggle>();
+            if (musicToggle != null)
+            {
+                musicToggle.isOn = AudioManager.IsBGMEnabled;
+                musicToggle.onValueChanged.AddListener(AudioManager.SetBGMEnabled);
+            }
+        }
+        if (_settingsPanel.childCount >= 2)
+        {
+            var fullscreenToggle = _settingsPanel.GetChild(1).GetComponent<Toggle>();
+            if (fullscreenToggle != null)
+            {
+                fullscreenToggle.isOn = AudioManager.IsFullscreen;
+                fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
+            }
+        }
+        if (_exitButton != null)
+        {
+            _exitButton.onClick.AddListener(QuitGame);
+        }
+    }
+
+    private void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     public void OpenCodex()
@@ -266,6 +305,7 @@ public class StartPageController : MonoBehaviour
     private void BindMoreOptionsButton()
     {
         if (_moreOptionsButton == null || _moreOptionsPanel == null) return;
+        _moreOptionsButton.onClick.AddListener(AudioManager.PlayButtonClick);
         _moreOptionsButton.onClick.AddListener(ToggleMoreOptions);
     }
 
@@ -566,9 +606,25 @@ public class StartPageController : MonoBehaviour
     private void ProceedToNextPage()
     {
         AudioManager.PlayMainMusic(AudioManager.SwitchDelay);
+
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoProceedToNextPage);
+            var mainPageCtrl = _nextPage != null ? _nextPage.GetComponent<MainPageController>() : null;
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                    var canvas = GetComponentInChildren<Canvas>();
+                    if (canvas != null) canvas.gameObject.SetActive(false);
+                },
+                waitUntilReady: () => mainPageCtrl != null && mainPageCtrl.IsReady,
+                setupAction: () =>
+                {
+                    if (_nextPage != null)
+                    {
+                        MainPageController.SetSharedClient(_loginController != null ? _loginController.Client : null);
+                        _nextPage.SetActive(true);
+                    }
+                });
         }
         else
         {
@@ -581,10 +637,8 @@ public class StartPageController : MonoBehaviour
         if (_nextPage != null)
         {
             AudioManager.PlayLobbyEnterSFX();
-            MainPageController.SetSharedClient(_loginController != null ? _loginController.Client : null);
             var canvas = GetComponentInChildren<Canvas>();
             if (canvas != null) canvas.gameObject.SetActive(false);
-            _nextPage.SetActive(true);
         }
         else
         {
@@ -842,8 +896,6 @@ public class StartPageController : MonoBehaviour
         StylePopup(_registerPopup);
         StylePopup(_loginPopup);
 
-        UIHelper.ApplyButtonFeedback(_settingsButton);
-        UIHelper.ApplyButtonFeedback(_moreOptionsButton);
         UIHelper.ApplyButtonFeedback(_networkButton);
         UIHelper.ApplyButtonFeedback(_networkSaveButton);
         UIHelper.ApplyButtonFeedback(_networkCloseButton);

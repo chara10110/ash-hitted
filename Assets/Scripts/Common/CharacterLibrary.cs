@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 [Serializable]
 public class PassiveOption
@@ -20,6 +21,7 @@ public class CharacterDef
 {
     public string characterId;
     public string characterName;
+    public string portraitPath;
     public List<int> cardPoolCardIds;
     public List<PassiveSlot> passiveSlots;
 }
@@ -48,6 +50,7 @@ public class IronConfigsData
 public static class CharacterLibrary
 {
     public const string CHARACTER_WIND_ALLEY_GUARD = "wind_alley_guard";
+    public const string CHARACTER_SU = "su";
 
     public const string PASSIVE_1A = "wa_passive_1a";
     public const string PASSIVE_1B = "wa_passive_1b";
@@ -59,23 +62,30 @@ public static class CharacterLibrary
     public const string PASSIVE_3B = "wa_passive_3b";
     public const string PASSIVE_3C = "wa_passive_3c";
 
+    public const string PASSIVE_SU_1A = "su_passive_1a";
+    public const string PASSIVE_SU_1B = "su_passive_1b";
+    public const string PASSIVE_SU_1C = "su_passive_1c";
+    public const string PASSIVE_SU_2A = "su_passive_2a";
+    public const string PASSIVE_SU_2B = "su_passive_2b";
+    public const string PASSIVE_SU_2C = "su_passive_2c";
+    public const string PASSIVE_SU_3A = "su_passive_3a";
+    public const string PASSIVE_SU_3B = "su_passive_3b";
+    public const string PASSIVE_SU_3C = "su_passive_3c";
+
     private static Dictionary<string, CharacterDef> _characters;
-    private static Dictionary<int, GameCard> _characterCards;
 
     private static void EnsureInitialized()
     {
         if (_characters != null) return;
 
-        _characterCards = new Dictionary<int, GameCard>();
         _characters = new Dictionary<string, CharacterDef>();
-
-        RegisterCharacterCards();
 
         var windAlleyGuard = new CharacterDef
         {
             characterId = CHARACTER_WIND_ALLEY_GUARD,
             characterName = "听风巷护卫",
-            cardPoolCardIds = new List<int> { 200, 201, 202, 203, 204, 205, 206, 207 },
+            portraitPath = "CharacterPortraits/wind_alley_guard",
+            cardPoolCardIds = new List<int> { 130, 131, 132, 133, 134, 135, 136, 137 },
             passiveSlots = new List<PassiveSlot>
             {
                 new PassiveSlot
@@ -112,122 +122,49 @@ public static class CharacterLibrary
         };
 
         _characters[windAlleyGuard.characterId] = windAlleyGuard;
-    }
 
-    private static void RegisterCharacterCards()
-    {
-        _characterCards[200] = new GameCard
+        var su = new CharacterDef
         {
-            cardId = 200,
-            cardName = "警戒线",
-            cardType = CardType.Skill,
-            effects = new List<CardEffect>(),
-            keyword = CardKeyword.Field,
-            keywordParam = "skill",
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "field", "character" }
-        };
-
-        _characterCards[201] = new GameCard
-        {
-            cardId = 201,
-            cardName = "听风之盾",
-            cardType = CardType.Spell,
-            effects = new List<CardEffect>
+            characterId = CHARACTER_SU,
+            characterName = "溯",
+            portraitPath = "CharacterPortraits/su",
+            cardPoolCardIds = new List<int> { 71, 58, 72, 79, 138, 139, 140, 141 },
+            passiveSlots = new List<PassiveSlot>
             {
-                new CardEffect { key = CardLibrary.KEY_SHIELD, value = 1 },
-                new CardEffect { key = "draw", value = 1 }
-            },
-            keyword = CardKeyword.Instant,
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "character" }
+                new PassiveSlot
+                {
+                    slotName = "被动槽1",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_SU_1A, description = "每阶段你的第一个回合开始时，将一张回溯置入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1B, description = "第二阶段你的牌无法被响应" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1C, description = "你在第一阶段受到的物理伤害-1" },
+                    }
+                },
+                new PassiveSlot
+                {
+                    slotName = "被动槽2",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_SU_2A, description = "你的响应牌造成的伤害+1" },
+                        new PassiveOption { passiveId = PASSIVE_SU_2B, description = "你的回溯具有瞬发" },
+                        new PassiveOption { passiveId = PASSIVE_SU_2C, description = "己方回合开始时回复1点生命值" },
+                    }
+                },
+                new PassiveSlot
+                {
+                    slotName = "被动槽3",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_SU_3A, description = "游戏开始时将一张无限剑制置入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_3B, description = "己方回合开始时，公示对方的一张牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_3C, description = "你在第二阶段造成的法伤+1" },
+                    }
+                },
+            }
         };
 
-        _characterCards[202] = new GameCard
-        {
-            cardId = 202,
-            cardName = "暴动镇压",
-            cardType = CardType.Action,
-            effects = new List<CardEffect>
-            {
-                new CardEffect { key = "clear_opponent_shield", value = 1 },
-                new CardEffect { key = "grant_shattered", value = 1 }
-            },
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "character" }
-        };
-
-        _characterCards[203] = new GameCard
-        {
-            cardId = 203,
-            cardName = "强制进攻",
-            cardType = CardType.Action,
-            effects = new List<CardEffect>
-            {
-                new CardEffect { key = CardLibrary.KEY_PHYSICAL_DAMAGE, value = 2 }
-            },
-            mustPlayFirst = true,
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "character" }
-        };
-
-        _characterCards[204] = new GameCard
-        {
-            cardId = 204,
-            cardName = "个人武装",
-            cardType = CardType.Skill,
-            effects = new List<CardEffect>
-            {
-                new CardEffect { key = "double_physical_damage", value = 1 }
-            },
-            deckCount = 0,
-            level = 2,
-            tags = new List<string> { "character" }
-        };
-
-        _characterCards[205] = new GameCard
-        {
-            cardId = 205,
-            cardName = "群殴",
-            cardType = CardType.Action,
-            effects = new List<CardEffect>
-            {
-                new CardEffect { key = "add_card_to_hand", value = 1 }
-            },
-            keyword = CardKeyword.Stance,
-            keywordParam = "3",
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "character" }
-        };
-
-        _characterCards[206] = new GameCard
-        {
-            cardId = 206,
-            cardName = "通缉",
-            cardType = CardType.Skill,
-            effects = new List<CardEffect>(),
-            grantBuffs = new List<PlayerBuff> { BuffDefs.CreateWanted() },
-            deckCount = 0,
-            level = 1,
-            tags = new List<string> { "character" }
-        };
-
-        _characterCards[207] = new GameCard
-        {
-            cardId = 207,
-            cardName = "允许交火",
-            cardType = CardType.Skill,
-            effects = new List<CardEffect>(),
-            grantBuffs = new List<PlayerBuff> { BuffDefs.CreateRiotSuppression() },
-            deckCount = 0,
-            level = 3,
-            tags = new List<string> { "character" }
-        };
+        _characters[su.characterId] = su;
     }
 
     public static List<CharacterDef> GetAllCharacters()
@@ -243,19 +180,6 @@ public static class CharacterLibrary
         return def;
     }
 
-    public static GameCard GetCharacterCardById(int cardId)
-    {
-        EnsureInitialized();
-        _characterCards.TryGetValue(cardId, out var card);
-        return card;
-    }
-
-    public static bool IsCharacterCard(int cardId)
-    {
-        EnsureInitialized();
-        return _characterCards.ContainsKey(cardId);
-    }
-
     public static bool IsCardInCharacterPool(string characterId, int cardId)
     {
         var def = GetCharacter(characterId);
@@ -268,6 +192,13 @@ public static class CharacterLibrary
         var def = GetCharacter(characterId);
         if (def == null) return new List<PassiveSlot>();
         return def.passiveSlots;
+    }
+
+    public static Sprite LoadPortraitSprite(string characterId)
+    {
+        var def = GetCharacter(characterId);
+        if (def == null || string.IsNullOrEmpty(def.portraitPath)) return null;
+        return Resources.Load<Sprite>(def.portraitPath);
     }
 
     public static List<string> GetActivePassiveIds(string characterId, List<int> selectedPassiveIndices)

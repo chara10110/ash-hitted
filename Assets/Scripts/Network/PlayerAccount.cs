@@ -9,6 +9,7 @@ public class PlayerAccount
     public int playerId;
     public string playerName;
     public List<IronConfig> ironConfigs;
+    public int lastSelectedConfigIndex;
 
     public PlayerAccount(string account, string password, int playerId, string playerName = null)
     {

@@ -191,6 +191,8 @@ public class HoverableCard : MonoBehaviour
                 _previewShown = true;
                 if (_cardImage != null && _cardImage.sprite != null)
                     OnPreviewShow?.Invoke(_cardImage.sprite);
+                else
+                    Debug.LogWarning($"[HoverableCard] preview suppressed: _cardImage={_cardImage != null}, sprite={_cardImage != null && _cardImage.sprite != null}, gameObject={name}");
             }
         }
     }

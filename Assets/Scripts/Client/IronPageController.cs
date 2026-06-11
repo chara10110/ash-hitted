@@ -278,6 +278,17 @@ public class IronPageController : MonoBehaviour
             if (label != null)
                 label.text = character.characterName;
 
+            var portraitSprite = CharacterLibrary.LoadPortraitSprite(character.characterId);
+            if (portraitSprite != null)
+            {
+                var image = go.GetComponent<Image>();
+                if (image != null)
+                {
+                    image.sprite = portraitSprite;
+                    image.preserveAspect = true;
+                }
+            }
+
             var capturedId = character.characterId;
             btn.onClick.AddListener(() => SelectCharacter(capturedId));
 
@@ -585,6 +596,7 @@ public class IronPageController : MonoBehaviour
                 data = JsonUtility.ToJson(saveData)
             };
             _client.Send(JsonUtility.ToJson(msg));
+            _client.SendConfigIndexSelect(_currentSlotIndex);
 
             _allConfigs[_currentSlotIndex] = _currentConfig;
             if (_client.IronConfigs != null && _client.IronConfigs.Count > _currentSlotIndex)

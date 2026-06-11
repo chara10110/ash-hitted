@@ -186,13 +186,20 @@ public class FloatingCard : MonoBehaviour
         if (_shadowGo.GetComponent<UnityEngine.UI.GraphicRaycaster>() != null)
             Destroy(_shadowGo.GetComponent<UnityEngine.UI.GraphicRaycaster>());
 
+        int idx = transform.GetSiblingIndex();
         var cardCanvas = gameObject.GetComponent<Canvas>();
         if (cardCanvas == null)
             cardCanvas = gameObject.AddComponent<Canvas>();
         cardCanvas.overrideSorting = true;
-        cardCanvas.sortingOrder = 2;
+        cardCanvas.sortingOrder = 2 + idx;
         if (gameObject.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
             gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+    }
+
+    public void UpdateSortingOrderBySibling()
+    {
+        var cc = GetComponent<Canvas>();
+        if (cc != null) cc.sortingOrder = 2 + transform.GetSiblingIndex();
     }
 
     private void OnEnable()

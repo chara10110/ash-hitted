@@ -14,6 +14,7 @@ public static class CancelSystem
             "action_played_this_turn" => CheckActionPlayedThisTurn(player),
             "played_ora_this_turn" => CheckPlayedOraThisTurn(player),
             "has_shield" => CheckHasShield(player),
+            "phase2_first_own_turn" => CheckPhase2FirstOwnTurn(state, player),
             _ => false
         };
     }
@@ -54,6 +55,11 @@ public static class CancelSystem
         foreach (var b in player.buffs)
             if (b.shieldStacks > 0) return true;
         return false;
+    }
+
+    private static bool CheckPhase2FirstOwnTurn(GameState state, GamePlayerState player)
+    {
+        return state != null && player != null && state.currentSituation == 1 && player.ownTurnsCompleted == 0;
     }
 
     public static bool HasCancelInHand(GamePlayerState player, GameState state)

@@ -210,6 +210,7 @@ public class HandCardArranger : MonoBehaviour
             {
                 floatingCard.ResetBasePosition();
                 floatingCard.Paused = false;
+                floatingCard.UpdateSortingOrderBySibling();
             }
         }
 

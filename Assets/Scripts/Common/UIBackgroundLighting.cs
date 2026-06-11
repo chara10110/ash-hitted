@@ -66,11 +66,17 @@ public class UIBackgroundLighting : MonoBehaviour
     private Image _tintLayer;
     private Image _debugLayer;
 
+    public bool TexturesReady { get; private set; }
+
     private void Awake()
     {
-        Debug.Log("[UIBackgroundLighting] Awake - 开始构建光罩层");
-        BuildLayers();
-        Debug.Log("[UIBackgroundLighting] 构建完成, 子物体数量: " + transform.childCount);
+        Debug.Log("[UIBackgroundLighting] Awake - 创建光照层容器");
+        CreateLayerContainers();
+    }
+
+    private void Start()
+    {
+        StartCoroutine(BuildTexturesCoroutine());
     }
 
     private void OnEnable()
@@ -88,34 +94,89 @@ public class UIBackgroundLighting : MonoBehaviour
             StartCoroutine(Breathe(_skyLayer, _skyBreathMin, _skyBreathMax, _skyBreathPeriod, Mathf.PI * 0.2f));
     }
 
-    private void BuildLayers()
+    private void CreateLayerContainers()
     {
-        _vignetteLayer = CreateBottomLayer("Lighting_Vignette", GenerateVignette());
+        _vignetteLayer = CreateLayer("Lighting_Vignette", true);
         _vignetteLayer.color = new Color(1f, 1f, 1f, _vignetteColor.a);
 
-        _skyLayer = CreateBottomLayer("Lighting_Sky", GenerateTopGradient(_skyEndY, _skyColor));
+        _skyLayer = CreateLayer("Lighting_Sky", true);
         _skyLayer.color = new Color(1f, 1f, 1f, _skyMaxAlpha);
 
-        _bottomLayer = CreateBottomLayer("Lighting_Rim", GenerateVerticalGradient(_bottomStartY, _bottomColor));
+        _bottomLayer = CreateLayer("Lighting_Rim", true);
         _bottomLayer.color = new Color(1f, 1f, 1f, _bottomColor.a);
 
-        _fillLayer = CreateTopLayer("Lighting_Fill", GenerateRadialGradient(new Vector2(1f, 0f), _fillRadius, _fillColor));
+        _fillLayer = CreateLayer("Lighting_Fill", false);
         _fillLayer.color = new Color(1f, 1f, 1f, _fillColor.a);
 
-        _keyLayer = CreateTopLayer("Lighting_Key", GenerateRadialGradient(new Vector2(0f, 1f), _keyRadius, _keyColor));
+        _keyLayer = CreateLayer("Lighting_Key", false);
         _keyLayer.color = new Color(1f, 1f, 1f, _keyColor.a);
 
-        _godRayLayer = CreateTopLayer("Lighting_GodRays", GenerateGodRays());
+        _godRayLayer = CreateLayer("Lighting_GodRays", false);
         _godRayLayer.color = new Color(1f, 1f, 1f, _godRayMaxAlpha);
 
-        _tintLayer = CreateTopLayer("Lighting_Tint", GenerateWhiteTexture());
-        _tintLayer.color = _globalTint;
+        _tintLayer = CreateLayer("Lighting_Tint", false);
 
         if (_showDebugOverlay)
         {
-            _debugLayer = CreateTopLayer("Lighting_Debug", GenerateDebugOverlay());
+            _debugLayer = CreateLayer("Lighting_Debug", false);
             _debugLayer.color = new Color(1f, 0f, 0f, 0.25f);
         }
+
+        Debug.Log("[UIBackgroundLighting] 容器创建完成, 子物体数量: " + transform.childCount);
+    }
+
+    private Image CreateLayer(string name, bool asFirstSibling)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(transform, false);
+        if (asFirstSibling)
+            go.transform.SetAsFirstSibling();
+
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        var img = go.AddComponent<Image>();
+        img.color = Color.white;
+        img.raycastTarget = false;
+
+        return img;
+    }
+
+    private IEnumerator BuildTexturesCoroutine()
+    {
+        _tintLayer.sprite = GenerateWhiteTexture();
+        _tintLayer.color = _globalTint;
+        yield return null;
+
+        _vignetteLayer.sprite = GenerateVignette();
+        yield return null;
+
+        _skyLayer.sprite = GenerateTopGradient(_skyEndY, _skyColor);
+        yield return null;
+
+        _bottomLayer.sprite = GenerateVerticalGradient(_bottomStartY, _bottomColor);
+        yield return null;
+
+        _fillLayer.sprite = GenerateRadialGradient(new Vector2(1f, 0f), _fillRadius, _fillColor);
+        yield return null;
+
+        _keyLayer.sprite = GenerateRadialGradient(new Vector2(0f, 1f), _keyRadius, _keyColor);
+        yield return null;
+
+        _godRayLayer.sprite = GenerateGodRays();
+        yield return null;
+
+        if (_debugLayer != null)
+        {
+            _debugLayer.sprite = GenerateDebugOverlay();
+            yield return null;
+        }
+
+        TexturesReady = true;
+        Debug.Log("[UIBackgroundLighting] 纹理构建完成");
     }
 
     private Image CreateBottomLayer(string name, Sprite sprite)

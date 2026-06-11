@@ -16,6 +16,13 @@ public partial class Server
         public List<string> spectatorNames;
     }
 
+    [Serializable]
+    private class ReadyStatusData
+    {
+        public List<string> playerNames;
+        public List<bool> readyStates;
+    }
+
     public class Room
     {
         public int roomId;
@@ -24,6 +31,7 @@ public partial class Server
         public int maxPlayers = 4;
         private readonly List<ClientConnection> _players = new List<ClientConnection>();
         private readonly List<ClientConnection> _spectators = new List<ClientConnection>();
+        private readonly Dictionary<string, bool> _readyStatus = new Dictionary<string, bool>();
 
         public Room(int roomId, string roomName, ClientConnection host)
         {
@@ -44,6 +52,7 @@ public partial class Server
         public void RemovePlayer(ClientConnection connection)
         {
             _players.RemoveAll(p => p.AccountName == connection.AccountName);
+            _readyStatus.Remove(connection.AccountName);
         }
 
         public void AddSpectator(ClientConnection connection)
@@ -114,6 +123,28 @@ public partial class Server
             {
                 hostName = _players[0].AccountName;
             }
+        }
+
+        public void SetReady(string playerName, bool ready)
+        {
+            _readyStatus[playerName] = ready;
+        }
+
+        public Dictionary<string, bool> GetReadyStatus()
+        {
+            return new Dictionary<string, bool>(_readyStatus);
+        }
+
+        public bool AreAllPlayersReady()
+        {
+            if (_players.Count < 2) return false;
+            foreach (var p in _players)
+            {
+                if (p == null) return false;
+                if (!_readyStatus.TryGetValue(p.AccountName, out bool ready) || !ready)
+                    return false;
+            }
+            return true;
         }
 
         public RoomInfo ToInfo()

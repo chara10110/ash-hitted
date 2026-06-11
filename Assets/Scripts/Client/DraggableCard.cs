@@ -309,6 +309,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             _floatingCard.SetShadowValues(Vector2.zero, _floatingCard.GetShadowAlpha());
             _floatingCard.Paused = false;
             _floatingCard.ResetBasePosition();
+            _floatingCard.UpdateSortingOrderBySibling();
         }
 
         if (_hoverableCard != null)

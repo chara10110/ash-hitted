@@ -16,7 +16,10 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _playCardSound;
     [SerializeField] private AudioClip _buttonClickSound;
     [SerializeField] private AudioClip _turnStartSound;
+    [SerializeField] private AudioClip[] _hitSounds;
+    [SerializeField] private AudioClip _scoreTickSound;
     [SerializeField] private AudioClip[] _lobbyEnterSfx;
+    [SerializeField] private AudioClip _stanceCardSound;
 
     [Header("Theme Music")]
     [SerializeField] private AudioClip _ubwMusicClip;
@@ -32,6 +35,7 @@ public class AudioManager : MonoBehaviour
 
     public AudioClip DrawCardSound => _drawCardSound;
     public AudioClip PlayCardSound => _playCardSound;
+    public AudioClip StanceCardSound => _stanceCardSound;
 
     private static AudioManager _instance;
 
@@ -45,6 +49,20 @@ public class AudioManager : MonoBehaviour
     private Coroutine _themeCoroutine;
     private Coroutine _fadeMusicInCoroutine;
     private int _bgmSeriesIndex;
+    private bool _bgmEnabled = true;
+
+    private const string BGMEnabledKey = "BGMEnabled";
+    private const string FullscreenKey = "Fullscreen";
+
+    public static bool IsBGMEnabled
+    {
+        get => PlayerPrefs.GetInt(BGMEnabledKey, 1) == 1;
+    }
+
+    public static bool IsFullscreen
+    {
+        get => PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) == 1;
+    }
 
     public static AudioManager Instance
     {
@@ -66,6 +84,8 @@ public class AudioManager : MonoBehaviour
         _instance = this;
         DontDestroyOnLoad(gameObject);
         SetupAudioSources();
+        ApplyBGMState();
+        ApplyFullscreenState();
     }
 
     private void SetupAudioSources()
@@ -136,20 +156,21 @@ public class AudioManager : MonoBehaviour
         newSource.volume = 0f;
         newSource.Play();
 
+        float targetVol = _bgmEnabled ? _musicVolume : 0f;
         float elapsed = 0f;
         while (elapsed < _crossfadeDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / _crossfadeDuration;
-            oldSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
-            newSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            oldSource.volume = Mathf.Lerp(_bgmEnabled ? _musicVolume : 0f, 0f, t);
+            newSource.volume = Mathf.Lerp(0f, targetVol, t);
             yield return null;
         }
 
         oldSource.Stop();
         oldSource.volume = 0f;
         oldSource.clip = null;
-        newSource.volume = _musicVolume;
+        newSource.volume = targetVol;
         _usingSourceA = !_usingSourceA;
     }
 
@@ -239,6 +260,57 @@ public class AudioManager : MonoBehaviour
         PlaySFX(Instance?._turnStartSound);
     }
 
+    public static void PlayHitSFX(float volume = -1f)
+    {
+        PlayRandomSFX(Instance?._hitSounds, volume);
+    }
+
+    public static void PlayScoreTick()
+    {
+        PlaySFX(Instance?._scoreTickSound);
+    }
+
+    public static void PlayStanceCardSFX()
+    {
+        PlaySFX(Instance?._stanceCardSound);
+    }
+
+    public static void SetBGMEnabled(bool enabled)
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        PlayerPrefs.SetInt(BGMEnabledKey, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+        inst._bgmEnabled = enabled;
+        inst.ApplyBGMVolume();
+    }
+
+    public static void SetFullscreen(bool fullscreen)
+    {
+        Screen.fullScreen = fullscreen;
+        PlayerPrefs.SetInt(FullscreenKey, fullscreen ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
+    private void ApplyBGMState()
+    {
+        _bgmEnabled = IsBGMEnabled;
+        ApplyBGMVolume();
+    }
+
+    private void ApplyFullscreenState()
+    {
+        Screen.fullScreen = IsFullscreen;
+    }
+
+    private void ApplyBGMVolume()
+    {
+        float vol = _bgmEnabled ? _musicVolume : 0f;
+        _sourceA.volume = _sourceA.isPlaying ? vol : 0f;
+        _sourceB.volume = _sourceB.isPlaying ? vol : 0f;
+        _themeSource.volume = _themeSource.isPlaying ? vol : 0f;
+    }
+
     public static void MuteMusicImmediate()
     {
         var inst = Instance;
@@ -254,6 +326,36 @@ public class AudioManager : MonoBehaviour
         inst._themeSource.volume = 0f;
     }
 
+    public static void StopAllMusic()
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        if (inst._crossfadeCoroutine != null)
+        {
+            inst.StopCoroutine(inst._crossfadeCoroutine);
+            inst._crossfadeCoroutine = null;
+        }
+        if (inst._themeCoroutine != null)
+        {
+            inst.StopCoroutine(inst._themeCoroutine);
+            inst._themeCoroutine = null;
+        }
+        if (inst._fadeMusicInCoroutine != null)
+        {
+            inst.StopCoroutine(inst._fadeMusicInCoroutine);
+            inst._fadeMusicInCoroutine = null;
+        }
+        inst._sourceA.Stop();
+        inst._sourceA.volume = 0f;
+        inst._sourceA.clip = null;
+        inst._sourceB.Stop();
+        inst._sourceB.volume = 0f;
+        inst._sourceB.clip = null;
+        inst._themeSource.Stop();
+        inst._themeSource.volume = 0f;
+        inst._themeSource.clip = null;
+    }
+
     public static void FadeMusicIn(float duration)
     {
         var inst = Instance;
@@ -267,17 +369,18 @@ public class AudioManager : MonoBehaviour
     {
         var active = GetActiveSource();
         float startVol = active.volume;
+        float targetVol = _bgmEnabled ? _musicVolume : 0f;
         float elapsed = 0f;
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / duration;
-            active.volume = Mathf.Lerp(startVol, _musicVolume, t);
+            active.volume = Mathf.Lerp(startVol, targetVol, t);
             yield return null;
         }
 
-        active.volume = _musicVolume;
+        active.volume = targetVol;
     }
 
     public static void PlayUBWMusic()
@@ -292,13 +395,14 @@ public class AudioManager : MonoBehaviour
     private IEnumerator PlayThemeMusicRoutine(AudioClip clip, float fadeDuration)
     {
         var activeSource = GetActiveSource();
+        float vol = _bgmEnabled ? _musicVolume : 0f;
 
         float elapsed = 0f;
         while (elapsed < fadeDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            activeSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
+            activeSource.volume = Mathf.Lerp(vol, 0f, t);
             yield return null;
         }
         activeSource.volume = 0f;
@@ -312,10 +416,10 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            _themeSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            _themeSource.volume = Mathf.Lerp(0f, vol, t);
             yield return null;
         }
-        _themeSource.volume = _musicVolume;
+        _themeSource.volume = vol;
 
         yield return new WaitForSeconds(clip.length);
 
@@ -324,7 +428,7 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            _themeSource.volume = Mathf.Lerp(_musicVolume, 0f, t);
+            _themeSource.volume = Mathf.Lerp(vol, 0f, t);
             yield return null;
         }
         _themeSource.Stop();
@@ -335,9 +439,9 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            activeSource.volume = Mathf.Lerp(0f, _musicVolume, t);
+            activeSource.volume = Mathf.Lerp(0f, vol, t);
             yield return null;
         }
-        activeSource.volume = _musicVolume;
+        activeSource.volume = vol;
     }
 }

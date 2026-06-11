@@ -10,8 +10,17 @@ public class FlowMapBackground : MonoBehaviour
 
     private RawImage _rawImage;
     private Material _material;
+    private Shader _shader;
+
+    public bool MaterialReady { get; private set; }
 
     private static Texture2D s_testFlowMap;
+
+    public Shader FlowMapShader
+    {
+        get => _shader;
+        set => _shader = value;
+    }
 
     public Texture2D FlowMap
     {
@@ -63,8 +72,10 @@ public class FlowMapBackground : MonoBehaviour
 
     private void Awake()
     {
-        var shader = Shader.Find("UI/FlowMap");
-        if (shader == null)
+        if (_shader == null)
+            _shader = Shader.Find("UI/FlowMap");
+
+        if (_shader == null)
         {
             Debug.LogError("[FlowMapBackground] 找不到 Shader UI/FlowMap!");
             return;
@@ -75,7 +86,7 @@ public class FlowMapBackground : MonoBehaviour
             _rawImage = gameObject.AddComponent<RawImage>();
         _rawImage.raycastTarget = false;
 
-        _material = new Material(shader);
+        _material = new Material(_shader);
         _rawImage.material = _material;
 
         if (_rawImage.texture != null)
@@ -85,6 +96,7 @@ public class FlowMapBackground : MonoBehaviour
         _material.SetFloat("_FlowSpeed", _flowSpeed);
         _material.SetFloat("_FlowStrength", _flowStrength);
 
+        MaterialReady = true;
         Debug.Log("[FlowMapBackground] Awake 完成, useTestPattern=" + _useTestPattern
             + " texture=" + (_rawImage.texture != null ? _rawImage.texture.name : "null"));
     }

@@ -6,6 +6,7 @@ public class ClientPlayerState
 {
     public int playerId;
     public string playerName;
+    public string characterId;
     public int hp;
     public int maxHp;
     public int handCardCount;
@@ -42,6 +43,7 @@ public class ClientGameState
     public int fieldCardId;
     public string startlingDanceNotification;
     public int currentSituation;
+    public int turnNumber;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {

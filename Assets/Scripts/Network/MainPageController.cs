@@ -33,6 +33,7 @@ public class MainPageController : MonoBehaviour
     [SerializeField] private Button _settingsButton;
     [SerializeField] private GameObject _codexPrefab;
     [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private Button _exitButton;
     [SerializeField] private float _expandDuration = 0.25f;
     private float _panelDefaultHeight;
     private bool _settingsOpen;
@@ -48,6 +49,7 @@ public class MainPageController : MonoBehaviour
 
     [Header("流场背景")]
     [SerializeField] private Texture2D _flowMapTexture;
+    [SerializeField] private Shader _flowMapShader;
     [SerializeField] private float _flowSpeed = 0.8f;
     [SerializeField] private float _flowStrength = 0.10f;
     [SerializeField] private bool _useTestPattern = true;
@@ -57,6 +59,8 @@ public class MainPageController : MonoBehaviour
 
     private Client _client;
     private static Client s_client;
+
+    public bool IsReady { get; private set; }
 
     public static void SetSharedClient(Client client)
     {
@@ -104,6 +108,7 @@ public class MainPageController : MonoBehaviour
         BindButtons();
         ApplyStyles();
 
+        StartCoroutine(PreWarmButtonGlowsCoroutine());
         StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
     }
 
@@ -112,7 +117,6 @@ public class MainPageController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_enterLobbyButton);
         UIHelper.ApplyButtonFeedback(_backButton);
         UIHelper.ApplyButtonFeedback(_codexButton);
-        UIHelper.ApplyButtonFeedback(_settingsButton);
         UIHelper.ApplyButtonFeedback(_enterIronButton);
 
         UIHelper.ApplyButtonEdgeHighlight(_enterLobbyButton, _enterLobbyIcon);
@@ -197,6 +201,7 @@ public class MainPageController : MonoBehaviour
         }
 
         _flowMapBackground = bgGo.AddComponent<FlowMapBackground>();
+        _flowMapBackground.FlowMapShader = _flowMapShader;
         _flowMapBackground.FlowSpeed = _flowSpeed;
         _flowMapBackground.FlowStrength = _flowStrength;
         _flowMapBackground.UseTestPattern = _useTestPattern;
@@ -210,12 +215,23 @@ public class MainPageController : MonoBehaviour
 
     private void OnDisable()
     {
+        IsReady = false;
         if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
+    }
+
+    private void Reset()
+    {
+        if (_flowMapShader == null)
+            _flowMapShader = Shader.Find("UI/FlowMap");
     }
 
     private void OnValidate()
     {
+        if (_flowMapShader == null)
+            _flowMapShader = Shader.Find("UI/FlowMap");
+
         if (_flowMapBackground == null) return;
+        _flowMapBackground.FlowMapShader = _flowMapShader;
         _flowMapBackground.FlowSpeed = _flowSpeed;
         _flowMapBackground.FlowStrength = _flowStrength;
         _flowMapBackground.UseTestPattern = _useTestPattern;
@@ -243,8 +259,10 @@ public class MainPageController : MonoBehaviour
         if (_settingsButton != null)
         {
             _settingsButton.onClick.RemoveAllListeners();
+            _settingsButton.onClick.AddListener(AudioManager.PlayButtonClick);
             _settingsButton.onClick.AddListener(ToggleSettings);
         }
+        BindSettingsToggles();
         if (_enterIronButton != null)
         {
             _enterIronButton.onClick.RemoveAllListeners();
@@ -386,10 +404,70 @@ public class MainPageController : MonoBehaviour
         }
     }
 
+    private void BindSettingsToggles()
+    {
+        if (_settingsPanel == null) return;
+        if (_settingsPanel.childCount >= 1)
+        {
+            var musicToggle = _settingsPanel.GetChild(0).GetComponent<Toggle>();
+            if (musicToggle != null)
+            {
+                musicToggle.isOn = AudioManager.IsBGMEnabled;
+                musicToggle.onValueChanged.AddListener(AudioManager.SetBGMEnabled);
+            }
+        }
+        if (_settingsPanel.childCount >= 2)
+        {
+            var fullscreenToggle = _settingsPanel.GetChild(1).GetComponent<Toggle>();
+            if (fullscreenToggle != null)
+            {
+                fullscreenToggle.isOn = AudioManager.IsFullscreen;
+                fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
+            }
+        }
+        if (_exitButton != null)
+        {
+            _exitButton.onClick.AddListener(QuitGame);
+        }
+    }
+
+    private void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     private void UpdateNicknameDisplay()
     {
         if (_nicknameText == null) return;
         string playerName = _loginController != null ? _loginController.PlayerName : "未知";
         _nicknameText.text = playerName;
+    }
+
+    private System.Collections.IEnumerator PreWarmButtonGlowsCoroutine()
+    {
+        while (_backgroundLighting != null && !_backgroundLighting.TexturesReady)
+            yield return null;
+
+        while (_flowMapBackground != null && !_flowMapBackground.MaterialReady)
+            yield return null;
+
+        Button[] buttons = { _enterLobbyButton, _backButton, _codexButton, _enterIronButton };
+
+        foreach (var btn in buttons)
+        {
+            if (btn == null) continue;
+
+            var highlight = btn.GetComponent<ButtonEdgeHighlight>();
+            if (highlight == null) continue;
+
+            highlight.PreWarm();
+            yield return null;
+        }
+
+        IsReady = true;
     }
 }

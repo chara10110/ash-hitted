@@ -38,6 +38,7 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private Button _settingsButton;
     [SerializeField] private GameObject _codexPrefab;
     [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private Button _exitButton;
     [SerializeField] private float _expandDuration = 0.25f;
     private float _panelDefaultHeight;
     private bool _settingsOpen;
@@ -51,6 +52,36 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private TMP_Text _nicknameText;
     [SerializeField] private GameObject _changeNameDialogPrefab;
 
+    [Header("配置选择")]
+    [SerializeField] private Button _configSelectButton;
+    [SerializeField] private TMP_Text _configSelectButtonLabel;
+    [SerializeField] private GameObject _configSelectPanel;
+    [SerializeField] private Button _configSlotButton0;
+    [SerializeField] private TMP_Text _configSlotLabel0;
+    [SerializeField] private Button _configSlotButton1;
+    [SerializeField] private TMP_Text _configSlotLabel1;
+    [SerializeField] private Button _configSlotButton2;
+    [SerializeField] private TMP_Text _configSlotLabel2;
+    [SerializeField] private Button _configSlotButton3;
+    [SerializeField] private TMP_Text _configSlotLabel3;
+
+    [Header("大厅面板切换")]
+    [SerializeField] private GameObject _panel1;
+    [SerializeField] private GameObject _panel2;
+    [SerializeField] private GameObject _roomListPanel;
+    [SerializeField] private GameObject _inRoomPanel;
+
+    [Header("房间内信息")]
+    [SerializeField] private TMP_Text _player1IdText;
+    [SerializeField] private TMP_Text _player2IdText;
+    [SerializeField] private TMP_Text _player1ReadyText;
+    [SerializeField] private TMP_Text _player2ReadyText;
+
+    [Header("房间选项按钮")]
+    [SerializeField] private Button _leaveRoomButton;
+    [SerializeField] private Button _readyButton;
+    [SerializeField] private TMP_Text _readyButtonText;
+
     private Client _client;
     private readonly List<RoomEntry> _roomEntries = new List<RoomEntry>();
     private readonly List<string> _currentRoomPlayers = new List<string>();
@@ -58,6 +89,9 @@ public class LobbyController : MonoBehaviour
     private int _currentRoomId = -1;
     private bool _isRejoining;
     private GameObject _changeNameDialogGo;
+    private int _activeConfigIndex = -1;
+    private bool _isReady;
+    private Dictionary<string, bool> _playerReadyStatus = new Dictionary<string, bool>();
 
     [Serializable]
     private class RoomEntry
@@ -127,6 +161,8 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
             _client.OnNameChangeResult += OnNameChangeResult;
+            _client.OnIronConfigsData += OnIronConfigsDataReceived;
+            _client.OnReadyStatusUpdate += OnReadyStatusUpdate;
 
             _client.RequestRoomList();
 
@@ -134,6 +170,12 @@ public class LobbyController : MonoBehaviour
         }
 
         UpdateStartButtonState();
+
+        if (_configSelectPanel != null)
+            _configSelectPanel.SetActive(false);
+        if (_client != null && _client.LastSelectedConfigIndex >= 0)
+            _activeConfigIndex = _client.LastSelectedConfigIndex;
+        RefreshConfigButton();
 
         if (_settingsPanel != null)
         {
@@ -146,6 +188,8 @@ public class LobbyController : MonoBehaviour
         SetupRoomPanelLayout();
 
         BindButtons();
+
+        SwitchToLobbyView();
 
         StartCoroutine(RequestRoomListRoutine());
         StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
@@ -177,7 +221,8 @@ public class LobbyController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_spectateButton);
         UIHelper.ApplyButtonFeedback(_startGameButton);
         UIHelper.ApplyButtonFeedback(_leaveLobbyButton);
-        UIHelper.ApplyButtonFeedback(_settingsButton);
+        UIHelper.ApplyButtonFeedback(_leaveRoomButton);
+        UIHelper.ApplyButtonFeedback(_readyButton);
     }
 
 
@@ -299,6 +344,8 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerLeft -= OnPlayerLeft;
             _client.OnGameError -= OnGameError;
             _client.OnNameChangeResult -= OnNameChangeResult;
+            _client.OnIronConfigsData -= OnIronConfigsDataReceived;
+            _client.OnReadyStatusUpdate -= OnReadyStatusUpdate;
         }
         ResetSelection();
         ClearRoomEntries();
@@ -343,7 +390,30 @@ public class LobbyController : MonoBehaviour
         if (_settingsButton != null)
         {
             _settingsButton.onClick.RemoveAllListeners();
+            _settingsButton.onClick.AddListener(AudioManager.PlayButtonClick);
             _settingsButton.onClick.AddListener(ToggleSettings);
+        }
+        BindSettingsToggles();
+        if (_configSelectButton != null)
+        {
+            _configSelectButton.onClick.RemoveAllListeners();
+            _configSelectButton.onClick.AddListener(OnConfigSelectClick);
+        }
+
+        BindConfigSlotButton(_configSlotButton0, 0);
+        BindConfigSlotButton(_configSlotButton1, 1);
+        BindConfigSlotButton(_configSlotButton2, 2);
+        BindConfigSlotButton(_configSlotButton3, 3);
+
+        if (_leaveRoomButton != null)
+        {
+            _leaveRoomButton.onClick.RemoveAllListeners();
+            _leaveRoomButton.onClick.AddListener(OnLeaveRoomClick);
+        }
+        if (_readyButton != null)
+        {
+            _readyButton.onClick.RemoveAllListeners();
+            _readyButton.onClick.AddListener(OnReadyClick);
         }
     }
 
@@ -479,6 +549,42 @@ public class LobbyController : MonoBehaviour
         }
     }
 
+    private void BindSettingsToggles()
+    {
+        if (_settingsPanel == null) return;
+        if (_settingsPanel.childCount >= 1)
+        {
+            var musicToggle = _settingsPanel.GetChild(0).GetComponent<Toggle>();
+            if (musicToggle != null)
+            {
+                musicToggle.isOn = AudioManager.IsBGMEnabled;
+                musicToggle.onValueChanged.AddListener(AudioManager.SetBGMEnabled);
+            }
+        }
+        if (_settingsPanel.childCount >= 2)
+        {
+            var fullscreenToggle = _settingsPanel.GetChild(1).GetComponent<Toggle>();
+            if (fullscreenToggle != null)
+            {
+                fullscreenToggle.isOn = AudioManager.IsFullscreen;
+                fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
+            }
+        }
+        if (_exitButton != null)
+        {
+            _exitButton.onClick.AddListener(QuitGame);
+        }
+    }
+
+    private void QuitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     private void ShowLobbyStatus(string msg)
     {
         if (_lobbyStatusText == null) return;
@@ -534,6 +640,7 @@ public class LobbyController : MonoBehaviour
             _currentRoomPlayers.Add(playerName);
             RefreshPlayerListUI();
             UpdateStartButtonState();
+            UpdateInRoomDisplay();
             if (_isHost && _currentRoomPlayers.Count >= 2)
                 ShowLobbyStatus("对手已加入");
         }
@@ -543,8 +650,10 @@ public class LobbyController : MonoBehaviour
     {
         if (_currentRoomPlayers.Remove(playerName))
         {
+            _playerReadyStatus.Remove(playerName);
             RefreshPlayerListUI();
             UpdateStartButtonState();
+            UpdateInRoomDisplay();
             ShowLobbyStatus($"{playerName} 离开了房间");
         }
     }
@@ -609,6 +718,7 @@ public class LobbyController : MonoBehaviour
             _isHost = true;
             PopulateRoomPlayers(info.playerNames);
             UpdateStartButtonState();
+            SwitchToRoomView();
             _client?.RequestRoomList();
         }
         else
@@ -650,6 +760,7 @@ public class LobbyController : MonoBehaviour
                     PopulateRoomPlayers(info.playerNames);
                     UpdateStartButtonState();
                 }
+                SwitchToRoomView();
                 _client?.RequestRoomList();
             }
         }
@@ -810,6 +921,207 @@ public class LobbyController : MonoBehaviour
         else
         {
             ShowLobbyStatus(msg);
+        }
+    }
+
+    private void BindConfigSlotButton(Button btn, int index)
+    {
+        if (btn == null) return;
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() => OnConfigSlotSelect(index));
+    }
+
+    private void OnConfigSelectClick()
+    {
+        if (_configSelectPanel == null) return;
+        bool currentlyOpen = _configSelectPanel.activeSelf;
+        _configSelectPanel.SetActive(!currentlyOpen);
+        if (_configSelectPanel.activeSelf)
+            RefreshConfigSlotLabels();
+    }
+
+    private void OnConfigSlotSelect(int slotIndex)
+    {
+        var configs = _client?.IronConfigs;
+        if (configs == null || configs.Count <= slotIndex) return;
+        var config = configs[slotIndex];
+
+        if (config == null || string.IsNullOrEmpty(config.characterId))
+        {
+            ShowLobbyStatus($"栏位 {slotIndex + 1} 没有配置");
+            return;
+        }
+
+        _activeConfigIndex = slotIndex;
+        RefreshConfigButton();
+
+        if (_configSelectPanel != null)
+            _configSelectPanel.SetActive(false);
+
+        _client?.SendConfigIndexSelect(slotIndex);
+
+        ShowLobbyStatus($"已选择栏位 {slotIndex + 1} 的配置");
+    }
+
+    private void RefreshConfigButton()
+    {
+        var configs = _client?.IronConfigs;
+        bool hasConfig = false;
+        string displayName = "无配置";
+
+        if (_activeConfigIndex >= 0 && configs != null && configs.Count > _activeConfigIndex)
+        {
+            var config = configs[_activeConfigIndex];
+            if (config != null && !string.IsNullOrEmpty(config.characterId))
+            {
+                hasConfig = true;
+                var def = CharacterLibrary.GetCharacter(config.characterId);
+                displayName = def?.characterName ?? config.characterId;
+            }
+        }
+
+        if (_configSelectButtonLabel != null)
+            _configSelectButtonLabel.text = hasConfig
+                ? $"当前配置: {displayName}"
+                : "选择配置";
+    }
+
+    private void RefreshConfigSlotLabels()
+    {
+        var configs = _client?.IronConfigs;
+        SetConfigSlotLabel(_configSlotLabel0, 0, configs);
+        SetConfigSlotLabel(_configSlotLabel1, 1, configs);
+        SetConfigSlotLabel(_configSlotLabel2, 2, configs);
+        SetConfigSlotLabel(_configSlotLabel3, 3, configs);
+    }
+
+    private void SetConfigSlotLabel(TMP_Text label, int index, List<IronConfig> configs)
+    {
+        if (label == null) return;
+        var config = configs != null && configs.Count > index ? configs[index] : null;
+        bool hasConfig = config != null && !string.IsNullOrEmpty(config.characterId);
+        if (hasConfig)
+        {
+            var def = CharacterLibrary.GetCharacter(config.characterId);
+            label.text = $"栏位 {index + 1}: {def?.characterName ?? config.characterId}";
+        }
+        else
+        {
+            label.text = $"栏位 {index + 1}: 空";
+        }
+    }
+
+    private void OnIronConfigsDataReceived(IronConfigsData data)
+    {
+        if (data?.configs == null) return;
+        RefreshConfigButton();
+    }
+
+    private void SwitchToLobbyView()
+    {
+        if (_panel1 != null) _panel1.SetActive(true);
+        if (_panel2 != null) _panel2.SetActive(false);
+        if (_roomListPanel != null) _roomListPanel.SetActive(true);
+        if (_inRoomPanel != null) _inRoomPanel.SetActive(false);
+
+        _isReady = false;
+        _playerReadyStatus.Clear();
+        _currentRoomPlayers.Clear();
+        _currentRoomId = -1;
+        _isHost = false;
+        if (_roomPlayerPanel != null) _roomPlayerPanel.SetActive(false);
+        UpdateStartButtonState();
+        UpdateReadyButtonText();
+    }
+
+    private void SwitchToRoomView()
+    {
+        if (_panel1 != null) _panel1.SetActive(false);
+        if (_panel2 != null) _panel2.SetActive(true);
+        if (_roomListPanel != null) _roomListPanel.SetActive(false);
+        if (_inRoomPanel != null) _inRoomPanel.SetActive(true);
+
+        _isReady = false;
+        _playerReadyStatus.Clear();
+        UpdateReadyButtonText();
+        UpdateInRoomDisplay();
+    }
+
+    private void UpdateInRoomDisplay()
+    {
+        string myName = _loginController != null ? _loginController.PlayerName : "";
+
+        string p1 = _currentRoomPlayers.Count > 0 ? _currentRoomPlayers[0] : "";
+        string p2 = _currentRoomPlayers.Count > 1 ? _currentRoomPlayers[1] : "";
+
+        if (_player1IdText != null)
+            _player1IdText.text = string.IsNullOrEmpty(p1) ? "" : p1;
+        if (_player2IdText != null)
+            _player2IdText.text = string.IsNullOrEmpty(p2) ? "等待加入..." : p2;
+
+        if (_player1ReadyText != null)
+        {
+            bool p1Ready = !string.IsNullOrEmpty(p1) && _playerReadyStatus.TryGetValue(p1, out bool r1) && r1;
+            _player1ReadyText.text = string.IsNullOrEmpty(p1) ? "" : (p1Ready ? "准备就绪" : "未准备");
+        }
+        if (_player2ReadyText != null)
+        {
+            bool p2Ready = !string.IsNullOrEmpty(p2) && _playerReadyStatus.TryGetValue(p2, out bool r2) && r2;
+            _player2ReadyText.text = string.IsNullOrEmpty(p2) ? "" : (p2Ready ? "准备就绪" : "未准备");
+        }
+    }
+
+    private void OnReadyClick()
+    {
+        _isReady = !_isReady;
+        if (_isReady)
+            _client?.SendReady();
+        else
+            _client?.SendUnready();
+        UpdateReadyButtonText();
+    }
+
+    private void UpdateReadyButtonText()
+    {
+        if (_readyButtonText != null)
+            _readyButtonText.text = _isReady ? "准备就绪" : "准备";
+    }
+
+    private void OnLeaveRoomClick()
+    {
+        _client?.LeaveRoom();
+        SwitchToLobbyView();
+        _client?.RequestRoomList();
+    }
+
+    private void OnReadyStatusUpdate(Dictionary<string, bool> status)
+    {
+        _playerReadyStatus = status ?? new Dictionary<string, bool>();
+
+        string myName = _loginController != null ? _loginController.PlayerName : "";
+        if (_playerReadyStatus.TryGetValue(myName, out bool myReady))
+            _isReady = myReady;
+        else
+            _isReady = false;
+
+        UpdateReadyButtonText();
+        UpdateInRoomDisplay();
+
+        if (_isHost && _currentRoomPlayers.Count >= 2)
+        {
+            bool allReady = true;
+            foreach (var p in _currentRoomPlayers)
+            {
+                if (!_playerReadyStatus.TryGetValue(p, out bool r) || !r)
+                {
+                    allReady = false;
+                    break;
+                }
+            }
+            if (allReady)
+            {
+                _client?.RequestGameStart();
+            }
         }
     }
 }

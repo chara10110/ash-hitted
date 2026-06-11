@@ -48,6 +48,9 @@ public class PlayerBuff
     public bool riotSuppressionBuff;
     public bool shatteredBuff;
     public int shatteredTurns;
+    public bool luckyBuff;
+    public bool omniscientBuff;
+    public bool premeditationBuff;
 }
 
 public static class BuffDefs
@@ -59,6 +62,25 @@ public static class BuffDefs
             buffName = "战鼓",
             physicalDamageDealtBonus = 1,
             physicalDamageTakenReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreateBloodline()
+    {
+        return new PlayerBuff
+        {
+            buffName = "血脉",
+            physicalDamageDealtBonus = 1,
+            physicalDamageTakenReduction = 1
+        };
+    }
+
+    public static PlayerBuff CreateLucky()
+    {
+        return new PlayerBuff
+        {
+            buffName = "幸运",
+            luckyBuff = true
         };
     }
 
@@ -376,10 +398,28 @@ public static class BuffDefs
         };
     }
 
+    public static PlayerBuff CreateOmniscient()
+    {
+        return new PlayerBuff
+        {
+            buffName = "无所遁形",
+            omniscientBuff = true
+        };
+    }
+
+    public static PlayerBuff CreatePremeditation()
+    {
+        return new PlayerBuff
+        {
+            buffName = "预谋",
+            premeditationBuff = true
+        };
+    }
+
     public static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>
     {
         { "盾", "护盾层数,每层能抵消一点物理和法术伤害,不会受到溢出的伤害" },
-        { "淬毒", "毒素层数,游戏结束时拥有方受到等同于层数的毒素伤害" },
+        { "淬毒", "毒素层数,每个回合结束时受到等同于当前阶段数的毒性伤害,淬毒层数减1" },
         { "战鼓", "物理伤害+1,受到物理伤害-1" },
         { "白金", "欧拉变为瞬发" },
         { "消音", "欧拉额外给予1层护盾" },
@@ -413,6 +453,8 @@ public static class BuffDefs
         { "追查", "回合开始时公开对手一张手牌" },
         { "镇暴", "回合开始获得冲击，冲击不消耗行动" },
         { "破碎", "受到的物理伤害-2" },
+        { "无所遁形", "始终公示对方所有手牌" },
+        { "预谋", "可响应被公示的牌并使其无效化" },
     };
 }
 
@@ -634,7 +676,8 @@ public static class BuffSystem
             && !b.zhuangTang
             && !b.wantedBuff
             && !b.riotSuppressionBuff
-            && !b.shatteredBuff);
+            && !b.shatteredBuff
+            && b.shatteredTurnsRemaining <= 0);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)
@@ -680,5 +723,28 @@ public static class BuffSystem
     {
         ResolvePlayerPoisonInternal(state.playerA);
         ResolvePlayerPoisonInternal(state.playerB);
+    }
+
+    public static void ResolvePoisonPerTurn(GameState state)
+    {
+        int damage = state.currentSituation + 1;
+        ApplyPoisonPerTurn(state.playerA, damage);
+        ApplyPoisonPerTurn(state.playerB, damage);
+    }
+
+    private static void ApplyPoisonPerTurn(GamePlayerState player, int damage)
+    {
+        if (player == null || player.buffs == null) return;
+        foreach (var buff in player.buffs)
+        {
+            if (buff.poisonImmune) return;
+        }
+        var poisonBuff = player.buffs.Find(b => b.buffName == "淬毒");
+        if (poisonBuff == null || poisonBuff.poisonStacks <= 0) return;
+        player.hp -= damage;
+        if (player.hp < 0) player.hp = 0;
+        poisonBuff.poisonStacks--;
+        if (poisonBuff.poisonStacks <= 0)
+            player.buffs.Remove(poisonBuff);
     }
 }

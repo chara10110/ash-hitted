@@ -54,12 +54,14 @@ public class Client : MainThreadDispatcher
     public event Action<int> OnGameSituationChange;
     public event Action<SituationDrawInfo> OnGameSituationDraw;
     public event Action OnGameSituationSelectConfirm;
+    public event Action<Dictionary<string, bool>> OnReadyStatusUpdate;
 
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
     public int PlayerId { get; private set; }
     public string PlayerName { get; private set; }
     public List<IronConfig> IronConfigs { get; private set; }
+    public int LastSelectedConfigIndex { get; private set; }
 
     private Dictionary<string, Action<NetworkMessage>> _messageHandlers;
 
@@ -132,6 +134,7 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_INITIAL_SELECT_CONFIRM, HandleInitialSelectConfirm },
                 { NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE, HandleInitialSelectOpponentDone },
                 { NetworkMessage.TYPE_IRON_CONFIGS_DATA, HandleIronConfigsData },
+                { NetworkMessage.TYPE_READY_STATUS, HandleReadyStatus },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -254,6 +257,29 @@ public class Client : MainThreadDispatcher
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_START_REQUEST };
         SendJson(msg);
+    }
+
+    public void SendReady()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        SendJson(new NetworkMessage { type = NetworkMessage.TYPE_READY });
+    }
+
+    public void SendUnready()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        SendJson(new NetworkMessage { type = NetworkMessage.TYPE_UNREADY });
+    }
+
+    public void SendConfigIndexSelect(int configIndex)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        LastSelectedConfigIndex = configIndex;
+        SendJson(new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_CONFIG_INDEX_SELECT,
+            lastSelectedConfigIndex = configIndex
+        });
     }
 
     public void SelectInitialHand(List<int> keptIndices)
@@ -412,6 +438,7 @@ public class Client : MainThreadDispatcher
             }
             while (IronConfigs.Count < 4)
                 IronConfigs.Add(null);
+            LastSelectedConfigIndex = message.lastSelectedConfigIndex;
         }
         EnqueueAction(() => OnLoginResult?.Invoke(message.success, message.playerId, message.playerName, message.msg));
     }
@@ -471,6 +498,26 @@ public class Client : MainThreadDispatcher
         }
         var captured = data;
         EnqueueAction(() => OnIronConfigsData?.Invoke(captured));
+    }
+
+    private void HandleReadyStatus(NetworkMessage message)
+    {
+        var status = new Dictionary<string, bool>();
+        if (!string.IsNullOrEmpty(message.data))
+        {
+            try
+            {
+                var parsed = JsonUtility.FromJson<ReadyStatusData>(message.data);
+                if (parsed?.playerNames != null && parsed?.readyStates != null)
+                {
+                    for (int i = 0; i < parsed.playerNames.Count && i < parsed.readyStates.Count; i++)
+                        status[parsed.playerNames[i]] = parsed.readyStates[i];
+                }
+            }
+            catch { }
+        }
+        var captured = status;
+        EnqueueAction(() => OnReadyStatusUpdate?.Invoke(captured));
     }
 
     private void HandleCreateRoomResult(NetworkMessage message)
@@ -714,6 +761,13 @@ public class Client : MainThreadDispatcher
     {
         public List<string> playerNames;
         public List<string> spectatorNames;
+    }
+
+    [Serializable]
+    private class ReadyStatusData
+    {
+        public List<string> playerNames;
+        public List<bool> readyStates;
     }
 
     [Serializable]

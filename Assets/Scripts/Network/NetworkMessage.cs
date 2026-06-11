@@ -66,6 +66,10 @@ public class NetworkMessage
     public const string TYPE_IRON_CONFIG = "iron_config";
     public const string TYPE_IRON_CONFIG_LOAD = "iron_config_load";
     public const string TYPE_IRON_CONFIGS_DATA = "iron_configs_data";
+    public const string TYPE_READY = "ready";
+    public const string TYPE_UNREADY = "unready";
+    public const string TYPE_READY_STATUS = "ready_status";
+    public const string TYPE_CONFIG_INDEX_SELECT = "config_index_select";
 
     public string type;
     public string account;
@@ -88,6 +92,7 @@ public class NetworkMessage
     public bool isRejoin;
     public int opponentHandCount;
     public string ironConfigsData;
+    public int lastSelectedConfigIndex;
 
     public int gameId;
     public int cardId;
@@ -97,4 +102,5 @@ public class NetworkMessage
     public int turnPlayerId;
     public int choiceIndex;
     public bool isRespond;
+    public Dictionary<string, bool> readyStatus;
 }

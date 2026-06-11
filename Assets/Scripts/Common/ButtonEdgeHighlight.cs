@@ -25,6 +25,13 @@ public class ButtonEdgeHighlight : MonoBehaviour, IPointerEnterHandler, IPointer
         _targetIcon = iconRt;
     }
 
+    public void PreWarm()
+    {
+        EnsureInitialized();
+        if (_glowImage != null && _glowImage.sprite == null)
+            _glowImage.sprite = BuildGlowSprite();
+    }
+
     private void EnsureInitialized()
     {
         if (_initialized) return;

@@ -1,9 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using TMPro;
 
-public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandler
+public class BuffTooltip : MonoBehaviour
 {
     private GameObject _tooltipPanel;
     private TMP_Text _tooltipText;
@@ -11,11 +10,13 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
     private float _padding = 10f;
     private float _edgeMargin = 8f;
 
-    private TMP_Text _buffText;
+    private RectTransform _rectTransform;
     private Canvas _canvas;
     private Camera _uiCamera;
     private RectTransform _canvasRect;
-    private string _currentLinkId;
+    private string _currentBuffId;
+    private string _directBuffId;
+    private bool _isHovered;
 
     private static BuffTooltip _activeInstance;
 
@@ -26,11 +27,14 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
         _tooltipRect = tooltipRect;
     }
 
+    public void SetDirectBuffId(string buffId)
+    {
+        _directBuffId = buffId;
+    }
+
     private void Awake()
     {
-        _buffText = GetComponent<TMP_Text>();
-        if (_buffText == null)
-            _buffText = GetComponentInChildren<TMP_Text>();
+        _rectTransform = GetComponent<RectTransform>();
 
         var canvas = GetComponentInParent<Canvas>();
         if (canvas != null)
@@ -39,60 +43,61 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
             _uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             _canvasRect = canvas.GetComponent<RectTransform>();
         }
-
-        var rt = GetComponent<RectTransform>();
     }
 
-    public void OnPointerMove(PointerEventData eventData)
+    private void Update()
     {
-        if (Input.touchCount > 1 || eventData.pointerId > 0)
+        if (_tooltipPanel == null || _rectTransform == null) return;
+
+        Vector2 mousePos = Input.mousePosition;
+        bool isPointerOver = IsPointerOverRect(mousePos);
+
+        if (isPointerOver)
         {
-            HideTooltip();
-            return;
+            if (!_isHovered)
+            {
+                _isHovered = true;
+                OnHoverEnter(mousePos);
+            }
+            else
+            {
+                UpdateTooltipPosition(mousePos);
+            }
         }
-
-        if (_buffText == null || _tooltipPanel == null) return;
-        if (_buffText.textInfo == null) return;
-
-        int linkIndex = TMP_TextUtilities.FindIntersectingLink(_buffText, eventData.position, _uiCamera);
-        if (linkIndex < 0)
+        else if (_isHovered)
         {
-            HideTooltip();
-            return;
-        }
-
-        string linkId = _buffText.textInfo.linkInfo[linkIndex].GetLinkID();
-        if (string.IsNullOrEmpty(linkId))
-        {
-            HideTooltip();
-            return;
-        }
-
-        if (_currentLinkId == linkId && _tooltipPanel.activeSelf)
-        {
-            UpdateTooltipPosition(eventData.position);
-            return;
-        }
-
-        _currentLinkId = linkId;
-
-        if (BuffDefs.Descriptions.TryGetValue(linkId, out string description))
-        {
-            ShowTooltip(description, eventData.position);
-        }
-        else
-        {
-            HideTooltip();
+            _isHovered = false;
+            OnHoverExit();
         }
     }
 
-    public void OnPointerExit(PointerEventData eventData)
+    private bool IsPointerOverRect(Vector2 screenPos)
+    {
+        if (_rectTransform == null) return false;
+        return RectTransformUtility.RectangleContainsScreenPoint(
+            _rectTransform, screenPos, _uiCamera);
+    }
+
+    private void OnHoverEnter(Vector2 screenPos)
+    {
+        if (string.IsNullOrEmpty(_directBuffId)) return;
+
+        _currentBuffId = _directBuffId;
+
+        if (BuffDefs.Descriptions.TryGetValue(_directBuffId, out string desc))
+        {
+            ShowTooltip(desc, screenPos);
+        }
+    }
+
+    private void OnHoverExit()
     {
         HideTooltip();
     }
 
     private void OnDisable()
     {
+        _isHovered = false;
         HideTooltip();
     }
 
@@ -112,7 +117,7 @@ public class BuffTooltip : MonoBehaviour, IPointerMoveHandler, IPointerExitHandl
     {
         if (_tooltipPanel != null)
             _tooltipPanel.SetActive(false);
-        _currentLinkId = null;
+        _currentBuffId = null;
 
         if (_activeInstance == this)
             _activeInstance = null;

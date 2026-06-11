@@ -3,12 +3,12 @@ cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEf
 2,奥术飞弹,Spell,,,,,,,,4,,False,False,
 3,木大,Action,Response,action,物理伤害1,,,,,3,,False,False,
 4,一闪,Action,Instant,,物理伤害2,,,,,3,,False,False,
-5,擂响战鼓,Skill,,,,,,,,"战鼓:物理造成+1,物理受伤-1",1,战鼓,False,False,
+5,烈阳血脉,Skill,Cancel,phase2_first_own_turn,,,,,"血脉:物伤+1,物伤受伤-1",1,血脉,False,False,
 6,悬壶,Spell,,,,,,,,"对手淬毒2",2,淬毒x2,True,False,
 7,不动如山,Action,,,,,,,,"护盾2",2,盾x2,False,False,
 8,唯物之光,Spell,Field,spell,,,,,,1,,False,False,场地:禁止打出法术牌
 9,净化,Action,Choice,,,,,"1.消除自身所有效果 2.消除对方所有效果 3.消除场地",3,,False,False,
-10,偷袭,Action,Enhance,,物理伤害1,no_damage_last_turn,物理伤害2,,,1,,False,False,
+10,瞬息之间,Action,Instant,,物理伤害2,,增强:对手上回合未造伤则将瞬息之间加入手牌,,1,,False,False,
 11,打断施法,Spell,Response,spell,法术伤害1,,,,,3,,False,False,
 12,UT,Skill,Choice,,,,,"1.双方物理和法术伤害+1 2.双方物理和法术伤害-1",0,,False,False,不洗入牌库
 13,白金之星,Action,,,,抽1,,,,1,白金,False,False,欧拉获得瞬发
@@ -56,7 +56,7 @@ cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEf
 55,蛊爆,Spell,,,立即结算对手淬毒伤害,,,,"对手淬毒1",1,淬毒x1,True,False,
 56,闪电袭击,Action,Response,card_draw,物理伤害3,,,,,1,,False,False,响应抽牌
 57,恩李格码,Skill,,,抽牌直到手牌数与对手相同,,,,,1,,False,False,
-58,紫色隐者,Skill,,,公开对手全部手牌,,,,"对手紫隐:不可反制",1,紫隐,True,False,
+58,尽在掌握,Skill,,,公开对手全部手牌,,,,"对手紫隐:不可反制",1,紫隐,True,False,
 59,吔屎啦你,Skill,,,选择对手手牌替换为李志银的祝福(id=60),,,,,1,,False,False,
 60,李志银的祝福,Spell,,,打出时若无其他手牌则自身1法伤,,,,,0,,False,False,不洗入牌库
 61,睿见墟谋,Skill,Choice,,猜错=2真伤 猜对=公开全部+抽2,,,,"1.行动 2.法术 3.技能",1,,False,False,
@@ -69,3 +69,16 @@ cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEf
 68,极限火花,Spell,,,法术伤害5;打出时弃置手牌所有法术牌,,,,,1,,False,False,
 69,A级记忆删除,Skill,,,抽1;对手手牌+净化(id=9),,,"对手删除:增强失效",1,删除,True,False,
 70,惊鸿之舞,Special,,,,,,,"惊鸿:回合结束随机效果(15%物伤1/15%法伤1/15%回1/15%盾1/10%抽1/10%下牌不可响应/7%下回合物伤+1/7%对方下回合物伤-1/5%下对方回合己方免疫结附/1%回满血)",1,惊鸿,False,False,
+130,警戒线,Skill,Field,skill,,,,,,0,,False,False,角色牌;场地:禁止技能牌
+131,听风之盾,Spell,Instant,,护盾1/抽1,,,,,0,,False,False,角色牌
+132,暴动镇压,Action,,,清对手护盾/破碎效果,,,,,0,,False,False,角色牌
+133,强制进攻,Action,Stance,4,,,,,,0,,False,False,角色牌;架势4:打出行动牌时将冲击加入手牌
+134,个人武装,Skill,,,物伤翻倍(本阶段),,,,,0,,False,False,角色牌
+135,群殴,Action,Stance,3,,将冲击加入手牌,,,,0,,False,False,角色牌;架势3:冲击重复一次
+136,通缉,Action,,,,,,,,"通缉buff:追查",0,通缉,False,False,角色牌
+137,允许交火,Skill,,,,,,,,"镇暴buff:回合开始获冲击+冲击不消耗行动",0,镇暴,False,False,角色牌
+138,永不偏航,Skill,,,,,,,,"幸运buff:响应或被响应时抽1",0,幸运,False,False,角色牌
+139,时之暗侧,Spell,,,从弃牌堆随机选1张并将所有同名牌入手,,,,,0,,False,False,角色牌
+140,属于我的时间！,Action,Stance,5,,,,,,0,,False,False,角色牌;架势5:造成伤害翻倍
+141,生死界限,Skill,,,回复至上一己方回合结束时的血量,,,,,0,,False,False,角色牌
+142,轮回不止,Skill,Return,,抽1,,,,,0,,False,False,角色牌;使用后返回手牌
