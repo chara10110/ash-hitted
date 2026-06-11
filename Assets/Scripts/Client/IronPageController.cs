@@ -314,6 +314,13 @@ public class IronPageController : MonoBehaviour
 
     private void SelectCharacter(string characterId)
     {
+        var savedConfig = _allConfigs.Count > _currentSlotIndex ? _allConfigs[_currentSlotIndex] : null;
+        if (savedConfig != null && savedConfig.characterId == characterId)
+        {
+            ApplyConfig(savedConfig);
+            return;
+        }
+
         _currentCharacterId = characterId;
         _currentConfig = new IronConfig
         {
@@ -335,6 +342,9 @@ public class IronPageController : MonoBehaviour
 
         BuildCardPool(def);
         BuildPassiveSlots(def);
+
+        RefreshCardVisuals();
+        UpdateSelectedCardsText();
 
         StartCoroutine(UIAnimationHelper.ScalePopIn(_configPanel.GetComponent<RectTransform>(), 0.2f));
     }

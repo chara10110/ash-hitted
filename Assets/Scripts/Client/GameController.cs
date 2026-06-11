@@ -643,17 +643,21 @@ public class GameController : MonoBehaviour
         if (_opponentCardCountText != null)
             _opponentCardCountText.text = "0";
 
-        if (_myPortraitImage != null && _client != null)
+        if (_myPortraitImage != null)
         {
-            var configs = _client.IronConfigs;
-            int configIdx = _client.LastSelectedConfigIndex;
-            if (configs != null && configIdx >= 0 && configIdx < configs.Count)
+            string myCid = info.myCharacterId;
+            if (string.IsNullOrEmpty(myCid) && _client != null)
             {
-                var config = configs[configIdx];
-                if (config != null && !string.IsNullOrEmpty(config.characterId))
-                    ApplyPortraitImage(_myPortraitImage, config.characterId);
+                var configs = _client.IronConfigs;
+                int configIdx = _client.LastSelectedConfigIndex;
+                if (configs != null && configIdx >= 0 && configIdx < configs.Count)
+                    myCid = configs[configIdx]?.characterId;
             }
+            if (!string.IsNullOrEmpty(myCid))
+                ApplyPortraitImage(_myPortraitImage, myCid);
         }
+        if (_opponentPortraitImage != null && !string.IsNullOrEmpty(info.opponentCharacterId))
+            ApplyPortraitImage(_opponentPortraitImage, info.opponentCharacterId);
     }
 
     private void HandleGameInitialDraw(InitialDrawInfo info)
@@ -4121,21 +4125,7 @@ public class GameController : MonoBehaviour
 
     private void ApplyGameStyles()
     {
-        UIStyleConfig.ApplyTextStyle(_drawHintText, isHeader: true);
-        UIStyleConfig.ApplyTextStyle(_turnIndicatorText, isTitle: true);
-        UIStyleConfig.ApplyTextStyle(_turnCountText, isHeader: true);
-        UIStyleConfig.ApplyTextStyle(_endResultText, isTitle: true);
-        UIStyleConfig.ApplyTextStyle(_resolveCardNameText, isHeader: true);
-        UIStyleConfig.ApplyTextStyle(_choiceCardNameText, isHeader: true);
-        UIStyleConfig.ApplyTextStyle(_resolveDetailText);
-        UIStyleConfig.ApplyTextStyle(_endScoreText);
-        UIStyleConfig.ApplyTextStyle(_errorTipText);
-        UIStyleConfig.ApplyTextStyle(_centerAnnounceText);
-        UIStyleConfig.ApplyTextStyle(_drawPileCountText);
-        UIStyleConfig.ApplyTextStyle(_pendingCardText);
-
         StyleGamePanel(_drawPanel);
-        StyleGamePanel(_gamePanel);
         StyleGamePanel(_resolvePanel);
         StyleGamePanel(_choicePanel);
         StyleGamePanel(_endPanel);
@@ -4298,20 +4288,34 @@ public class GameController : MonoBehaviour
         if (_buffPopupPrefab == null || _buffPopupContainer == null) return;
 
         var go = Instantiate(_buffPopupPrefab, _buffPopupContainer);
-        var text = go.GetComponentInChildren<TMP_Text>();
-        if (text != null)
-        {
-            string buffName = buff.buffName ?? "";
-            string desc = "";
-            if (BuffDefs.Descriptions.TryGetValue(buffName, out string d))
-                desc = d;
+        go.SetActive(true);
 
-            if (buff.shieldStacks > 0)
-                text.text = $"盾{buff.shieldStacks}: {desc}";
-            else if (buff.poisonStacks > 0)
-                text.text = $"{buffName}{buff.poisonStacks}: {desc}";
-            else
-                text.text = $"{buffName}: {desc}";
+        string buffName = buff.buffName ?? "";
+        string desc = "";
+        if (BuffDefs.Descriptions.TryGetValue(buffName, out string d))
+            desc = d;
+
+        string displayName;
+        if (buff.shieldStacks > 0)
+            displayName = $"盾{buff.shieldStacks}";
+        else if (buff.poisonStacks > 0)
+            displayName = $"{buffName}{buff.poisonStacks}";
+        else if (buff.chargeStacks > 0)
+            displayName = $"{buffName}{buff.chargeStacks}";
+        else if (buff.energyStacks > 0)
+            displayName = $"{buffName}{buff.energyStacks}";
+        else
+            displayName = buffName;
+
+        var texts = go.GetComponentsInChildren<TMP_Text>(true);
+        if (texts.Length >= 2)
+        {
+            texts[0].text = displayName;
+            texts[1].text = desc;
+        }
+        else if (texts.Length == 1)
+        {
+            texts[0].text = string.IsNullOrEmpty(desc) ? displayName : $"{displayName}：{desc}";
         }
     }
 
@@ -4324,10 +4328,6 @@ public class GameController : MonoBehaviour
             UIStyleConfig.ApplyPanelStyle(image);
 
         UIHelper.GetOrAddCanvasGroup(panel);
-
-        var childTexts = panel.GetComponentsInChildren<TMP_Text>(true);
-        foreach (var txt in childTexts)
-            UIStyleConfig.ApplyTextStyle(txt);
     }
 
     private void HandleResponseInfo(int pendingCardId, int respondCardId)

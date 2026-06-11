@@ -74,6 +74,8 @@ public class InitialDrawInfo
     public string myPlayerName;
     public string opponentPlayerName;
     public int initialHp;
+    public string myCharacterId;
+    public string opponentCharacterId;
 }
 
 [Serializable]

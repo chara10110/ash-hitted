@@ -177,7 +177,6 @@ public class GameManager
                     while (account.ironConfigs.Count <= slotIndex)
                         account.ironConfigs.Add(null);
                     account.ironConfigs[slotIndex] = config;
-                    account.lastSelectedConfigIndex = slotIndex;
                     _server.AccountManager.SaveToFile();
                     Debug.Log($"[GameManager] Player {connection.AccountName} saved iron config slot {slotIndex}: {config.characterId}");
                 }
@@ -335,6 +334,7 @@ public class GameManager
         var opponent = state.GetOpponent(playerId);
         var opponentAccount = _server.AccountManager.GetAccountById(opponent?.playerId ?? 0);
         var myAccount = _server.AccountManager.GetAccountById(playerId);
+        var myPlayer = state.GetPlayer(playerId);
 
         var wrapper = new InitialDrawData
         {
@@ -343,7 +343,9 @@ public class GameManager
             firstPlayerId = state.firstPlayerId,
             myPlayerName = myAccount?.playerName ?? "玩家",
             opponentPlayerName = opponentAccount?.playerName ?? "对手",
-            initialHp = state.GetPlayer(playerId)?.maxHp ?? 50
+            initialHp = myPlayer?.maxHp ?? 50,
+            myCharacterId = myPlayer?.characterId,
+            opponentCharacterId = opponent?.characterId
         };
 
         var reply = new NetworkMessage
@@ -2031,6 +2033,8 @@ public class GameManager
         public string myPlayerName;
         public string opponentPlayerName;
         public int initialHp;
+        public string myCharacterId;
+        public string opponentCharacterId;
     }
 
     [Serializable]
