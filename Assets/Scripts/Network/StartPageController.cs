@@ -60,6 +60,17 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _loginCloseButton;
     [SerializeField] private TMP_Text _loginStatusText;
 
+    [Header("自动更新")]
+    [SerializeField] private string _updateVersionUrl = "https://gitee.com/psheny/b001/raw/master/version.json";
+    [SerializeField] private GameObject _updatePopup;
+    [SerializeField] private TMP_Text _updateStatusText;
+    [SerializeField] private Button _updateDownloadButton;
+    [SerializeField] private Button _updateInstallButton;
+    [SerializeField] private Button _updateSkipButton;
+    private AutoUpdater _autoUpdater;
+    private VersionCheckResult _pendingUpdate;
+    private string _downloadedFilePath;
+
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
 
@@ -91,6 +102,7 @@ public class StartPageController : MonoBehaviour
     private void Awake()
     {
         _loginController = GetComponent<LoginController>();
+        _autoUpdater = gameObject.AddComponent<AutoUpdater>();
     }
 
     private void Start()
@@ -104,6 +116,7 @@ public class StartPageController : MonoBehaviour
         BindNetworkPopup();
         BindRegisterPopup();
         BindLoginPopup();
+        BindUpdatePopup();
         BindBackgroundClick();
 
         _panelDefaultHeight = _settingsPanel.sizeDelta.y;
@@ -120,6 +133,7 @@ public class StartPageController : MonoBehaviour
         HidePopup(_networkPopup);
         HidePopup(_registerPopup);
         HidePopup(_loginPopup);
+        HidePopup(_updatePopup);
 
         _savedIp = PlayerPrefs.GetString("ServerIP", _savedIp);
         if (_ipInput != null) _ipInput.text = _savedIp;
@@ -143,6 +157,8 @@ public class StartPageController : MonoBehaviour
         {
             StartCoroutine(AutoLoginRoutine());
         }
+
+        StartCoroutine(CheckUpdateRoutine());
     }
 
     private void ShowStartPage()
@@ -889,6 +905,139 @@ public class StartPageController : MonoBehaviour
             _loginController.OnRegisterResult -= HandleRegisterResult;
             _loginController.OnAuthResult -= HandleAuthResult;
         }
+        if (_autoUpdater != null)
+        {
+            _autoUpdater.OnCheckComplete -= OnUpdateCheckComplete;
+            _autoUpdater.OnDownloadProgress -= OnUpdateDownloadProgress;
+            _autoUpdater.OnDownloadComplete -= OnUpdateDownloadComplete;
+            _autoUpdater.OnError -= OnUpdateError;
+        }
+    }
+
+    private void BindUpdatePopup()
+    {
+        if (_updateDownloadButton != null)
+            _updateDownloadButton.onClick.AddListener(OnUpdateDownloadClick);
+
+        if (_updateInstallButton != null)
+        {
+            _updateInstallButton.onClick.AddListener(OnUpdateInstallClick);
+            _updateInstallButton.gameObject.SetActive(false);
+        }
+
+        if (_updateSkipButton != null)
+            _updateSkipButton.onClick.AddListener(OnUpdateSkipClick);
+    }
+
+    private IEnumerator CheckUpdateRoutine()
+    {
+        yield return new WaitForSeconds(2f);
+
+        if (_autoUpdater == null) yield break;
+
+        if (!string.IsNullOrEmpty(_updateVersionUrl))
+            _autoUpdater.VersionUrl = _updateVersionUrl;
+
+        _autoUpdater.OnCheckComplete += OnUpdateCheckComplete;
+        _autoUpdater.OnDownloadProgress += OnUpdateDownloadProgress;
+        _autoUpdater.OnDownloadComplete += OnUpdateDownloadComplete;
+        _autoUpdater.OnError += OnUpdateError;
+
+        string currentVersion = Application.version;
+        _autoUpdater.CheckForClientUpdate(currentVersion);
+    }
+
+    private void OnUpdateCheckComplete(VersionCheckResult result)
+    {
+        if (!result.HasUpdate)
+        {
+            Debug.Log("[StartPage] 已是最新版本");
+            return;
+        }
+
+        _pendingUpdate = result;
+        Debug.Log($"[StartPage] 发现新版本: {result.RemoteVersion}");
+
+        if (_updateStatusText != null)
+        {
+            string notes = string.IsNullOrEmpty(result.ReleaseNotes) ? "" : $"\n{result.ReleaseNotes}";
+            _updateStatusText.text = $"发现新版本 v{result.RemoteVersion}\n当前版本 v{result.CurrentVersion}{notes}";
+        }
+
+        if (result.IsStoreRedirect && _updateDownloadButton != null)
+        {
+            var buttonText = _updateDownloadButton.GetComponentInChildren<TMPro.TMP_Text>();
+            if (buttonText != null) buttonText.text = "前往更新";
+        }
+
+        ShowPopup(_updatePopup);
+    }
+
+    private void OnUpdateDownloadClick()
+    {
+        if (_pendingUpdate == null || _autoUpdater == null) return;
+
+        if (_pendingUpdate.IsStoreRedirect)
+        {
+            AutoUpdater.OpenStoreUrl(_pendingUpdate.DownloadUrl);
+            return;
+        }
+
+        if (_updateStatusText != null)
+            _updateStatusText.text = "正在下载更新... 0%";
+
+        if (_updateDownloadButton != null)
+            _updateDownloadButton.interactable = false;
+
+        string fileName = AutoUpdater.IsMobile()
+            ? $"update_v{_pendingUpdate.RemoteVersion}.apk"
+            : $"update_v{_pendingUpdate.RemoteVersion}.zip";
+        _autoUpdater.DownloadUpdate(_pendingUpdate.DownloadUrl, fileName);
+    }
+
+    private void OnUpdateDownloadProgress(float progress)
+    {
+        if (_updateStatusText != null)
+        {
+            int percent = Mathf.RoundToInt(progress * 100f);
+            _updateStatusText.text = $"正在下载更新... {percent}%";
+        }
+    }
+
+    private void OnUpdateDownloadComplete(string filePath)
+    {
+        _downloadedFilePath = filePath;
+
+        if (_updateStatusText != null)
+        {
+            if (AutoUpdater.IsMobile())
+                _updateStatusText.text = "下载完成! 点击安装";
+            else
+                _updateStatusText.text = "下载完成! 点击安装更新";
+        }
+
+        if (_updateDownloadButton != null)
+            _updateDownloadButton.gameObject.SetActive(false);
+
+        if (_updateInstallButton != null)
+            _updateInstallButton.gameObject.SetActive(true);
+    }
+
+    private void OnUpdateInstallClick()
+    {
+        if (string.IsNullOrEmpty(_downloadedFilePath)) return;
+        AutoUpdater.InstallUpdate(_downloadedFilePath);
+    }
+
+    private void OnUpdateSkipClick()
+    {
+        HidePopup(_updatePopup);
+        _pendingUpdate = null;
+    }
+
+    private void OnUpdateError(string error)
+    {
+        Debug.LogWarning($"[StartPage] 更新检查错误: {error}");
     }
 
     private void ApplyStyles()
@@ -902,6 +1051,9 @@ public class StartPageController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_loginButton);
         UIHelper.ApplyButtonFeedback(_loginSaveButton);
         UIHelper.ApplyButtonFeedback(_loginCloseButton);
+        UIHelper.ApplyButtonFeedback(_updateDownloadButton);
+        UIHelper.ApplyButtonFeedback(_updateInstallButton);
+        UIHelper.ApplyButtonFeedback(_updateSkipButton);
 
         if (_moreOptionsPanel != null)
         {

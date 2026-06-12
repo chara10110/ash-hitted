@@ -1,0 +1,322 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Networking;
+
+public class AutoUpdater : MonoBehaviour
+{
+    [SerializeField] private string _versionUrl = "https://gitee.com/psheny/b001/raw/master/version.json";
+
+    public event Action<VersionCheckResult> OnCheckComplete;
+    public event Action<float> OnDownloadProgress;
+    public event Action<string> OnDownloadComplete;
+    public event Action<string> OnError;
+
+    private bool _isChecking;
+    private bool _isDownloading;
+
+    public bool IsChecking => _isChecking;
+    public bool IsDownloading => _isDownloading;
+    public string VersionUrl { get => _versionUrl; set => _versionUrl = value; }
+
+    public void CheckForClientUpdate(string currentVersion)
+    {
+        if (_isChecking) return;
+        StartCoroutine(CheckUpdateRoutine(currentVersion, true));
+    }
+
+    public void CheckForServerUpdate(string currentVersion)
+    {
+        if (_isChecking) return;
+        StartCoroutine(CheckUpdateRoutine(currentVersion, false));
+    }
+
+    public void DownloadUpdate(string downloadUrl, string fileName)
+    {
+        if (_isDownloading) return;
+        string savePath = Path.Combine(Application.persistentDataPath, "updates", fileName);
+        StartCoroutine(DownloadUpdateRoutine(downloadUrl, savePath));
+    }
+
+    private IEnumerator CheckUpdateRoutine(string currentVersion, bool checkClient)
+    {
+        _isChecking = true;
+        Debug.Log($"[AutoUpdater] 正在检查更新... 当前版本: {currentVersion}");
+
+        using (var request = UnityWebRequest.Get(_versionUrl))
+        {
+            request.timeout = 15;
+            yield return request.SendWebRequest();
+
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                Debug.LogWarning($"[AutoUpdater] 检查更新失败: {request.error}");
+                OnError?.Invoke($"检查更新失败: {request.error}");
+                _isChecking = false;
+                yield break;
+            }
+
+            string responseText = request.downloadHandler.text;
+            VersionCheckResult result = null;
+
+            try
+            {
+                var remoteInfo = JsonUtility.FromJson<RemoteVersionData>(responseText);
+                VersionEntry entry = checkClient ? remoteInfo.client : remoteInfo.server;
+
+                if (entry == null || string.IsNullOrEmpty(entry.version))
+                {
+                    OnError?.Invoke("版本信息格式错误");
+                    _isChecking = false;
+                    yield break;
+                }
+
+                bool hasUpdate = CompareVersions(entry.version, currentVersion) > 0;
+                string platformUrl = GetPlatformDownloadUrl(entry);
+
+                result = new VersionCheckResult
+                {
+                    HasUpdate = hasUpdate,
+                    CurrentVersion = currentVersion,
+                    RemoteVersion = entry.version,
+                    DownloadUrl = platformUrl,
+                    ReleaseNotes = entry.releaseNotes,
+                    IsStoreRedirect = IsMobile() && !string.IsNullOrEmpty(GetStoreUrl(entry))
+                };
+
+                Debug.Log($"[AutoUpdater] 远程版本: {entry.version}, 本地版本: {currentVersion}, 需要更新: {hasUpdate}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[AutoUpdater] 解析版本信息失败: {e.Message}");
+                OnError?.Invoke($"解析版本信息失败: {e.Message}");
+                _isChecking = false;
+                yield break;
+            }
+
+            OnCheckComplete?.Invoke(result);
+        }
+
+        _isChecking = false;
+    }
+
+    private string GetPlatformDownloadUrl(VersionEntry entry)
+    {
+#if UNITY_ANDROID
+        return !string.IsNullOrEmpty(entry.androidApkUrl) ? entry.androidApkUrl : entry.downloadUrl;
+#elif UNITY_IOS
+        return !string.IsNullOrEmpty(entry.iosStoreUrl) ? entry.iosStoreUrl : entry.downloadUrl;
+#else
+        return entry.downloadUrl;
+#endif
+    }
+
+    private string GetStoreUrl(VersionEntry entry)
+    {
+#if UNITY_ANDROID
+        return entry.androidApkUrl;
+#elif UNITY_IOS
+        return entry.iosStoreUrl;
+#else
+        return null;
+#endif
+    }
+
+    public static bool IsMobile()
+    {
+#if UNITY_ANDROID || UNITY_IOS
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    private IEnumerator DownloadUpdateRoutine(string downloadUrl, string savePath)
+    {
+        _isDownloading = true;
+        Debug.Log($"[AutoUpdater] 开始下载更新: {downloadUrl}");
+
+        using (var request = UnityWebRequest.Get(downloadUrl))
+        {
+            request.timeout = 600;
+            var operation = request.SendWebRequest();
+
+            while (!operation.isDone)
+            {
+                OnDownloadProgress?.Invoke(request.downloadProgress);
+                yield return null;
+            }
+
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                Debug.LogError($"[AutoUpdater] 下载失败: {request.error}");
+                OnError?.Invoke($"下载失败: {request.error}");
+                _isDownloading = false;
+                yield break;
+            }
+
+            try
+            {
+                string dir = Path.GetDirectoryName(savePath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                File.WriteAllBytes(savePath, request.downloadHandler.data);
+                Debug.Log($"[AutoUpdater] 下载完成: {savePath}");
+                OnDownloadComplete?.Invoke(savePath);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[AutoUpdater] 保存文件失败: {e.Message}");
+                OnError?.Invoke($"保存文件失败: {e.Message}");
+            }
+        }
+
+        _isDownloading = false;
+    }
+
+    public static void InstallUpdate(string filePath)
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        InstallApk(filePath);
+#elif UNITY_IOS && !UNITY_EDITOR
+        Debug.Log("[AutoUpdater] iOS 请通过 App Store 更新");
+#else
+        OpenFileLocation(filePath);
+#endif
+    }
+
+    public static void OpenStoreUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return;
+        try
+        {
+            Application.OpenURL(url);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] 打开商店链接失败: {e.Message}");
+        }
+    }
+
+    private static void InstallApk(string apkPath)
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var currentActivity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+            using (var intent = new AndroidJavaObject("android.content.Intent"))
+            {
+                intent.Call<AndroidJavaObject>("setAction", "android.intent.action.VIEW");
+
+                using (var file = new AndroidJavaObject("java.io.File", apkPath))
+                using (var uriClass = new AndroidJavaClass("android.net.Uri"))
+                using (var uri = uriClass.CallStatic<AndroidJavaObject>("fromFile", file))
+                {
+                    intent.Call<AndroidJavaObject>("setDataAndType", uri, "application/vnd.android.package-archive");
+                    intent.Call<AndroidJavaObject>("setFlags", 0x10000000);
+                    currentActivity.Call("startActivity", intent);
+                }
+            }
+            Debug.Log("[AutoUpdater] 正在启动 APK 安装...");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] APK 安装失败: {e.Message}");
+        }
+#endif
+    }
+
+    public static int CompareVersions(string remote, string local)
+    {
+        int[] r = ParseVersion(remote);
+        int[] l = ParseVersion(local);
+        for (int i = 0; i < 4; i++)
+        {
+            if (r[i] > l[i]) return 1;
+            if (r[i] < l[i]) return -1;
+        }
+        return 0;
+    }
+
+    private static int[] ParseVersion(string version)
+    {
+        int[] result = new int[4];
+        if (string.IsNullOrEmpty(version)) return result;
+        string[] parts = version.Split('.');
+        for (int i = 0; i < 4 && i < parts.Length; i++)
+            int.TryParse(parts[i], out result[i]);
+        return result;
+    }
+
+    public static void OpenFileLocation(string filePath)
+    {
+        try
+        {
+#if UNITY_STANDALONE_WIN
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{filePath}\"");
+            }
+#elif UNITY_STANDALONE_OSX
+            System.Diagnostics.Process.Start("open", $"-R \"{filePath}\"");
+#else
+            Debug.Log($"[AutoUpdater] 文件已保存到: {filePath}");
+#endif
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] 打开文件位置失败: {e.Message}");
+        }
+    }
+
+    public static void RunInstaller(string filePath)
+    {
+        try
+        {
+            if (File.Exists(filePath))
+            {
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX
+                System.Diagnostics.Process.Start(filePath);
+                Application.Quit();
+#else
+                InstallUpdate(filePath);
+#endif
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] 运行安装程序失败: {e.Message}");
+        }
+    }
+}
+
+[Serializable]
+public class RemoteVersionData
+{
+    public VersionEntry client;
+    public VersionEntry server;
+}
+
+[Serializable]
+public class VersionEntry
+{
+    public string version;
+    public string downloadUrl;
+    public string androidApkUrl;
+    public string iosStoreUrl;
+    public string releaseNotes;
+}
+
+public class VersionCheckResult
+{
+    public bool HasUpdate;
+    public string CurrentVersion;
+    public string RemoteVersion;
+    public string DownloadUrl;
+    public string ReleaseNotes;
+    public bool IsStoreRedirect;
+}
