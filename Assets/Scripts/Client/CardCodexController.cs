@@ -42,6 +42,7 @@ public class CardCodexController : MonoBehaviour
     [Header("通用")]
     [SerializeField] private Button _closeButton;
 
+    private TransitionOverlay _transitionOverlay;
     private CardType? _currentFilter = null;
     private string _currentSearch = "";
     private List<CodexCardData> _allCards = new List<CodexCardData>();
@@ -383,9 +384,21 @@ public class CardCodexController : MonoBehaviour
 
     // --- Close ---
 
+    public void SetTransitionOverlay(TransitionOverlay overlay)
+    {
+        _transitionOverlay = overlay;
+    }
+
     private void OnCloseClicked()
     {
-        Destroy(gameObject);
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(null, null, () => Destroy(gameObject));
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
     }
 
     private void OnDestroy()

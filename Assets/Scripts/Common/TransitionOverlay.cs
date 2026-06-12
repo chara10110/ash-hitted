@@ -475,8 +475,18 @@ public class TransitionOverlay : MonoBehaviour
         {
             stayElapsed += Time.deltaTime;
             readyElapsed += Time.deltaTime;
+
+            float totalDuration = Mathf.Max(_stayDuration, _waitUntilReady != null ? readyWaitTimeout : _stayDuration);
+            float progress = Mathf.Clamp01(readyElapsed / totalDuration);
+            _progressBarFill.fillAmount = progress;
+            _currentProgress = progress;
+
             yield return null;
         }
+
+        _progressBarFill.fillAmount = 1f;
+        _currentProgress = 1f;
+        yield return StartCoroutine(FadeOutProgressBar());
 
         onComplete?.Invoke();
 

@@ -32,12 +32,24 @@ public class IronPageController : MonoBehaviour
     [SerializeField] private GameObject _cardEntryPrefab;
     [SerializeField] private TMP_Text _selectedCardsText;
 
+    [Header("已选卡牌区域")]
+    [SerializeField] private Transform _selectedCardsArea;
+    [SerializeField] private float _cardMoveDuration = 0.3f;
+
     [Header("卡牌预览")]
     [SerializeField] private Image _cardPreviewImage;
 
     [Header("被动选择")]
     [SerializeField] private Transform _passiveSlotsContent;
     [SerializeField] private GameObject _passiveSlotPrefab;
+
+    [Header("页面滑动")]
+    [SerializeField] private GameObject _cardPanel;
+    [SerializeField] private GameObject _passPanel;
+    [SerializeField] private Button _cardToPassButton;
+    [SerializeField] private Button _passToCardButton;
+    [SerializeField] private TMP_Text _panelCharacterNameText;
+    [SerializeField] private float _panelSlideDuration = 0.35f;
 
     [Header("保存/返回")]
     [SerializeField] private Button _saveConfigButton;
@@ -63,6 +75,10 @@ public class IronPageController : MonoBehaviour
     private List<GameObject> _characterButtons = new List<GameObject>();
     private List<GameObject> _cardEntries = new List<GameObject>();
     private List<GameObject> _passiveSlotObjects = new List<GameObject>();
+    private Dictionary<int, GameObject> _selectedCardObjects = new Dictionary<int, GameObject>();
+    private HashSet<int> _animatingCards = new HashSet<int>();
+    private Coroutine _slideCoroutine;
+    private bool _showingCardPanel;
 
     private void OnEnable()
     {
@@ -99,7 +115,9 @@ public class IronPageController : MonoBehaviour
     {
         HoverableCard.OnPreviewShow -= OnCardPreviewShow;
         HoverableCard.OnPreviewHide -= OnCardPreviewHide;
+        StopSlideCoroutine();
         HideCardPreview();
+        StopAllCoroutines();
     }
 
     private void BindButtons()
@@ -118,6 +136,16 @@ public class IronPageController : MonoBehaviour
         {
             _backToSlotButton.onClick.RemoveAllListeners();
             _backToSlotButton.onClick.AddListener(BackToSlotPanel);
+        }
+        if (_cardToPassButton != null)
+        {
+            _cardToPassButton.onClick.RemoveAllListeners();
+            _cardToPassButton.onClick.AddListener(SlideCardToPass);
+        }
+        if (_passToCardButton != null)
+        {
+            _passToCardButton.onClick.RemoveAllListeners();
+            _passToCardButton.onClick.AddListener(SlidePassToCard);
         }
 
         BindSlotButton(_slotButton0, 0);
@@ -138,6 +166,10 @@ public class IronPageController : MonoBehaviour
         if (_slotPanel != null) _slotPanel.SetActive(true);
         if (_characterConfigPanel != null) _characterConfigPanel.SetActive(false);
         if (_configPanel != null) _configPanel.SetActive(false);
+        if (_cardPanel != null) _cardPanel.SetActive(false);
+        if (_passPanel != null) _passPanel.SetActive(false);
+        if (_cardToPassButton != null) _cardToPassButton.gameObject.SetActive(false);
+        if (_passToCardButton != null) _passToCardButton.gameObject.SetActive(false);
         HideCardPreview();
     }
 
@@ -146,6 +178,10 @@ public class IronPageController : MonoBehaviour
         if (_slotPanel != null) _slotPanel.SetActive(false);
         if (_characterConfigPanel != null) _characterConfigPanel.SetActive(true);
         if (_configPanel != null) _configPanel.SetActive(false);
+        if (_cardPanel != null) _cardPanel.SetActive(false);
+        if (_passPanel != null) _passPanel.SetActive(false);
+        if (_cardToPassButton != null) _cardToPassButton.gameObject.SetActive(false);
+        if (_passToCardButton != null) _passToCardButton.gameObject.SetActive(false);
     }
 
     private void LoadConfigsFromClient()
@@ -231,9 +267,6 @@ public class IronPageController : MonoBehaviour
         if (_characterNameText != null)
             _characterNameText.text = def.characterName;
 
-        if (_configPanel != null)
-            _configPanel.SetActive(true);
-
         BuildCardPool(def);
         BuildPassiveSlots(def);
 
@@ -241,11 +274,41 @@ public class IronPageController : MonoBehaviour
 
         UpdateSelectedCardsText();
 
-        StartCoroutine(UIAnimationHelper.ScalePopIn(_configPanel.GetComponent<RectTransform>(), 0.2f));
+        ShowCardPanelWithSlide();
+    }
+
+    private void PopulateSelectedCards()
+    {
+        foreach (var kvp in _selectedCardObjects)
+            Destroy(kvp.Value);
+        _selectedCardObjects.Clear();
+
+        if (_selectedCardsArea == null || _cardEntryPrefab == null) return;
+
+        for (int i = 0; i < _selectedCardIndices.Count; i++)
+        {
+            int cardIdx = _selectedCardIndices[i];
+            if (cardIdx < 0 || cardIdx >= _cardEntries.Count) continue;
+
+            var poolEntry = _cardEntries[cardIdx];
+            var selectedGo = CreateSelectedCardObject(cardIdx, poolEntry);
+            _selectedCardObjects[cardIdx] = selectedGo;
+        }
+
+        for (int i = 0; i < _selectedCardIndices.Count; i++)
+        {
+            int cardIdx = _selectedCardIndices[i];
+            if (!_selectedCardObjects.ContainsKey(cardIdx)) continue;
+
+            var rt = _selectedCardObjects[cardIdx].GetComponent<RectTransform>();
+            Vector3 targetPos = GetSelectedCardTargetPosBySlot(i);
+            rt.position = targetPos;
+        }
     }
 
     private void BackToSlotPanel()
     {
+        StopSlideCoroutine();
         HideCardPreview();
         ClearCardEntries();
         ShowSlotPanel();
@@ -257,6 +320,11 @@ public class IronPageController : MonoBehaviour
         foreach (var entry in _cardEntries)
             Destroy(entry);
         _cardEntries.Clear();
+
+        foreach (var kvp in _selectedCardObjects)
+            Destroy(kvp.Value);
+        _selectedCardObjects.Clear();
+        _animatingCards.Clear();
     }
 
     private void BuildCharacterBar()
@@ -337,16 +405,13 @@ public class IronPageController : MonoBehaviour
         if (_characterNameText != null)
             _characterNameText.text = def.characterName;
 
-        if (_configPanel != null)
-            _configPanel.SetActive(true);
-
         BuildCardPool(def);
         BuildPassiveSlots(def);
 
         RefreshCardVisuals();
         UpdateSelectedCardsText();
 
-        StartCoroutine(UIAnimationHelper.ScalePopIn(_configPanel.GetComponent<RectTransform>(), 0.2f));
+        ShowCardPanelWithSlide();
     }
 
     private void BuildCardPool(CharacterDef def)
@@ -401,23 +466,145 @@ public class IronPageController : MonoBehaviour
 
     private void ToggleCardSelection(int index, string cardName)
     {
+        if (_animatingCards.Contains(index)) return;
+
         if (_selectedCardIndices.Contains(index))
         {
-            _selectedCardIndices.Remove(index);
+            DeselectCard(index);
         }
         else
         {
-            if (_selectedCardIndices.Count >= 3)
-            {
-                if (_selectedCardsText != null)
-                    _selectedCardsText.text = "已选3/3张 (点击已选卡片取消)";
-                return;
-            }
-            _selectedCardIndices.Add(index);
+            if (_selectedCardIndices.Count >= 3) return;
+            SelectCard(index);
+        }
+    }
+
+    private void SelectCard(int index)
+    {
+        _selectedCardIndices.Add(index);
+        _animatingCards.Add(index);
+
+        var poolEntry = _cardEntries[index];
+        var poolRt = poolEntry.GetComponent<RectTransform>();
+
+        var selectedGo = CreateSelectedCardObject(index, poolEntry);
+
+        _selectedCardObjects[index] = selectedGo;
+
+        var selectedRt = selectedGo.GetComponent<RectTransform>();
+
+        Vector3 worldStart = poolRt.position;
+        selectedRt.position = worldStart;
+
+        RebuildSelectedCardPositions(index, _cardMoveDuration, () =>
+        {
+            _animatingCards.Remove(index);
+            RefreshCardVisuals();
+            UpdateSelectedCardsText();
+        });
+    }
+
+    private void DeselectCard(int index)
+    {
+        if (!_selectedCardObjects.ContainsKey(index)) return;
+
+        _animatingCards.Add(index);
+        _selectedCardIndices.Remove(index);
+
+        var selectedGo = _selectedCardObjects[index];
+        var selectedRt = selectedGo.GetComponent<RectTransform>();
+
+        var poolEntry = _cardEntries[index];
+        var poolRt = poolEntry.GetComponent<RectTransform>();
+
+        Vector3 worldStart = selectedRt.position;
+        Vector3 worldEnd = poolRt.position;
+
+        StartCoroutine(AnimateCardMove(selectedRt, worldStart, worldEnd, _cardMoveDuration, () =>
+        {
+            _animatingCards.Remove(index);
+            _selectedCardObjects.Remove(index);
+            Destroy(selectedGo);
+            RefreshCardVisuals();
+            UpdateSelectedCardsText();
+            RebuildSelectedCardPositions(-1, _cardMoveDuration * 0.5f, null);
+        }));
+    }
+
+    private GameObject CreateSelectedCardObject(int index, GameObject poolEntry)
+    {
+        var selectedGo = Instantiate(_cardEntryPrefab, _selectedCardsArea);
+        var selectedImg = selectedGo.GetComponent<Image>();
+        var poolImg = poolEntry.GetComponent<Image>();
+        if (selectedImg != null && poolImg != null)
+        {
+            selectedImg.sprite = poolImg.sprite;
+            selectedImg.preserveAspect = true;
+            selectedImg.color = Color.white;
         }
 
-        RefreshCardVisuals();
-        UpdateSelectedCardsText();
+        var selectedRt = selectedGo.GetComponent<RectTransform>();
+        selectedRt.sizeDelta = CardEntrySize;
+
+        var label = selectedGo.GetComponentInChildren<TMP_Text>();
+        if (label != null) label.text = "";
+
+        int capturedIndex = index;
+        var btn = selectedGo.GetComponent<Button>();
+        if (btn != null)
+        {
+            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex, ""));
+        }
+
+        return selectedGo;
+    }
+
+    private void RebuildSelectedCardPositions(int animatingIndex, float duration, System.Action onDone)
+    {
+        for (int i = 0; i < _selectedCardIndices.Count; i++)
+        {
+            int cardIdx = _selectedCardIndices[i];
+            if (!_selectedCardObjects.ContainsKey(cardIdx)) continue;
+
+            var rt = _selectedCardObjects[cardIdx].GetComponent<RectTransform>();
+            Vector3 targetPos = GetSelectedCardTargetPosBySlot(i);
+
+            if (cardIdx == animatingIndex)
+            {
+                StartCoroutine(AnimateCardMove(rt, rt.position, targetPos, duration, onDone));
+            }
+            else
+            {
+                StartCoroutine(AnimateCardMove(rt, rt.position, targetPos, duration, null));
+            }
+        }
+    }
+
+    private Vector3 GetSelectedCardTargetPosBySlot(int slotIndex)
+    {
+        var areaRt = _selectedCardsArea.GetComponent<RectTransform>();
+        float spacing = CardEntrySize.x + 10f;
+        float startX = -areaRt.rect.width * areaRt.pivot.x + CardEntrySize.x / 2f;
+
+        float x = startX + slotIndex * spacing;
+        return _selectedCardsArea.TransformPoint(new Vector3(x, 0f, 0f));
+    }
+
+    private IEnumerator AnimateCardMove(RectTransform rt, Vector3 startWorld, Vector3 endWorld, float duration, System.Action onDone)
+    {
+        if (rt == null) yield break;
+
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
+            rt.position = Vector3.Lerp(startWorld, endWorld, t);
+            yield return null;
+        }
+
+        rt.position = endWorld;
+        onDone?.Invoke();
     }
 
     private void RefreshCardVisuals()
@@ -429,11 +616,11 @@ public class IronPageController : MonoBehaviour
             bool selected = _selectedCardIndices.Contains(i);
 
             if (img != null)
-                img.color = selected ? SelectedTint : UnselectedColor;
+                img.color = selected ? UnselectedColor : UnselectedColor;
 
             var border = entry.transform.Find("SelectionBorder");
             if (border != null)
-                border.gameObject.SetActive(selected);
+                border.gameObject.SetActive(false);
         }
     }
 
@@ -645,6 +832,104 @@ public class IronPageController : MonoBehaviour
     public IronConfig GetActiveConfig()
     {
         return _currentConfig;
+    }
+
+    private void ShowCardPanelWithSlide()
+    {
+        if (_configPanel != null) _configPanel.SetActive(false);
+        if (_passPanel != null) _passPanel.SetActive(false);
+
+        if (_panelCharacterNameText != null)
+        {
+            var def = CharacterLibrary.GetCharacter(_currentCharacterId);
+            _panelCharacterNameText.text = def != null ? def.characterName : "";
+        }
+
+        PopulateSelectedCards();
+
+        if (_cardPanel != null)
+        {
+            _showingCardPanel = true;
+            UpdateSwitchButtons();
+            var rt = _cardPanel.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                _cardPanel.SetActive(true);
+                float offScreenX = -rt.rect.width;
+                rt.anchoredPosition = new Vector2(offScreenX, rt.anchoredPosition.y);
+                StopSlideCoroutine();
+                _slideCoroutine = StartCoroutine(UIAnimationHelper.SlideBannerIn(rt, 0f, _panelSlideDuration));
+            }
+            else
+            {
+                _cardPanel.SetActive(true);
+            }
+        }
+    }
+
+    private void SlideCardToPass()
+    {
+        if (_cardPanel == null || _passPanel == null) return;
+        if (!_showingCardPanel) return;
+
+        var cardRt = _cardPanel.GetComponent<RectTransform>();
+        var passRt = _passPanel.GetComponent<RectTransform>();
+        if (cardRt == null || passRt == null) return;
+
+        float containerWidth = cardRt.rect.width;
+        float offScreenLeft = -containerWidth;
+        float offScreenRight = containerWidth;
+
+        passRt.anchoredPosition = new Vector2(offScreenLeft, passRt.anchoredPosition.y);
+
+        StopSlideCoroutine();
+        _slideCoroutine = StartCoroutine(UIAnimationHelper.SlideTwoPanels(
+            cardRt, offScreenRight,
+            passRt, 0f,
+            _panelSlideDuration,
+            () => { _showingCardPanel = false; UpdateSwitchButtons(); }
+        ));
+    }
+
+    private void SlidePassToCard()
+    {
+        if (_cardPanel == null || _passPanel == null) return;
+        if (_showingCardPanel) return;
+
+        var cardRt = _cardPanel.GetComponent<RectTransform>();
+        var passRt = _passPanel.GetComponent<RectTransform>();
+        if (cardRt == null || passRt == null) return;
+
+        float containerWidth = passRt.rect.width;
+        float offScreenLeft = -containerWidth;
+        float offScreenRight = containerWidth;
+
+        cardRt.anchoredPosition = new Vector2(offScreenRight, cardRt.anchoredPosition.y);
+
+        StopSlideCoroutine();
+        _slideCoroutine = StartCoroutine(UIAnimationHelper.SlideTwoPanels(
+            passRt, offScreenLeft,
+            cardRt, 0f,
+            _panelSlideDuration,
+            () => { _showingCardPanel = true; UpdateSwitchButtons(); }
+        ));
+    }
+
+    private void StopSlideCoroutine()
+    {
+        if (_slideCoroutine != null)
+        {
+            StopCoroutine(_slideCoroutine);
+            _slideCoroutine = null;
+        }
+    }
+
+    private void UpdateSwitchButtons()
+    {
+        if (_cardToPassButton != null)
+            _cardToPassButton.gameObject.SetActive(_showingCardPanel);
+        if (_passToCardButton != null)
+            _passToCardButton.gameObject.SetActive(!_showingCardPanel);
     }
 
     private void OnBackClick()

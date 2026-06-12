@@ -373,13 +373,30 @@ public class MainPageController : MonoBehaviour
 
     public void OpenCodex()
     {
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(null, null, DoOpenCodex);
+        }
+        else
+        {
+            DoOpenCodex();
+        }
+    }
+
+    private void DoOpenCodex()
+    {
         if (_codexPrefab != null)
         {
             var canvas = FindObjectOfType<Canvas>();
+            GameObject codexInstance;
             if (canvas != null)
-                Instantiate(_codexPrefab, canvas.transform);
+                codexInstance = Instantiate(_codexPrefab, canvas.transform);
             else
-                Instantiate(_codexPrefab);
+                codexInstance = Instantiate(_codexPrefab);
+
+            var codexCtrl = codexInstance.GetComponent<CardCodexController>();
+            if (codexCtrl != null)
+                codexCtrl.SetTransitionOverlay(_transitionOverlay);
         }
     }
 

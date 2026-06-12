@@ -266,6 +266,10 @@ public class GameController : MonoBehaviour
     private bool _exitConfirmOpen;
     private bool _gameStartReceived;
 
+    [Header("状态图标")]
+    [SerializeField] private StatusIconDisplay _myStatusDisplay;
+    [SerializeField] private StatusIconDisplay _opponentStatusDisplay;
+
     private void Awake()
     {
         _rootCanvas = GetComponentInParent<Canvas>();
@@ -1431,6 +1435,8 @@ public class GameController : MonoBehaviour
             _opponentBuffPanel.UpdateBuffs(opponent.buffs);
         else if (_opponentBuffsText != null && opponent != null)
             _opponentBuffsText.text = FormatBuffs(opponent.buffs);
+
+        UpdateStatusIcons(me, opponent);
 
         if (_drawPileCountText != null)
             _drawPileCountText.text = _currentState.sharedDrawPileCount.ToString();
@@ -2935,6 +2941,8 @@ public class GameController : MonoBehaviour
         if (_opponentPlayCountText != null) _opponentPlayCountText.text = "";
         if (_opponentBuffsText != null) _opponentBuffsText.text = "";
         if (_opponentBuffPanel != null) _opponentBuffPanel.UpdateBuffs(null);
+        if (_myStatusDisplay != null) _myStatusDisplay.ResetAll();
+        if (_opponentStatusDisplay != null) _opponentStatusDisplay.ResetAll();
         CloseBuffPopup();
         if (_opponentDamageTakenText != null) _opponentDamageTakenText.text = "";
         if (_myCardCountText != null) _myCardCountText.text = "";
@@ -3089,11 +3097,8 @@ public class GameController : MonoBehaviour
         var parts = new List<string>();
         foreach (var buff in buffs)
         {
-            if (buff.shieldStacks > 0)
-                parts.Add($"<link=\"盾\">盾{buff.shieldStacks}</link>");
-            else if (buff.poisonStacks > 0)
-                parts.Add($"<link=\"{buff.buffName}\">{buff.buffName}{buff.poisonStacks}</link>");
-            else if (!string.IsNullOrEmpty(buff.buffName))
+            if (buff.shieldStacks > 0 || buff.poisonStacks > 0) continue;
+            if (!string.IsNullOrEmpty(buff.buffName))
                 parts.Add($"<link=\"{buff.buffName}\">{buff.buffName}</link>");
         }
         return string.Join(" ", parts);
@@ -4224,6 +4229,39 @@ public class GameController : MonoBehaviour
             _opponentBuffPanel.InitTooltip(tooltipPanel, tooltipText, panelRect);
     }
 
+    private void UpdateStatusIcons(ClientPlayerState me, ClientPlayerState opponent)
+    {
+        if (_myStatusDisplay != null && me != null)
+        {
+            int myPoison = 0, myShield = 0;
+            if (me.buffs != null)
+            {
+                foreach (var b in me.buffs)
+                {
+                    if (b.poisonStacks > 0) myPoison += b.poisonStacks;
+                    if (b.shieldStacks > 0) myShield += b.shieldStacks;
+                }
+            }
+            _myStatusDisplay.UpdatePoison(myPoison);
+            _myStatusDisplay.UpdateShield(myShield);
+        }
+
+        if (_opponentStatusDisplay != null && opponent != null)
+        {
+            int opPoison = 0, opShield = 0;
+            if (opponent.buffs != null)
+            {
+                foreach (var b in opponent.buffs)
+                {
+                    if (b.poisonStacks > 0) opPoison += b.poisonStacks;
+                    if (b.shieldStacks > 0) opShield += b.shieldStacks;
+                }
+            }
+            _opponentStatusDisplay.UpdatePoison(opPoison);
+            _opponentStatusDisplay.UpdateShield(opShield);
+        }
+    }
+
     private void SetupBuffTooltipOnText(TMP_Text buffText, GameObject tooltipPanel, TMP_Text tooltipText, RectTransform tooltipRect)
     {
         GameObject go = buffText.gameObject;
@@ -4296,11 +4334,7 @@ public class GameController : MonoBehaviour
             desc = d;
 
         string displayName;
-        if (buff.shieldStacks > 0)
-            displayName = $"盾{buff.shieldStacks}";
-        else if (buff.poisonStacks > 0)
-            displayName = $"{buffName}{buff.poisonStacks}";
-        else if (buff.chargeStacks > 0)
+        if (buff.chargeStacks > 0)
             displayName = $"{buffName}{buff.chargeStacks}";
         else if (buff.energyStacks > 0)
             displayName = $"{buffName}{buff.energyStacks}";

@@ -558,6 +558,7 @@ public class StartPageController : MonoBehaviour
         foreach (Transform child in canvas.transform)
         {
             if (child.gameObject == bgGo) continue;
+            if (child.gameObject == _networkPopup || child.gameObject == _registerPopup || child.gameObject == _loginPopup) continue;
             var childImg = child.GetComponent<Image>();
             if (childImg != null && child.GetComponent<Button>() == null)
             {
@@ -892,10 +893,6 @@ public class StartPageController : MonoBehaviour
 
     private void ApplyStyles()
     {
-        StylePopup(_networkPopup);
-        StylePopup(_registerPopup);
-        StylePopup(_loginPopup);
-
         UIHelper.ApplyButtonFeedback(_networkButton);
         UIHelper.ApplyButtonFeedback(_networkSaveButton);
         UIHelper.ApplyButtonFeedback(_networkCloseButton);
@@ -910,35 +907,6 @@ public class StartPageController : MonoBehaviour
         {
             var img = _moreOptionsPanel.GetComponent<Image>();
             if (img != null) UIStyleConfig.ApplyPanelStyle(img);
-        }
-    }
-
-    private void StylePopup(GameObject popup)
-    {
-        if (popup == null) return;
-
-        var img = popup.GetComponent<Image>();
-        if (img != null) UIStyleConfig.ApplyPanelStyle(img);
-
-        var rt = popup.GetComponent<RectTransform>();
-        if (rt != null)
-        {
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-        }
-
-        var inputs = popup.GetComponentsInChildren<TMP_InputField>(true);
-        foreach (var input in inputs)
-        {
-            if (input.placeholder != null)
-            {
-                var placeholderText = input.placeholder.GetComponent<TMP_Text>();
-                if (placeholderText != null)
-                {
-                    placeholderText.color = UIStyleConfig.SecondaryTextColor;
-                }
-            }
         }
     }
 

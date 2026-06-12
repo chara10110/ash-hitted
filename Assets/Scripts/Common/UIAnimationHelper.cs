@@ -209,6 +209,34 @@ public static class UIAnimationHelper
         rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
     }
 
+    public static IEnumerator SlideTwoPanels(RectTransform outRt, float outTargetX, RectTransform inRt, float inTargetX, float duration, Action onDone = null)
+    {
+        float outStartX = outRt != null ? outRt.anchoredPosition.x : 0f;
+        float inStartX = inRt != null ? inRt.anchoredPosition.x : 0f;
+
+        if (inRt != null)
+            inRt.gameObject.SetActive(true);
+
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = EaseOutCubic(Mathf.Clamp01(elapsed / duration));
+            if (outRt != null)
+                outRt.anchoredPosition = new Vector2(Mathf.Lerp(outStartX, outTargetX, t), outRt.anchoredPosition.y);
+            if (inRt != null)
+                inRt.anchoredPosition = new Vector2(Mathf.Lerp(inStartX, inTargetX, t), inRt.anchoredPosition.y);
+            yield return null;
+        }
+
+        if (outRt != null)
+            outRt.anchoredPosition = new Vector2(outTargetX, outRt.anchoredPosition.y);
+        if (inRt != null)
+            inRt.anchoredPosition = new Vector2(inTargetX, inRt.anchoredPosition.y);
+
+        onDone?.Invoke();
+    }
+
     private static CanvasGroup GetOrAddCanvasGroup(GameObject go)
     {
         CanvasGroup cg = go.GetComponent<CanvasGroup>();

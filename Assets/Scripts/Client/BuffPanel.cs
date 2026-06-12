@@ -63,16 +63,23 @@ public class BuffPanel : MonoBehaviour
         if (newBuffs == null)
             newBuffs = new List<PlayerBuff>();
 
+        var filtered = new List<PlayerBuff>();
+        foreach (var b in newBuffs)
+        {
+            if (b.shieldStacks > 0 || b.poisonStacks > 0) continue;
+            filtered.Add(b);
+        }
+
         var oldBuffs = new List<PlayerBuff>(_allBuffs);
         _allBuffs.Clear();
         if (_newestFirst)
         {
-            for (int i = newBuffs.Count - 1; i >= 0; i--)
-                _allBuffs.Add(newBuffs[i]);
+            for (int i = filtered.Count - 1; i >= 0; i--)
+                _allBuffs.Add(filtered[i]);
         }
         else
         {
-            _allBuffs.AddRange(newBuffs);
+            _allBuffs.AddRange(filtered);
         }
 
         int oldCount = oldBuffs.Count;
@@ -337,10 +344,6 @@ public class BuffPanel : MonoBehaviour
 
         string buffName = buff.buffName ?? "";
 
-        if (buff.shieldStacks > 0)
-            return $"<link=\"盾\">盾{buff.shieldStacks}</link>";
-        if (buff.poisonStacks > 0)
-            return $"<link=\"{buffName}\">{buffName}{buff.poisonStacks}</link>";
         if (buff.chargeStacks > 0)
             return $"<link=\"{buffName}\">{buffName}{buff.chargeStacks}</link>";
         if (buff.energyStacks > 0)
@@ -354,7 +357,6 @@ public class BuffPanel : MonoBehaviour
     private string GetBuffId(PlayerBuff buff)
     {
         if (buff == null) return null;
-        if (buff.shieldStacks > 0) return "盾";
         return buff.buffName;
     }
 
