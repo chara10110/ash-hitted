@@ -58,6 +58,7 @@ public class AutoUpdater : MonoBehaviour
             }
 
             string responseText = request.downloadHandler.text;
+            Debug.Log($"[AutoUpdater] 收到响应: {responseText}");
             VersionCheckResult result = null;
 
             try
@@ -103,24 +104,28 @@ public class AutoUpdater : MonoBehaviour
 
     private string GetPlatformDownloadUrl(VersionEntry entry)
     {
+        string url;
 #if UNITY_ANDROID
-        return !string.IsNullOrEmpty(entry.androidApkUrl) ? entry.androidApkUrl : entry.downloadUrl;
+        url = !string.IsNullOrEmpty(entry.androidApkUrl) && entry.androidApkUrl != "none" ? entry.androidApkUrl : entry.downloadUrl;
 #elif UNITY_IOS
-        return !string.IsNullOrEmpty(entry.iosStoreUrl) ? entry.iosStoreUrl : entry.downloadUrl;
+        url = !string.IsNullOrEmpty(entry.iosStoreUrl) && entry.iosStoreUrl != "none" ? entry.iosStoreUrl : entry.downloadUrl;
 #else
-        return entry.downloadUrl;
+        url = entry.downloadUrl;
 #endif
+        return url;
     }
 
     private string GetStoreUrl(VersionEntry entry)
     {
+        string url;
 #if UNITY_ANDROID
-        return entry.androidApkUrl;
+        url = entry.androidApkUrl;
 #elif UNITY_IOS
-        return entry.iosStoreUrl;
+        url = entry.iosStoreUrl;
 #else
-        return null;
+        url = null;
 #endif
+        return url == "none" ? null : url;
     }
 
     public static bool IsMobile()
