@@ -4,7 +4,7 @@ using System.Collections;
 public class ServerRunner : MonoBehaviour
 {
     [SerializeField] private int _port = 8888;
-    [SerializeField] private string _updateVersionUrl = "https://gitee.com/psheny/b001/raw/master/version.json";
+    [SerializeField] private string _updateVersionUrl = "https://raw.githubusercontent.com/chara10110/b001-update/main/version.json";
 
     private Server _server;
     private AutoUpdater _autoUpdater;

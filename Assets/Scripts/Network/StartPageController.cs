@@ -61,7 +61,7 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private TMP_Text _loginStatusText;
 
     [Header("自动更新")]
-    [SerializeField] private string _updateVersionUrl = "https://gitee.com/psheny/b001/raw/master/version.json";
+    [SerializeField] private string _updateVersionUrl = "https://raw.githubusercontent.com/chara10110/b001-update/main/version.json";
     [SerializeField] private GameObject _updatePopup;
     [SerializeField] private TMP_Text _updateStatusText;
     [SerializeField] private Button _updateDownloadButton;

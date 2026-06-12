@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 
 public class AutoUpdater : MonoBehaviour
 {
-    [SerializeField] private string _versionUrl = "https://gitee.com/psheny/b001/raw/master/version.json";
+    [SerializeField] private string _versionUrl = "https://raw.githubusercontent.com/chara10110/b001-update/main/version.json";
 
     public event Action<VersionCheckResult> OnCheckComplete;
     public event Action<float> OnDownloadProgress;
