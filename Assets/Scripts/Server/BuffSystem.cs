@@ -51,6 +51,7 @@ public class PlayerBuff
     public bool luckyBuff;
     public bool omniscientBuff;
     public bool premeditationBuff;
+    public bool engraveBuff;
 }
 
 public static class BuffDefs
@@ -306,6 +307,15 @@ public static class BuffDefs
         };
     }
 
+    public static PlayerBuff CreateEngrave()
+    {
+        return new PlayerBuff
+        {
+            buffName = "篆刻",
+            engraveBuff = true
+        };
+    }
+
     public static PlayerBuff CreateBlitz()
     {
         return new PlayerBuff
@@ -442,7 +452,8 @@ public static class BuffDefs
         { "惊鸿", "惊鸿之舞" },
         { "无限剑制", "技能时投影" },
         { "汇流", "奥术飞弹连击计数" },
-        { "回流", "奥术飞弹时抽牌" },
+        { "回流", "打出础法术时抽牌" },
+        { "篆刻", "打出础法术时占卜3并弃置牌库顶" },
         { "闪击", "瞬发不可响应,瞬发伤害+1" },
         { "闻世", "抽牌时造成伤害" },
         { "蓄力", "蓄力层数,释放时增加物理伤害" },
@@ -625,6 +636,7 @@ public static class BuffSystem
         if (incomingDamage <= 0) return;
 
         int toConsume = incomingDamage < totalShield ? incomingDamage : totalShield;
+        stats.shieldBlocked = toConsume;
 
         foreach (var buff in defender.buffs)
         {
@@ -677,7 +689,8 @@ public static class BuffSystem
             && !b.wantedBuff
             && !b.riotSuppressionBuff
             && !b.shatteredBuff
-            && b.shatteredTurnsRemaining <= 0);
+            && b.shatteredTurnsRemaining <= 0
+            && !b.engraveBuff);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)
@@ -730,6 +743,13 @@ public static class BuffSystem
         int damage = state.currentSituation + 1;
         ApplyPoisonPerTurn(state.playerA, damage);
         ApplyPoisonPerTurn(state.playerB, damage);
+    }
+
+    public static void ResolvePoisonPerTurnForPlayer(GameState state, GamePlayerState player)
+    {
+        if (player == null) return;
+        int damage = state.currentSituation + 1;
+        ApplyPoisonPerTurn(player, damage);
     }
 
     private static void ApplyPoisonPerTurn(GamePlayerState player, int damage)

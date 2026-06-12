@@ -209,8 +209,7 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_SITUATION_SELECT:
                 case NetworkMessage.TYPE_GAME_PROJECTION_SELECT:
                 case NetworkMessage.TYPE_GAME_DIVINATION_SELECT:
-                case NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL:
-                case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
+                case NetworkMessage.TYPE_GAME_OPPONENT_HAND_SELECT:
                 case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 case NetworkMessage.TYPE_GAME_FORFEIT:
                 case NetworkMessage.TYPE_IRON_CONFIG:

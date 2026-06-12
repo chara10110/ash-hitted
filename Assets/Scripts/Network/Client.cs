@@ -922,24 +922,13 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
-    public void SendFiftyFiftyReveal(List<int> keptIndices)
+    public void SendOpponentHandSelect(int selectedIndex)
     {
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage
         {
-            type = NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL,
-            data = JsonUtility.ToJson(new FiftyFiftyRevealData { keptIndices = keptIndices ?? new List<int>() })
-        };
-        SendTracked(msg);
-    }
-
-    public void SendFiftyFiftySelect(int discardedIndex)
-    {
-        if (!IsConnected || !IsLoggedIn) return;
-        var msg = new NetworkMessage
-        {
-            type = NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT,
-            data = JsonUtility.ToJson(new FiftyFiftySelectData { discardedIndex = discardedIndex })
+            type = NetworkMessage.TYPE_GAME_OPPONENT_HAND_SELECT,
+            data = JsonUtility.ToJson(new OpponentHandSelectData { selectedIndex = selectedIndex })
         };
         SendTracked(msg);
     }

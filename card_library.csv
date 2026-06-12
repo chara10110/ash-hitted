@@ -45,7 +45,7 @@ cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEf
 44,蜃景,Spell,,,,,,,"盾=对手毒层数;对手淬毒1",1,淬毒x1,True,False,
 45,涂毒,Spell,,,,,,,"涂毒:造成物/法伤时给对手1淬毒",1,涂毒,False,False,
 46,虫之呼吸,Spell,,,,,,,"虫呼:用法术时叠毒;自身毒免疫",1,虫呼,False,False,
-47,磨蚀,Spell,,,对手淬毒=对手盾层数,,,,,1,,False,False,
+47,础-阵风,Spell,Instant,,选择弃置对手1张手牌,,,,,1,,False,False,
 48,布阵,Spell,Return,,,,,"护盾1",1,盾x1,False,False,打出后回手
 49,最后的绿宝石水花,Spell,Enhance,,弃牌数法伤,discard_count_gte_4,公开对手1张手牌,,,1,,False,False,
 50,大沉默术,Spell,Response,skill,法术伤害1,,,,,2,,False,False,响应Skill

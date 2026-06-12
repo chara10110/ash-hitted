@@ -40,9 +40,8 @@ public class ResolveDTO
     public bool pendingDivination;
     public List<int> divinationCardIds;
     public int divinationX;
-    public bool pendingFiftyFifty;
-    public List<int> pendingFiftyFiftyCardIds;
-    public int pendingFiftyFiftyTargetPlayerId;
+    public bool pendingOpponentHandSelect;
+    public List<int> pendingOpponentHandSelectCardIds;
     public int revealedCardId;
     public int projectionDisplayCardId;
     public int repeatCount;
@@ -51,6 +50,7 @@ public class ResolveDTO
     public List<int> repeatHitDamages;
     public bool pendingDeckSelect;
     public List<int> deckSelectCardIds;
+    public int shieldBlocked;
 }
 
 [Serializable]
@@ -60,15 +60,9 @@ public class DivinationSelectData
 }
 
 [Serializable]
-public class FiftyFiftyRevealData
+public class OpponentHandSelectData
 {
-    public List<int> keptIndices;
-}
-
-[Serializable]
-public class FiftyFiftySelectData
-{
-    public int discardedIndex;
+    public int selectedIndex;
 }
 
 [Serializable]

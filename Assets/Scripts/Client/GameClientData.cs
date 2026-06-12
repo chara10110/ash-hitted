@@ -44,6 +44,8 @@ public class ClientGameState
     public string startlingDanceNotification;
     public int currentSituation;
     public int turnNumber;
+    public int stanceDiscardCardId;
+    public int stanceDiscardPlayerId;
 
     public ClientPlayerState GetMe(int myPlayerId)
     {

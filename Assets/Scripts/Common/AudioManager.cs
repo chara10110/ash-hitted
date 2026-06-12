@@ -20,6 +20,7 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _scoreTickSound;
     [SerializeField] private AudioClip[] _lobbyEnterSfx;
     [SerializeField] private AudioClip _stanceCardSound;
+    [SerializeField] private AudioClip _shieldBlockSound;
 
     [Header("Theme Music")]
     [SerializeField] private AudioClip _ubwMusicClip;
@@ -273,6 +274,11 @@ public class AudioManager : MonoBehaviour
     public static void PlayStanceCardSFX()
     {
         PlaySFX(Instance?._stanceCardSound);
+    }
+
+    public static void PlayShieldBlockSFX()
+    {
+        PlaySFX(Instance?._shieldBlockSound);
     }
 
     public static void SetBGMEnabled(bool enabled)

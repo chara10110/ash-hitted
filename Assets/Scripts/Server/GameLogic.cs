@@ -79,6 +79,7 @@ public class GameStats
     public int repeatDamage;
     public int repeatStartHp;
     public List<int> repeatHitDamages = new List<int>();
+    public int shieldBlocked;
 
     public void SetPhysicalDamage(int v) { physicalDamage = v; }
     public void SetMagicDamage(int v) { magicDamage = v; }
@@ -114,6 +115,7 @@ public class GameStats
         repeatDamage = 0;
         repeatStartHp = 0;
         repeatHitDamages.Clear();
+        shieldBlocked = 0;
     }
 
     public void ApplyFromCard(GameCard card)
@@ -199,11 +201,9 @@ public class GameState
     public int pendingDivinationPlayerId;
     public int pendingDivinationX;
     public List<int> pendingDivinationCardIds;
-    public bool pendingFiftyFifty;
-    public int pendingFiftyFiftyTargetPlayerId;
-    public int pendingFiftyFiftyCasterPlayerId;
-    public List<int> pendingFiftyFiftyCardIds;
-    public bool pendingFiftyFiftySelect;
+    public bool pendingOpponentHandSelect;
+    public int pendingOpponentHandSelectCasterId;
+    public List<int> pendingOpponentHandSelectCardIds;
     public bool pendingDeckSelect;
     public int pendingDeckSelectPlayerId;
     public List<int> pendingDeckSelectCardIds;
@@ -212,6 +212,8 @@ public class GameState
     public bool foreseeFuturePending;
     public int foreseeFuturePlayerId;
     public int foreseeFutureDiscardType;
+    public int stanceDiscardCardId;
+    public int stanceDiscardPlayerId;
 
     public GamePlayerState GetPlayer(int playerId)
     {
@@ -587,7 +589,13 @@ public static class GameLogic
         if (player.stanceCardId == 98)
         {
             player.hp -= player.ownTurnsCompleted;
-            DrawCardsToHand(state, player, 1);
+            DrawCardsToHand(state, player, 2);
+            player.playCount += 2;
+        }
+
+        if (player.stanceCardId == 146)
+        {
+            BuffSystem.AddPoisonToPlayer(player, 2);
             player.playCount++;
         }
 
@@ -1349,7 +1357,7 @@ public static class GameLogic
                     {
                         if (cid == state.pendingCardId) continue;
                         var dc = CardLibrary.GetCardById(cid);
-                        if (dc != null && dc.cardType != CardType.Special && !dc.HasEffect("projection_magic"))
+                        if (dc != null && dc.cardType != CardType.Special && !dc.HasEffect("projection_magic") && IsCardLevelPlayable(state, dc))
                         {
                             hasValidTarget = true;
                             break;
@@ -1601,6 +1609,17 @@ public static class GameLogic
             stats.SetMagicDamage(stats.magicDamage * 2);
         }
 
+        if (attacker != null && attacker.stanceCardId == 39)
+        {
+            if (stats.magicDamage > 0)
+                stats.AddMagicDamage(3);
+            if (stats.physicalDamage > 0)
+            {
+                stats.AddPhysicalDamage(-1);
+                if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+            }
+        }
+
         if (card.keyword.HasFlag(CardKeyword.Instant) && attacker != null && attacker.buffs != null)
         {
             int totalInstantBonus = 0;
@@ -1820,6 +1839,18 @@ public static class GameLogic
                         if (effect.key == "draw" && effect.value > 0)
                         {
                             DrawCardsToHand(state, attacker, effect.value);
+                        }
+                        else if (effect.key == "draw_to_hand_limit" && effect.value > 0)
+                        {
+                            int toDraw = GetAvailableHandSlots(attacker);
+                            if (toDraw > 0)
+                                DrawCardsToHand(state, attacker, toDraw);
+                        }
+                        else if (effect.key == "add_basic_spells_to_hand" && effect.value > 0)
+                        {
+                            AddCardToHandIfRoom(state, attacker, 2);
+                            AddCardToHandIfRoom(state, attacker, 47);
+                            AddCardToHandIfRoom(state, attacker, 40);
                         }
                         else if (effect.key == "add_card_to_hand" && effect.value > 0)
                         {
@@ -2121,17 +2152,7 @@ public static class GameLogic
                             if (oppPoison > 0)
                                 BuffSystem.AddShieldToPlayer(attacker, oppPoison);
                         }
-                        else if (effect.key == "poison_equal_opponent_shield")
-                        {
-                            int oppShield = 0;
-                            if (opponent != null && opponent.buffs != null)
-                                foreach (var b in opponent.buffs)
-                                    oppShield += b.shieldStacks;
-                            if (oppShield > 0)
-                            {
-                                BuffSystem.AddPoisonToPlayer(opponent, oppShield);
-                            }
-                        }
+
                         else if (effect.key == "resolve_opponent_poison")
                         {
                             BuffSystem.ResolvePlayerPoison(opponent);
@@ -2738,13 +2759,43 @@ public static class GameLogic
                     }
                 }
 
-                if (card != null && card.cardId == 2 && attacker != null && attacker.buffs != null)
+                if (card != null && card.cardType == CardType.Spell && attacker != null && attacker.stanceCardId == 39)
+                {
+                    BuffSystem.AddPoisonToPlayer(attacker, 1);
+                }
+
+                if (card != null && CardLibrary.IsBasicSpell(card) && attacker != null && attacker.buffs != null)
                 {
                     foreach (var b in attacker.buffs)
                     {
                         if (b.drawOnArcaneMissile)
                         {
                             DrawCardsToHand(state, attacker, 1);
+                            break;
+                        }
+                    }
+                    foreach (var b in attacker.buffs)
+                    {
+                        if (b.engraveBuff)
+                        {
+                            int scryCount = System.Math.Min(3, state.sharedDrawPileCardIds.Count);
+                            if (scryCount > 0)
+                            {
+                                var scryCards = new System.Collections.Generic.List<int>();
+                                for (int i = 0; i < scryCount; i++)
+                                {
+                                    scryCards.Add(state.sharedDrawPileCardIds[0]);
+                                    state.sharedDrawPileCardIds.RemoveAt(0);
+                                }
+                                for (int i = scryCards.Count - 1; i >= 0; i--)
+                                    state.sharedDrawPileCardIds.Insert(0, scryCards[i]);
+                            }
+                            if (state.sharedDrawPileCardIds.Count > 0)
+                            {
+                                int topCardId = state.sharedDrawPileCardIds[0];
+                                state.sharedDrawPileCardIds.RemoveAt(0);
+                                attacker.discardPileCardIds.Add(topCardId);
+                            }
                             break;
                         }
                     }
@@ -2854,13 +2905,11 @@ public static class GameLogic
             BuffSystem.AddPoisonToPlayer(opponent, 2);
         }
 
-        if (!isNullified && card != null && card.cardId == 90 && opponent != null)
+        if (!isNullified && card != null && card.HasEffect("discard_opponent_hand_select") && opponent != null && opponent.handCardIds != null && opponent.handCardIds.Count > 0)
         {
-            state.pendingFiftyFifty = true;
-            state.pendingFiftyFiftyTargetPlayerId = opponent.playerId;
-            state.pendingFiftyFiftyCasterPlayerId = attacker.playerId;
-            state.pendingFiftyFiftyCardIds = null;
-            state.pendingFiftyFiftySelect = false;
+            state.pendingOpponentHandSelect = true;
+            state.pendingOpponentHandSelectCasterId = attacker.playerId;
+            state.pendingOpponentHandSelectCardIds = new List<int>(opponent.handCardIds);
         }
 
         if (opponent != null && !isNullified)
@@ -2966,7 +3015,8 @@ public static class GameLogic
                     wantedBuff = buff.wantedBuff,
                     riotSuppressionBuff = buff.riotSuppressionBuff,
                     shatteredBuff = buff.shatteredBuff,
-                    shatteredTurns = buff.shatteredTurns
+                    shatteredTurns = buff.shatteredTurns,
+                    engraveBuff = buff.engraveBuff
                 });
             }
         }
@@ -3469,6 +3519,8 @@ public static class GameLogic
                 endingPlayer.handCardIds.RemoveAt(0);
                 ShiftRevealedIndicesAfterRemove(endingPlayer, 0);
                 endingPlayer.discardPileCardIds.Add(removedCardId);
+                state.stanceDiscardCardId = removedCardId;
+                state.stanceDiscardPlayerId = endingPlayer.playerId;
 
                 var katStats = new GameStats();
                 katStats.AddPhysicalDamage(2);
@@ -3813,7 +3865,17 @@ public static class GameLogic
         }
         }
 
-        BuffSystem.ResolvePoisonPerTurn(state);
+        if (endingPlayer.stanceCardId == 146)
+        {
+            int totalPoison = 0;
+            if (endingPlayer.buffs != null)
+                foreach (var b in endingPlayer.buffs)
+                    totalPoison += b.poisonStacks;
+            if (totalPoison >= 4)
+                DrawCardsToHand(state, endingPlayer, 2);
+        }
+
+        BuffSystem.ResolvePoisonPerTurnForPlayer(state, endingPlayer);
 
         if (state.playerA.hp <= 0 || state.playerB.hp <= 0)
         {
@@ -3960,7 +4022,8 @@ public static class GameLogic
 
         StartTurn(state, state.currentTurnPlayerId);
 
-        BuffSystem.ResolvePoisonPerTurn(state);
+        var endingPlayerInTransition = state.GetOpponent(state.currentTurnPlayerId);
+        BuffSystem.ResolvePoisonPerTurnForPlayer(state, endingPlayerInTransition);
 
         if (state.playerA.hp <= 0 || state.playerB.hp <= 0)
         {

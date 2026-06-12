@@ -108,11 +108,8 @@ public class GameManager
             case NetworkMessage.TYPE_GAME_DIVINATION_SELECT:
                 HandleDivinationSelect(connection, message);
                 break;
-            case NetworkMessage.TYPE_GAME_FIFTYFIFTY_REVEAL:
-                HandleFiftyFiftyReveal(connection, message);
-                break;
-            case NetworkMessage.TYPE_GAME_FIFTYFIFTY_SELECT:
-                HandleFiftyFiftySelect(connection, message);
+            case NetworkMessage.TYPE_GAME_OPPONENT_HAND_SELECT:
+                HandleOpponentHandSelect(connection, message);
                 break;
             case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 HandleDeckSelect(connection, message);
@@ -657,9 +654,8 @@ public class GameManager
                 pendingDivination = state.pendingDivination,
                 divinationCardIds = state.pendingDivinationCardIds,
                 divinationX = state.pendingDivinationX,
-                pendingFiftyFifty = state.pendingFiftyFifty,
-                pendingFiftyFiftyCardIds = state.pendingFiftyFiftyCardIds,
-                pendingFiftyFiftyTargetPlayerId = state.pendingFiftyFiftyTargetPlayerId,
+                pendingOpponentHandSelect = state.pendingOpponentHandSelect,
+                pendingOpponentHandSelectCardIds = state.pendingOpponentHandSelectCardIds,
                 revealedCardId = state.lastRevealedCardId,
                 projectionDisplayCardId = state.pendingProjectionDisplayCardId,
                 repeatCount = stats.repeatCount,
@@ -667,7 +663,8 @@ public class GameManager
                 repeatStartHp = stats.repeatStartHp,
                 repeatHitDamages = stats.repeatHitDamages,
                 pendingDeckSelect = state.pendingDeckSelect,
-                deckSelectCardIds = state.pendingDeckSelectCardIds
+                deckSelectCardIds = state.pendingDeckSelectCardIds,
+                shieldBlocked = stats.shieldBlocked
             };
 
             var resolveMsg = new NetworkMessage
@@ -698,9 +695,8 @@ public class GameManager
                 pendingDivination = state.pendingDivination,
                 divinationCardIds = state.pendingDivinationCardIds,
                 divinationX = state.pendingDivinationX,
-                pendingFiftyFifty = state.pendingFiftyFifty,
-                pendingFiftyFiftyCardIds = state.pendingFiftyFiftyCardIds,
-                pendingFiftyFiftyTargetPlayerId = state.pendingFiftyFiftyTargetPlayerId,
+                pendingOpponentHandSelect = state.pendingOpponentHandSelect,
+                pendingOpponentHandSelectCardIds = state.pendingOpponentHandSelectCardIds,
                 revealedCardId = state.lastRevealedCardId,
                 projectionDisplayCardId = state.pendingProjectionDisplayCardId,
                 repeatCount = stats.repeatCount,
@@ -708,7 +704,8 @@ public class GameManager
                 repeatStartHp = stats.repeatStartHp,
                 repeatHitDamages = stats.repeatHitDamages,
                 pendingDeckSelect = state.pendingDeckSelect,
-                deckSelectCardIds = state.pendingDeckSelectCardIds
+                deckSelectCardIds = state.pendingDeckSelectCardIds,
+                shieldBlocked = stats.shieldBlocked
             };
             var resolveMsg = new NetworkMessage
             {
@@ -778,6 +775,8 @@ public class GameManager
         }
 
         state.startlingDanceNotification = null;
+        state.stanceDiscardCardId = 0;
+        state.stanceDiscardPlayerId = 0;
 
         SendAck(connection, message.seq);
     }
@@ -1177,7 +1176,7 @@ public class GameManager
         SendAck(connection, message.seq);
     }
 
-    private void HandleFiftyFiftyReveal(Server.ClientConnection connection, NetworkMessage message)
+    private void HandleOpponentHandSelect(Server.ClientConnection connection, NetworkMessage message)
     {
         if (!RequireLoggedInAndInRoom(connection, out int roomId))
         {
@@ -1190,127 +1189,45 @@ public class GameManager
             SendAck(connection, message.seq);
             return;
         }
-        if (!state.pendingFiftyFifty || state.pendingFiftyFiftyTargetPlayerId != playerId)
+        if (!state.pendingOpponentHandSelect || state.pendingOpponentHandSelectCasterId != playerId)
         {
             SendAck(connection, message.seq);
             return;
         }
 
-        List<int> keptIndices;
+        int selectedIndex;
         try
         {
-            var data = JsonUtility.FromJson<FiftyFiftyRevealData>(message.data);
-            keptIndices = data?.keptIndices ?? new List<int>();
+            var data = JsonUtility.FromJson<OpponentHandSelectData>(message.data);
+            selectedIndex = data?.selectedIndex ?? -1;
         }
         catch
         {
-            keptIndices = new List<int>();
+            selectedIndex = -1;
         }
 
-        var targetPlayer = state.GetPlayer(playerId);
-        if (targetPlayer == null || targetPlayer.handCardIds == null || keptIndices.Count != 2)
+        if (selectedIndex < 0 || state.pendingOpponentHandSelectCardIds == null || selectedIndex >= state.pendingOpponentHandSelectCardIds.Count)
         {
             SendAck(connection, message.seq);
             return;
         }
 
-        var cardIds = new List<int>();
-        foreach (int idx in keptIndices)
+        int discardCardId = state.pendingOpponentHandSelectCardIds[selectedIndex];
+        var opponent = state.GetOpponent(playerId);
+        if (opponent != null && opponent.handCardIds != null)
         {
-            if (idx < 0 || idx >= targetPlayer.handCardIds.Count) continue;
-            int cid = targetPlayer.handCardIds[idx];
-            cardIds.Add(cid);
-            if (!targetPlayer.revealedCardIds.Contains(idx))
-                targetPlayer.revealedCardIds.Add(idx);
-        }
-        if (cardIds.Count == 0)
-        {
-            SendAck(connection, message.seq);
-            return;
-        }
-
-        state.pendingFiftyFiftyCardIds = cardIds;
-        state.pendingFiftyFiftySelect = true;
-
-        SendStateUpdate(state);
-
-        var casterPlayerId = state.pendingFiftyFiftyCasterPlayerId;
-        var casterStateData = SerializeGameState(state, casterPlayerId);
-        var casterMsg = new NetworkMessage
-        {
-            type = NetworkMessage.TYPE_GAME_RESOLVE,
-            gameId = state.gameId,
-            data = JsonUtility.ToJson(new ResolveDTO
+            int idx = opponent.handCardIds.IndexOf(discardCardId);
+            if (idx >= 0)
             {
-                stateJson = casterStateData,
-                playerAHp = state.playerA.hp,
-                playerBHp = state.playerB.hp,
-                pendingFiftyFifty = true,
-                 pendingFiftyFiftyCardIds = cardIds,
-                 pendingFiftyFiftyTargetPlayerId = playerId
-             })
-        };
-        _server.SendToClientById(casterPlayerId, JsonUtility.ToJson(casterMsg));
-
-        SendAck(connection, message.seq);
-    }
-
-    private void HandleFiftyFiftySelect(Server.ClientConnection connection, NetworkMessage message)
-    {
-        if (!RequireLoggedInAndInRoom(connection, out int roomId))
-        {
-            connection.Disconnect();
-            return;
-        }
-        int playerId = connection.PlayerId;
-        if (!TryGetGame(roomId, out GameState state))
-        {
-            SendAck(connection, message.seq);
-            return;
-        }
-        if (!state.pendingFiftyFifty || !state.pendingFiftyFiftySelect || state.pendingFiftyFiftyCasterPlayerId != playerId)
-        {
-            SendAck(connection, message.seq);
-            return;
-        }
-
-        int discardedIndex;
-        try
-        {
-            var data = JsonUtility.FromJson<FiftyFiftySelectData>(message.data);
-            discardedIndex = data?.discardedIndex ?? -1;
-        }
-        catch
-        {
-            discardedIndex = -1;
-        }
-
-        if (discardedIndex < 0 || state.pendingFiftyFiftyCardIds == null || discardedIndex >= state.pendingFiftyFiftyCardIds.Count)
-        {
-            SendAck(connection, message.seq);
-            return;
-        }
-
-        int discardCardId = state.pendingFiftyFiftyCardIds[discardedIndex];
-        var targetPlayer = state.GetPlayer(state.pendingFiftyFiftyTargetPlayerId);
-        if (targetPlayer != null && targetPlayer.handCardIds != null)
-        {
-            for (int i = targetPlayer.handCardIds.Count - 1; i >= 0; i--)
-            {
-                if (targetPlayer.handCardIds[i] == discardCardId)
-                {
-                    targetPlayer.handCardIds.RemoveAt(i);
-                    targetPlayer.discardPileCardIds.Add(discardCardId);
-                    break;
-                }
+                opponent.handCardIds.RemoveAt(idx);
+                opponent.discardPileCardIds.Add(discardCardId);
+                GameLogic.ShiftRevealedIndicesAfterRemove(opponent, idx);
             }
         }
 
-        state.pendingFiftyFifty = false;
-        state.pendingFiftyFiftyTargetPlayerId = 0;
-        state.pendingFiftyFiftyCasterPlayerId = 0;
-        state.pendingFiftyFiftyCardIds = null;
-        state.pendingFiftyFiftySelect = false;
+        state.pendingOpponentHandSelect = false;
+        state.pendingOpponentHandSelectCasterId = 0;
+        state.pendingOpponentHandSelectCardIds = null;
 
         SendStateUpdate(state);
 
@@ -1359,7 +1276,9 @@ public class GameManager
             fieldCardId = state.fieldCardId,
             startlingDanceNotification = state.startlingDanceNotification,
             currentSituation = state.currentSituation,
-            turnNumber = state.turnNumber
+            turnNumber = state.turnNumber,
+            stanceDiscardCardId = state.stanceDiscardCardId,
+            stanceDiscardPlayerId = state.stanceDiscardPlayerId
         };
         return JsonUtility.ToJson(data);
     }
@@ -1612,9 +1531,9 @@ public class GameManager
 
         if (isDiscardAndCheckInstant)
         {
-            player.playCount--;
-            if (GameLogic.GetEffectiveKeywords(pendingCard, player).HasFlag(CardKeyword.Instant))
-                GameLogic.ProcessInstantKeyword(state, player, opponent);
+            bool isInstant = GameLogic.GetEffectiveKeywords(pendingCard, player).HasFlag(CardKeyword.Instant);
+            if (!isInstant)
+                player.playCount--;
 
             opponent.hp -= 3;
             if (opponent.hp < 0) opponent.hp = 0;
@@ -1690,7 +1609,8 @@ public class GameManager
         int selectedCardId = player.discardPileCardIds[discardIndex];
         var selectedCard = CardLibrary.GetCardById(selectedCardId);
         if (selectedCard == null || selectedCard.cardType == CardType.Special
-            || selectedCard.HasEffect("projection_magic"))
+            || selectedCard.HasEffect("projection_magic")
+            || !GameLogic.IsCardLevelPlayable(state, selectedCard))
         {
             SendAck(connection, message.seq);
             return;
@@ -1794,7 +1714,7 @@ public class GameManager
             return;
         }
 
-        if (state.pendingFiftyFifty)
+        if (state.pendingOpponentHandSelect)
         {
             SendAck(connection, message.seq);
             return;
@@ -2090,6 +2010,8 @@ public class GameManager
         public string startlingDanceNotification;
         public int currentSituation;
         public int turnNumber;
+        public int stanceDiscardCardId;
+        public int stanceDiscardPlayerId;
     }
 
     [Serializable]

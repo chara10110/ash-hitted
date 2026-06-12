@@ -55,8 +55,7 @@ public class NetworkMessage
     public const string TYPE_GAME_SITUATION_DRAW = "game_situation_draw";
     public const string TYPE_GAME_SITUATION_SELECT = "game_situation_select";
     public const string TYPE_GAME_DIVINATION_SELECT = "game_divination_select";
-    public const string TYPE_GAME_FIFTYFIFTY_REVEAL = "game_fiftyfifty_reveal";
-    public const string TYPE_GAME_FIFTYFIFTY_SELECT = "game_fiftyfifty_select";
+    public const string TYPE_GAME_OPPONENT_HAND_SELECT = "game_opponent_hand_select";
     public const string TYPE_GAME_DECK_SELECT = "game_deck_select";
     public const string TYPE_GAME_FORFEIT = "game_forfeit";
     public const string TYPE_CHANGE_NAME = "change_name";
