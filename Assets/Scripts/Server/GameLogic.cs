@@ -182,6 +182,8 @@ public class GameState
     public int pendingRevealChoiceCardId;
     public int pendingRevealChoiceByPlayerId;
     public int revealChoiceIndex;
+    public bool pendingChoiceCardActive;
+    public int pendingChoiceCardPlayerId;
     public int pendingRevealCompareChoice = -1;
     public int pendingReplaceCardId;
     public string startlingDanceNotification;

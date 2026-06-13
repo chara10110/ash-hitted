@@ -1631,14 +1631,35 @@ public class GameManager
         state.pendingCardId = selectedCardId;
         state.pendingPlayedByPlayerId = playerId;
         state.isProjectionAutoPlay = true;
+        state.preResolvedChoiceIndex = -1;
 
         state.playerA.confirmedCurrentPlay = true;
         state.playerB.confirmedCurrentPlay = true;
+
+        var selectedGameCard = CardLibrary.GetCardById(selectedCardId);
+        var effectiveKw = selectedGameCard != null ? GameLogic.GetEffectiveKeywords(selectedGameCard, player) : CardKeyword.None;
+        if (effectiveKw.HasFlag(CardKeyword.Choice) && selectedGameCard.choiceOptions != null && selectedGameCard.choiceOptions.Count > 0)
+        {
+            state.pendingChoiceCardActive = true;
+            state.pendingChoiceCardPlayerId = playerId;
+            SendChoiceCardRequest(state, selectedGameCard, playerId);
+            SendAck(connection, message.seq);
+            return;
+        }
 
         var stats = GameLogic.ResolveCard(state);
         state.isProjectionAutoPlay = false;
         if (state.phase != GamePhase.Ended && state.phase != GamePhase.DiscardSelect)
             state.phase = GamePhase.Playing;
+
+        if (state.pendingRevealChoiceActive)
+        {
+            SendRevealChoiceRequest(state);
+            state.pendingProjectionDisplayCardId = 0;
+            SendAck(connection, message.seq);
+            return;
+        }
+
         state.pendingProjectionDisplayCardId = selectedCardId;
         SendResolveResult(state, stats, selectedCardId);
         state.pendingProjectionDisplayCardId = 0;
@@ -1911,6 +1932,34 @@ public class GameManager
         _server.SendToClientById(state.pendingRevealChoiceByPlayerId, JsonUtility.ToJson(msg));
     }
 
+    private void SendChoiceCardRequest(GameState state, GameCard card, int playerId)
+    {
+        var options = new List<ClientChoiceOption>();
+        if (card.choiceOptions != null)
+        {
+            for (int i = 0; i < card.choiceOptions.Count; i++)
+            {
+                var opt = card.choiceOptions[i];
+                options.Add(new ClientChoiceOption { description = opt.description, effects = opt.effects });
+            }
+        }
+        var choiceInfo = new ChoiceRequestInfo
+        {
+            cardId = card.cardId,
+            cardName = card.cardName,
+            cardType = (int)card.cardType,
+            options = options,
+            revealMode = false
+        };
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_GAME_CHOICE_REQUEST,
+            gameId = state.gameId,
+            data = JsonUtility.ToJson(choiceInfo)
+        };
+        _server.SendToClientById(playerId, JsonUtility.ToJson(msg));
+    }
+
     private void HandleChoiceSelect(Server.ClientConnection connection, NetworkMessage message)
     {
         if (!RequireLoggedInAndInRoom(connection, out int roomId))
@@ -1936,6 +1985,28 @@ public class GameManager
             int resolvedCardId = state.pendingCardId;
             var stats = GameLogic.ResolveCard(state);
             SendResolveResult(state, stats, resolvedCardId);
+            SendAck(connection, message.seq);
+            return;
+        }
+
+        if (state.pendingChoiceCardActive)
+        {
+            if (connection.PlayerId != state.pendingChoiceCardPlayerId)
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+            state.preResolvedChoiceIndex = message.choiceIndex;
+            state.pendingChoiceCardActive = false;
+            state.pendingChoiceCardPlayerId = 0;
+            int resolvedCardId = state.pendingCardId;
+            var stats = GameLogic.ResolveCard(state);
+            state.isProjectionAutoPlay = false;
+            if (state.phase != GamePhase.Ended && state.phase != GamePhase.DiscardSelect)
+                state.phase = GamePhase.Playing;
+            state.pendingProjectionDisplayCardId = resolvedCardId;
+            SendResolveResult(state, stats, resolvedCardId);
+            state.pendingProjectionDisplayCardId = 0;
             SendAck(connection, message.seq);
             return;
         }

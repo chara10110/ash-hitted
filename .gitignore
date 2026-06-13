@@ -36,6 +36,8 @@
 /testc/
 /b002/
 /bv001/
+/client/
+/server/
 *_DoNotShip/
 *.apk
 *.aab

@@ -53,7 +53,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     private Color _originalColor = Color.white;
     private static readonly Color DragHighlightColor = new Color(1f, 1f, 1f, 0.85f);
-    private static readonly Color DropZoneHighlightColor = new Color(0.3f, 0.6f, 1f, 0.3f);
+    private static readonly Color DropZoneHighlightColor = new Color(0.3f, 0.7f, 1f, 0.6f);
 
     private static Image _centerDropZoneImage;
     private static Color _centerDropZoneOriginalColor;
@@ -345,7 +345,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     private void HighlightDropZone(bool highlight)
     {
         if (CenterDropZone == null) return;
-        if (_centerDropZoneImage == null)
+        if (_centerDropZoneImage == null || _centerDropZoneImage.transform != CenterDropZone)
             _centerDropZoneImage = CenterDropZone.GetComponent<Image>();
         if (_centerDropZoneImage == null) return;
 

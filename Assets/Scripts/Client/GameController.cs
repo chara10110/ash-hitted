@@ -129,6 +129,10 @@ public class GameController : MonoBehaviour
     [SerializeField] private GameObject _centerCardPrefab;
     [SerializeField] private RectTransform _resolveCardTarget;
 
+    [Header("双方展示区")]
+    [SerializeField] private Transform _myDisplayArea;
+    [SerializeField] private Transform _opponentDisplayArea;
+
     [Header("确认按钮")]
     [SerializeField] private Button _confirmButton;
 
@@ -197,6 +201,9 @@ public class GameController : MonoBehaviour
     [SerializeField] private float _dissolveEdgeGlow = 0.6f;
     [SerializeField] private float _dissolveDuration = 0.6f;
 
+    [Header("架势触发特效")]
+    [SerializeField] private AudioClip _stanceTriggerSound;
+
     private Client _client;
     private int _myPlayerId;
     private Coroutine _pageFadeCoroutine;
@@ -208,6 +215,7 @@ public class GameController : MonoBehaviour
     private bool _canRespond;
     private List<int> _respondableHandIndices;
     private bool _playRequestPending;
+    private bool _lastResolveAttackerIsMe;
     private int _pendingPlayHandIndex = -1;
 
     private bool _theWorldActive;
@@ -218,6 +226,8 @@ public class GameController : MonoBehaviour
     private Coroutine _theWorldOverlayCoroutine;
 
     private GameObject _centerCardCache;
+    private GameObject _myDisplayCache;
+    private GameObject _opponentDisplayCache;
     private Coroutine _centerFadeCoroutine;
     private Coroutine _flipCoroutine;
     private Canvas _rootCanvas;
@@ -430,11 +440,13 @@ public class GameController : MonoBehaviour
         HoverableCard.OnPreviewHide -= OnCardPreviewHide;
         _playRequestPending = false;
         _isAnimationLocked = false;
+        _myDisplayCache = null;
+        _opponentDisplayCache = null;
     }
 
     private void RegisterStaticDelegates()
     {
-        DraggableCard.CenterDropZone = _centerCardArea;
+        DraggableCard.CenterDropZone = _myDisplayArea;
         DraggableCard.OnCardDroppedOnCenter += OnCardDroppedToCenter;
         DraggableCard.CanDragCard = CardCanBeDragged;
         HoverableCard.OnPreviewShow += OnCardPreviewShow;
@@ -1243,6 +1255,22 @@ public class GameController : MonoBehaviour
         RefreshTurnIndicator();
 
         AudioManager.PlayTurnStart();
+
+        if (_currentState != null)
+        {
+            var me = _currentState.GetMe(_myPlayerId);
+            var opp = _currentState.GetOpponent(_myPlayerId);
+            bool isMyTurn = info.turnPlayerId == _myPlayerId;
+            var turnPlayer = isMyTurn ? me : opp;
+            var nonTurnPlayer = isMyTurn ? opp : me;
+            var turnPlayerImage = isMyTurn ? _myStanceImage : _opponentStanceImage;
+            var nonTurnPlayerImage = isMyTurn ? _opponentStanceImage : _myStanceImage;
+
+            if (turnPlayer != null && (turnPlayer.stanceCardId == 98 || turnPlayer.stanceCardId == 146 || turnPlayer.stanceCardId == 142))
+                PlayStanceTriggerEffect(turnPlayerImage);
+            if (nonTurnPlayer != null && (nonTurnPlayer.stanceCardId == 87 || nonTurnPlayer.stanceCardId == 96 || nonTurnPlayer.stanceCardId == 110 || nonTurnPlayer.stanceCardId == 125))
+                PlayStanceTriggerEffect(nonTurnPlayerImage);
+        }
 
         if (_theWorldActive)
             StartTheWorldRestore();
@@ -2076,6 +2104,7 @@ public class GameController : MonoBehaviour
     private void HandleConfirmRequest(ConfirmRequestDTO info)
     {
         bool isMyPlay = info.playedByPlayerId == _myPlayerId;
+        _lastResolveAttackerIsMe = isMyPlay;
         _playRequestPending = false;
 
         if (_currentState != null)
@@ -2093,7 +2122,7 @@ public class GameController : MonoBehaviour
                 _canRespond = false;
                 _respondableHandIndices = null;
                 UpdateDropAllowed();
-                ShowCardInCenter(info.card.cardId);
+                ShowCardInMyDisplay(info.card.cardId);
             }
             else
             {
@@ -2145,6 +2174,8 @@ public class GameController : MonoBehaviour
         int oppOldHp = -1;
         int myOldStanceId = 0;
         int oppOldStanceId = 0;
+        int attackerOldHandCount = 0;
+        int defenderOldPoison = 0;
         int oldFieldCardId = _currentState?.fieldCardId ?? 0;
         if (_currentState != null)
         {
@@ -2152,9 +2183,14 @@ public class GameController : MonoBehaviour
             var opp = _currentState.GetOpponent(_myPlayerId);
             if (me != null) { myOldHp = me.hp; myOldStanceId = me.stanceCardId; }
             if (opp != null) { oppOldHp = opp.hp; oppOldStanceId = opp.stanceCardId; }
+            var attacker = _lastResolveAttackerIsMe ? me : opp;
+            var defender = _lastResolveAttackerIsMe ? opp : me;
+            if (attacker != null) attackerOldHandCount = attacker.handCardIds?.Count ?? 0;
+            if (defender?.buffs != null)
+                foreach (var b in defender.buffs) defenderOldPoison += b.poisonStacks;
         }
 
-        var centerCards = GrabAllCenterCards();
+        var centerCards = GrabAllDisplayCards();
 
         if (info.projectionDisplayCardId > 0)
         {
@@ -2178,6 +2214,26 @@ public class GameController : MonoBehaviour
         _pendingDiscardCount = info.pendingDiscardCount > 0 ? info.pendingDiscardCount : 0;
 
         UpdateRevealedCardsButton();
+
+        if (_currentState != null)
+        {
+            var resolvedCard = CardLibrary.GetCardById(info.cardId);
+            int attackerOldStance = _lastResolveAttackerIsMe ? myOldStanceId : oppOldStanceId;
+
+            bool stanceTriggered = false;
+            if (attackerOldStance == 133 && resolvedCard != null && resolvedCard.cardType == CardType.Action)
+                stanceTriggered = true;
+            if (attackerOldStance == 95 && defenderOldPoison > 0)
+                stanceTriggered = true;
+            if (attackerOldStance == 116 && attackerOldHandCount == 1)
+                stanceTriggered = true;
+
+            if (stanceTriggered)
+            {
+                Image attackerImage = _lastResolveAttackerIsMe ? _myStanceImage : _opponentStanceImage;
+                PlayStanceTriggerEffect(attackerImage);
+            }
+        }
 
         StartCoroutine(HandleResolveSequence(info, centerCards, myOldStanceId, oppOldStanceId, oldFieldCardId));
 
@@ -2309,6 +2365,8 @@ public class GameController : MonoBehaviour
 
                     if (stanceCardGo != null)
                         yield return StartCoroutine(AnimateCardToStanceArea(stanceCardGo, targetWorldPos, info.cardId, targetSize, targetStanceImage));
+                    else
+                        targetStanceImage.gameObject.SetActive(true);
 
                     hasCenterCards = centerCards.Count > 0;
                 }
@@ -2340,6 +2398,8 @@ public class GameController : MonoBehaviour
 
                     if (fieldCardGo != null)
                         yield return StartCoroutine(AnimateCardToStanceArea(fieldCardGo, targetWorldPos, info.cardId, targetSize, _fieldCardImage));
+                    else
+                        _fieldCardImage.gameObject.SetActive(true);
 
                     hasCenterCards = centerCards.Count > 0;
                 }
@@ -2358,10 +2418,20 @@ public class GameController : MonoBehaviour
             {
                 yield return new WaitForSeconds(0.3f);
             }
-            _playRequestPending = false;
-            UpdateDropAllowed();
-            _client?.SendResolveComplete();
-            yield break;
+            hasCenterCards = false;
+            centerCards.Clear();
+            bool hasPendingInteraction = info.pendingDeckSelect
+                || info.pendingDivination
+                || info.pendingDiscardCount > 0
+                || info.pendingProjectionSelect
+                || info.pendingOpponentHandSelect;
+            if (!hasPendingInteraction)
+            {
+                _playRequestPending = false;
+                UpdateDropAllowed();
+                _client?.SendResolveComplete();
+                yield break;
+            }
         }
 
         if (info.repeatCount > 0 && hasCenterCards)
@@ -3353,6 +3423,68 @@ public class GameController : MonoBehaviour
         }
     }
 
+    private void PlayStanceTriggerEffect(Image stanceImage)
+    {
+        if (stanceImage == null || !stanceImage.gameObject.activeSelf) return;
+
+        if (_stanceTriggerSound != null)
+            AudioManager.PlaySFX(_stanceTriggerSound);
+
+        StartCoroutine(PlayStanceTriggerAnimCoroutine(stanceImage));
+    }
+
+    private IEnumerator PlayStanceTriggerAnimCoroutine(Image stanceImage)
+    {
+        var rt = stanceImage.GetComponent<RectTransform>();
+        if (rt == null) yield break;
+
+        Vector2 origPos = rt.anchoredPosition;
+        Vector2 origSize = rt.sizeDelta;
+
+        float bounceUp = 38f;
+        float growRatio = 0.094f;
+        float riseEnd = 0.2f;
+        float holdEnd = 0.5f;
+        float returnEnd = 0.8f;
+
+        float elapsed = 0f;
+        while (elapsed < returnEnd)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / returnEnd);
+
+            float yOffset;
+            float scaleFactor;
+            if (t < riseEnd / returnEnd)
+            {
+                float lt = t / (riseEnd / returnEnd);
+                float ease = Mathf.Sin(lt * Mathf.PI * 0.5f);
+                yOffset = ease * bounceUp;
+                scaleFactor = ease * growRatio;
+            }
+            else if (t < holdEnd / returnEnd)
+            {
+                yOffset = bounceUp;
+                scaleFactor = growRatio;
+            }
+            else
+            {
+                float lt = (t - holdEnd / returnEnd) / ((returnEnd - holdEnd) / returnEnd);
+                float ease = Mathf.Cos(lt * Mathf.PI * 0.5f);
+                yOffset = ease * bounceUp;
+                scaleFactor = ease * growRatio;
+            }
+
+            rt.anchoredPosition = new Vector2(origPos.x, origPos.y + yOffset);
+            rt.sizeDelta = origSize * (1f + scaleFactor);
+
+            yield return null;
+        }
+
+        rt.anchoredPosition = origPos;
+        rt.sizeDelta = origSize;
+    }
+
     private Coroutine _errorTipCoroutine;
     private Coroutine _centerAnnounceCoroutine;
     private bool _isSituationDraw;
@@ -3371,28 +3503,35 @@ public class GameController : MonoBehaviour
     private void PlayOpponentCardAnimation(int cardId)
     {
         AudioManager.PlaySFX(AudioManager.Instance?.PlayCardSound);
-        Debug.Log($"[Anim] PlayOpponentCardAnimation cardId={cardId} opponentHandContainer={_opponentHandContainer != null} childCount={_opponentHandContainer?.childCount} centerCardArea={_centerCardArea != null}");
+        Debug.Log($"[Anim] PlayOpponentCardAnimation cardId={cardId} opponentHandContainer={_opponentHandContainer != null} childCount={_opponentHandContainer?.childCount} opponentDisplayArea={_opponentDisplayArea != null}");
 
-        if (_centerCardArea == null)
+        if (_opponentDisplayArea == null)
         {
-            ShowCardInCenter(cardId);
+            ShowCardInOpponentDisplay(cardId);
             return;
         }
 
-        Vector3 toPos = _centerCardArea.position;
+        Vector3 toPos = _opponentDisplayArea.position;
 
         Canvas rootCanvasForAnim = _rootCanvas?.rootCanvas ?? _opponentHandContainer.GetComponentInParent<Canvas>()?.rootCanvas;
         Transform canvasTr = rootCanvasForAnim != null ? rootCanvasForAnim.transform : _opponentHandContainer.parent;
 
-        if (_opponentHandContainer != null && _opponentCardBackPrefab != null
+        if (_opponentHandContainer != null && _centerCardPrefab != null
             && _opponentHandContainer.childCount > 0)
         {
             Transform lastChild = _opponentHandContainer.GetChild(_opponentHandContainer.childCount - 1);
             Vector3 fromPos = lastChild.position;
             lastChild.gameObject.SetActive(false);
 
-            GameObject flyingCard = Instantiate(_opponentCardBackPrefab, canvasTr);
-            flyingCard.transform.localScale = Vector3.one * 1.0f;
+            GameObject flyingCard = Instantiate(_centerCardPrefab, canvasTr);
+            flyingCard.transform.localScale = Vector3.one * 1.35f;
+            var backSprite = _opponentCardBackPrefab?.GetComponent<Image>()?.sprite;
+            var flyingImage = flyingCard.GetComponent<Image>();
+            if (flyingImage != null && backSprite != null)
+            {
+                flyingImage.sprite = backSprite;
+                flyingImage.preserveAspect = true;
+            }
             var cg = flyingCard.GetComponent<CanvasGroup>();
             if (cg == null) cg = flyingCard.AddComponent<CanvasGroup>();
             cg.alpha = 1f;
@@ -3411,7 +3550,7 @@ public class GameController : MonoBehaviour
         }
         else
         {
-            ShowCardInCenter(cardId);
+            ShowCardInOpponentDisplay(cardId);
         }
     }
 
@@ -3429,8 +3568,6 @@ public class GameController : MonoBehaviour
             Vector3 pos = flyingCard.transform.position;
             pos.y += arc;
             flyingCard.transform.position = pos;
-            float scale = Mathf.Lerp(1.0f, 1.5f, t);
-            flyingCard.transform.localScale = Vector3.one * scale;
             yield return null;
         }
 
@@ -3438,10 +3575,10 @@ public class GameController : MonoBehaviour
 
         yield return new WaitForSeconds(0.15f);
 
-        flyingCard.transform.SetParent(_centerCardArea, false);
+        flyingCard.transform.SetParent(_opponentDisplayArea, true);
+        flyingCard.transform.localScale = Vector3.one * 1.35f;
         StripInteractiveComponents(flyingCard);
-        EnsureCardPreview(flyingCard);
-        EnsureCenterCardOnTop(flyingCard);
+        EnsureDisplayCardOnTop(flyingCard, _opponentDisplayArea);
         Sprite frontSprite = GetCardSprite(cardId);
         _flipCoroutine = StartCoroutine(FlipCardReveal(flyingCard, frontSprite));
 
@@ -3517,6 +3654,45 @@ public class GameController : MonoBehaviour
         _centerFadeCoroutine = StartCoroutine(UIAnimationHelper.FadePageIn(_centerCardCache, 0.15f));
     }
 
+    private void ShowCardInMyDisplay(int cardId)
+    {
+        ShowCardInDisplayArea(cardId, _myDisplayArea, ref _myDisplayCache);
+    }
+
+    private void ShowCardInOpponentDisplay(int cardId)
+    {
+        ShowCardInDisplayArea(cardId, _opponentDisplayArea, ref _opponentDisplayCache);
+    }
+
+    private void ShowCardInDisplayArea(int cardId, Transform displayArea, ref GameObject cache)
+    {
+        if (displayArea == null || _centerCardPrefab == null) return;
+
+        if (cache == null)
+        {
+            cache = Instantiate(_centerCardPrefab, displayArea);
+            cache.transform.localScale = Vector3.one * 1.35f;
+            StripInteractiveComponents(cache);
+        }
+        else
+        {
+            cache.transform.SetParent(displayArea, false);
+            cache.SetActive(true);
+        }
+
+        ApplyCardSprite(cache, cardId);
+        EnsureDisplayCardOnTop(cache, displayArea);
+
+        var cg = cache.GetComponent<CanvasGroup>();
+        if (cg == null)
+            cg = cache.AddComponent<CanvasGroup>();
+        cg.alpha = 0f;
+
+        if (_centerFadeCoroutine != null)
+            StopCoroutine(_centerFadeCoroutine);
+        _centerFadeCoroutine = StartCoroutine(UIAnimationHelper.FadePageIn(cache, 0.15f));
+    }
+
     private GameObject SpawnProjectionDisplayCard(int cardId, bool isMyCard)
     {
         if (_centerCardPrefab == null) return null;
@@ -3551,13 +3727,14 @@ public class GameController : MonoBehaviour
         return cardGo;
     }
 
-    private IEnumerator AnimateProjectionCardToCenter(GameObject card)
+    private IEnumerator AnimateProjectionCardToCenter(GameObject card, Transform targetArea = null)
     {
+        if (targetArea == null) targetArea = _myDisplayArea;
         var rt = card.GetComponent<RectTransform>();
-        if (rt == null || _centerCardArea == null) yield break;
+        if (rt == null || targetArea == null) yield break;
 
         Vector3 startWorldPos = rt.position;
-        Vector3 targetWorldPos = _centerCardArea.position;
+        Vector3 targetWorldPos = targetArea.position;
 
         float duration = 0.35f;
         float elapsed = 0f;
@@ -3572,16 +3749,16 @@ public class GameController : MonoBehaviour
 
         rt.position = targetWorldPos;
         rt.localScale = Vector3.one * 1.35f;
-        card.transform.SetParent(_centerCardArea, true);
-        EnsureCenterCardOnTop(card);
+        card.transform.SetParent(targetArea, true);
+        EnsureDisplayCardOnTop(card, targetArea);
     }
 
     private IEnumerator AnimateCardToDisplayArea(RectTransform cardRt)
     {
-        if (cardRt == null || _centerCardArea == null) yield break;
+        if (cardRt == null || _myDisplayArea == null) yield break;
 
         Vector3 startWorldPos = cardRt.position;
-        Vector3 targetWorldPos = _centerCardArea.position;
+        Vector3 targetWorldPos = _myDisplayArea.position;
         Vector3 startScale = cardRt.localScale;
         Vector3 targetScale = Vector3.one * 1.35f;
         Quaternion startRot = cardRt.localRotation;
@@ -3606,11 +3783,11 @@ public class GameController : MonoBehaviour
         }
 
         if (cardRt == null) yield break;
-        cardRt.SetParent(_centerCardArea, true);
+        cardRt.SetParent(_myDisplayArea, true);
         cardRt.localScale = targetScale;
         cardRt.localRotation = Quaternion.identity;
         cg.alpha = 1f;
-        EnsureCenterCardOnTop(cardRt.gameObject);
+        EnsureDisplayCardOnTop(cardRt.gameObject, _myDisplayArea);
     }
 
     private void StripInteractiveComponents(GameObject go)
@@ -3635,6 +3812,19 @@ public class GameController : MonoBehaviour
             cardCanvas = go.AddComponent<Canvas>();
         cardCanvas.overrideSorting = true;
         int count = _centerCardArea.childCount;
+        cardCanvas.sortingOrder = _centerCardSortBase + count;
+        if (go.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
+            go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+    }
+
+    private void EnsureDisplayCardOnTop(GameObject go, Transform displayArea)
+    {
+        if (go == null || displayArea == null) return;
+        var cardCanvas = go.GetComponent<Canvas>();
+        if (cardCanvas == null)
+            cardCanvas = go.AddComponent<Canvas>();
+        cardCanvas.overrideSorting = true;
+        int count = displayArea.childCount;
         cardCanvas.sortingOrder = _centerCardSortBase + count;
         if (go.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
             go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
@@ -3740,6 +3930,61 @@ public class GameController : MonoBehaviour
             result.Add(child.gameObject);
         }
         return result;
+    }
+
+    private void ClearAllDisplayCards()
+    {
+        if (_flipCoroutine != null)
+        {
+            StopCoroutine(_flipCoroutine);
+            _flipCoroutine = null;
+        }
+        if (_centerFadeCoroutine != null)
+        {
+            StopCoroutine(_centerFadeCoroutine);
+            _centerFadeCoroutine = null;
+        }
+        ClearDisplayArea(_myDisplayArea);
+        ClearDisplayArea(_opponentDisplayArea);
+        ClearDisplayArea(_centerCardArea);
+        _myDisplayCache = null;
+        _opponentDisplayCache = null;
+        _centerCardCache = null;
+    }
+
+    private void ClearDisplayArea(Transform displayArea)
+    {
+        if (displayArea == null) return;
+        for (int i = displayArea.childCount - 1; i >= 0; i--)
+        {
+            Destroy(displayArea.GetChild(i).gameObject);
+        }
+    }
+
+    private System.Collections.Generic.List<GameObject> GrabAllDisplayCards()
+    {
+        var result = new System.Collections.Generic.List<GameObject>();
+        _myDisplayCache = null;
+        _opponentDisplayCache = null;
+        _centerCardCache = null;
+
+        GrabCardsFromArea(_myDisplayArea, result);
+        GrabCardsFromArea(_opponentDisplayArea, result);
+        GrabCardsFromArea(_centerCardArea, result);
+
+        return result;
+    }
+
+    private void GrabCardsFromArea(Transform displayArea, System.Collections.Generic.List<GameObject> result)
+    {
+        if (displayArea == null || _gamePanel == null) return;
+        int count = displayArea.childCount;
+        for (int i = 0; i < count; i++)
+        {
+            var child = displayArea.GetChild(0);
+            child.SetParent(_gamePanel.transform, true);
+            result.Add(child.gameObject);
+        }
     }
 
     private IEnumerator AnimateAllCenterCards(System.Collections.Generic.List<GameObject> cards)
@@ -4139,6 +4384,7 @@ public class GameController : MonoBehaviour
                 ? me.handCardIds[handIndex] : 0;
 
             _playRequestPending = true;
+            _lastResolveAttackerIsMe = true;
             UpdateDropAllowed();
             RefreshTurnIndicator();
 
@@ -4186,14 +4432,14 @@ public class GameController : MonoBehaviour
                         _handCardIds.Remove(cardId);
                         Destroy(card.gameObject);
                         _handCardArranger?.ArrangeCards();
-                        if (_centerCardPrefab != null && _centerCardArea != null)
+                        if (_centerCardPrefab != null && _myDisplayArea != null)
                         {
-                            GameObject respondGo = Instantiate(_centerCardPrefab, _centerCardArea);
+                            GameObject respondGo = Instantiate(_centerCardPrefab, _myDisplayArea);
                             respondGo.transform.localScale = Vector3.one * 1.35f;
                             StripInteractiveComponents(respondGo);
                             ApplyCardSprite(respondGo, cardId);
                             respondGo.transform.SetAsLastSibling();
-                            EnsureCenterCardOnTop(respondGo);
+                            EnsureDisplayCardOnTop(respondGo, _myDisplayArea);
                             var cg = respondGo.GetComponent<CanvasGroup>();
                             if (cg == null) cg = respondGo.AddComponent<CanvasGroup>();
                             cg.alpha = 0f;
@@ -4202,6 +4448,7 @@ public class GameController : MonoBehaviour
                     }
                     _client?.PlayRespond(handIndex);
                     _playRequestPending = true;
+                    _lastResolveAttackerIsMe = true;
                     UpdateDropAllowed();
                     RefreshTurnIndicator();
                 }
@@ -4862,6 +5109,7 @@ public class GameController : MonoBehaviour
         if (!_projectionSelectActive) return;
         _projectionSelectActive = false;
         _playRequestPending = true;
+        _lastResolveAttackerIsMe = true;
         RefreshTurnIndicator();
 
         if (_choicePanel != null)
