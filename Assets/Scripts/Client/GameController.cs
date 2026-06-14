@@ -116,6 +116,9 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _endScoreText;
     [SerializeField] private Button _endReturnButton;
     [SerializeField] private Button _endPlayAgainButton;
+    [SerializeField] private Image _endResultImage;
+    [SerializeField] private Sprite _winSprite;
+    [SerializeField] private Sprite _loseSprite;
 
     [Header("抉择面板")]
     [SerializeField] private GameObject _choicePanel;
@@ -1010,19 +1013,6 @@ public class GameController : MonoBehaviour
 
         CleanupRevealScrollView();
 
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.anchoredPosition = Vector2.zero;
-
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
         EnsureChoiceCardNameText();
         if (_choiceCardNameText != null && info != null)
         {
@@ -1047,7 +1037,6 @@ public class GameController : MonoBehaviour
             }
             else if (info?.options != null)
             {
-                panelRt.sizeDelta = new Vector2(936, 756);
                 for (int i = 0; i < info.options.Count; i++)
                 {
                     CreateStyledChoiceOption(i, info.options[i]);
@@ -1057,7 +1046,7 @@ public class GameController : MonoBehaviour
 
         RefreshChoicePanelChildSorting();
         _choicePanel.transform.localScale = Vector3.one * 0.1f;
-        StartCoroutine(UIAnimationHelper.ScalePopIn(panelRt, 0.35f));
+        StartCoroutine(UIAnimationHelper.ScalePopIn((RectTransform)_choicePanel.transform, 0.35f));
     }
 
     private void CleanupRevealScrollView()
@@ -1084,21 +1073,16 @@ public class GameController : MonoBehaviour
             return;
         }
 
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.sizeDelta = new Vector2(1440, 480);
-
         CleanupRevealScrollView();
 
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, _choicePanel.transform);
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
+
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-        var scrollRt = (RectTransform)panelGo.transform;
-        scrollRt.anchorMin = new Vector2(0f, 0f);
-        scrollRt.anchorMax = new Vector2(1f, 1f);
-        scrollRt.offsetMin = new Vector2(20, 20);
-        scrollRt.offsetMax = new Vector2(-20, -60);
 
         var contentRt = _activeCardSelectPanel.ContentRect;
-        _activeCardSelectPanel.ApplyLayout(18, 18, 18, 18, 18);
 
         for (int i = 0; i < info.options.Count; i++)
         {
@@ -1205,18 +1189,8 @@ public class GameController : MonoBehaviour
 
         CleanupRevealScrollView();
 
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
         if (_choiceCardNameText != null)
             _choiceCardNameText.text = gameCard.cardName;
-
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.sizeDelta = new Vector2(936, 756);
 
         if (_choiceOptionsContainer != null)
         {
@@ -2801,26 +2775,36 @@ public class GameController : MonoBehaviour
     {
         CleanupTheWorldEffect();
         AudioManager.StopAllMusic();
-        HideAllPanels();
         if (_endPanel == null) return;
         EnsureRootVisible();
-        StartCoroutine(UIAnimationHelper.FadeInPanel(_endPanel));
+
+        bool isWin = info.winnerPlayerId == _myPlayerId;
+        bool isDraw = info.winnerPlayerId == -1;
+        bool isSpectator = _currentState != null && _currentState.GetMe(_myPlayerId) == null;
+
+        if (_endResultImage != null)
+        {
+            if (isWin && _winSprite != null)
+                _endResultImage.sprite = _winSprite;
+            else if (!isWin && !isDraw && _loseSprite != null)
+                _endResultImage.sprite = _loseSprite;
+            _endResultImage.gameObject.SetActive(!isDraw);
+        }
 
         if (_endResultText != null)
         {
-            if (info.winnerPlayerId == _myPlayerId)
+            if (isWin)
             {
                 _endResultText.text = "你赢了!";
                 _endResultText.color = Color.green;
             }
-            else if (info.winnerPlayerId == -1)
+            else if (isDraw)
             {
                 _endResultText.text = "平局!";
                 _endResultText.color = Color.yellow;
             }
             else
             {
-                bool isSpectator = _currentState != null && _currentState.GetMe(_myPlayerId) == null;
                 if (isSpectator && !string.IsNullOrEmpty(info.winnerPlayerName))
                 {
                     _endResultText.text = $"{info.winnerPlayerName} 赢了!";
@@ -2835,14 +2819,14 @@ public class GameController : MonoBehaviour
         }
 
         if (_endScoreText != null)
-        {
             _endScoreText.text = $"我方HP: {info.playerAScore}  对手HP: {info.playerBScore}";
-        }
 
-        string winnerStr = info.winnerPlayerId == _myPlayerId ? "你赢了!" :
-                           info.winnerPlayerId == -1 ? "平局!" :
+        string winnerStr = isWin ? "你赢了!" :
+                           isDraw ? "平局!" :
                            !string.IsNullOrEmpty(info.winnerPlayerName) ? $"{info.winnerPlayerName} 赢了!" : "你输了";
         AddHistoryEntry("end", "", $"游戏结束  {winnerStr}");
+
+        StartCoroutine(GameEndSequence());
 
         if (_endPlayAgainButton == null && _endPanel != null)
         {
@@ -2878,6 +2862,16 @@ public class GameController : MonoBehaviour
                 btn.onClick.AddListener(OnPlayAgainClicked);
             }
         }
+    }
+
+    private IEnumerator GameEndSequence()
+    {
+        if (_gamePanel != null && _gamePanel.activeSelf)
+            yield return UIAnimationHelper.FadeOutPanel(_gamePanel, 0.5f);
+
+        HideAllPanels();
+
+        yield return UIAnimationHelper.FadeInPanel(_endPanel, 0.5f);
     }
 
     private void OnEndReturnClicked()
@@ -4617,56 +4611,8 @@ public class GameController : MonoBehaviour
 
         if (_opponentBuffPanel != null)
             _opponentBuffPanel.OnViewMoreClicked += ShowBuffPopup;
-
-        EnsureBuffPopupScrollable();
     }
 
-    private bool _buffPopupScrollEnsured;
-
-    private void EnsureBuffPopupScrollable()
-    {
-        if (_buffPopupScrollEnsured) return;
-        if (_buffPopupContainer == null) return;
-        _buffPopupScrollEnsured = true;
-
-        var contentRt = _buffPopupContainer as RectTransform;
-        if (contentRt == null) return;
-
-        var parentRt = contentRt.parent as RectTransform;
-        if (parentRt == null) return;
-
-        if (parentRt.GetComponent<RectMask2D>() == null)
-            parentRt.gameObject.AddComponent<RectMask2D>();
-
-        var scrollRect = parentRt.GetComponent<ScrollRect>();
-        if (scrollRect == null)
-            scrollRect = parentRt.gameObject.AddComponent<ScrollRect>();
-        scrollRect.horizontal = false;
-        scrollRect.vertical = true;
-        scrollRect.viewport = parentRt;
-        scrollRect.content = contentRt;
-        scrollRect.movementType = ScrollRect.MovementType.Clamped;
-
-        if (contentRt.GetComponent<VerticalLayoutGroup>() == null)
-        {
-            var vlg = contentRt.gameObject.AddComponent<VerticalLayoutGroup>();
-            if (vlg != null)
-            {
-                vlg.childForceExpandWidth = true;
-                vlg.childForceExpandHeight = false;
-                vlg.childControlWidth = true;
-                vlg.childControlHeight = false;
-                vlg.spacing = 4;
-                vlg.padding = new RectOffset(8, 8, 8, 8);
-            }
-        }
-
-        var fitter = contentRt.GetComponent<ContentSizeFitter>();
-        if (fitter == null)
-            fitter = contentRt.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-    }
 
     private void ShowBuffPopup(List<PlayerBuff> buffs)
     {
@@ -5026,32 +4972,14 @@ public class GameController : MonoBehaviour
                 Destroy(child.gameObject);
         }
 
-        _choicePanel.SetActive(true);
-        EnsurePanelCanvasTop(_choicePanel, 200);
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.anchoredPosition = Vector2.zero;
-        panelRt.sizeDelta = new Vector2(1440, 480);
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, _choicePanel.transform);
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-        var scrollRt = (RectTransform)panelGo.transform;
-        scrollRt.anchorMin = new Vector2(0f, 0f);
-        scrollRt.anchorMax = new Vector2(1f, 1f);
-        scrollRt.offsetMin = new Vector2(20, 20);
-        scrollRt.offsetMax = new Vector2(-20, -20);
 
         var contentRt = _activeCardSelectPanel.ContentRect;
-        _activeCardSelectPanel.ApplyLayout(18, 18, 18, 18, 18);
 
         for (int i = 0; i < me.discardPileCardIds.Count; i++)
         {
@@ -5098,10 +5026,6 @@ public class GameController : MonoBehaviour
             var nameText = cardGo.GetComponentInChildren<TMP_Text>();
             if (nameText != null && gc != null) nameText.text = gc.cardName;
         }
-
-        RefreshChoicePanelChildSorting();
-        _choicePanel.transform.localScale = Vector3.one * 0.1f;
-        StartCoroutine(UIAnimationHelper.ScalePopIn(panelRt, 0.35f));
     }
 
     private void OnProjectionCardClicked(int discardIndex)
@@ -5165,31 +5089,12 @@ public class GameController : MonoBehaviour
                 Destroy(child.gameObject);
         }
 
-        _choicePanel.SetActive(true);
-        EnsurePanelCanvasTop(_choicePanel, 200);
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.anchoredPosition = Vector2.zero;
-        panelRt.sizeDelta = new Vector2(1440, 480);
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, _choicePanel.transform);
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-        var scrollRt = (RectTransform)panelGo.transform;
-        scrollRt.anchorMin = new Vector2(0f, 0f);
-        scrollRt.anchorMax = new Vector2(1f, 1f);
-        scrollRt.offsetMin = new Vector2(20, 20);
-        scrollRt.offsetMax = new Vector2(-20, -20);
-
-        _activeCardSelectPanel.ApplyLayout(18, 18, 18, 18, 18);
 
         for (int i = 0; i < cardIds.Count; i++)
         {
@@ -5234,10 +5139,6 @@ public class GameController : MonoBehaviour
         }
 
         _activeCardSelectPanel.SetupConfirm("确定", OnDivinationConfirm, true);
-
-        RefreshChoicePanelChildSorting();
-        _choicePanel.transform.localScale = Vector3.one * 0.1f;
-        StartCoroutine(UIAnimationHelper.ScalePopIn(panelRt, 0.35f));
     }
 
     private void OnDivinationCardClicked(int index)
@@ -5314,31 +5215,12 @@ public class GameController : MonoBehaviour
                 Destroy(child.gameObject);
         }
 
-        _choicePanel.SetActive(true);
-        EnsurePanelCanvasTop(_choicePanel, 200);
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.anchoredPosition = Vector2.zero;
-        panelRt.sizeDelta = new Vector2(1440, 480);
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, _choicePanel.transform);
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-        var scrollRt = (RectTransform)panelGo.transform;
-        scrollRt.anchorMin = new Vector2(0f, 0f);
-        scrollRt.anchorMax = new Vector2(1f, 1f);
-        scrollRt.offsetMin = new Vector2(20, 20);
-        scrollRt.offsetMax = new Vector2(-20, -20);
-
-        _activeCardSelectPanel.ApplyLayout(18, 18, 18, 18, 18);
 
         for (int i = 0; i < cardIds.Count; i++)
         {
@@ -5383,10 +5265,6 @@ public class GameController : MonoBehaviour
         }
 
         _activeCardSelectPanel.SetupConfirm("确定", OnDeckSelectConfirm, false);
-
-        RefreshChoicePanelChildSorting();
-        _choicePanel.transform.localScale = Vector3.one * 0.1f;
-        StartCoroutine(UIAnimationHelper.ScalePopIn(panelRt, 0.35f));
     }
 
     private void OnDeckSelectCardClicked(int index)
@@ -5466,31 +5344,12 @@ public class GameController : MonoBehaviour
                 Destroy(child.gameObject);
         }
 
-        _choicePanel.SetActive(true);
-        EnsurePanelCanvasTop(_choicePanel, 200);
-        var panelRt = (RectTransform)_choicePanel.transform;
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.anchoredPosition = Vector2.zero;
-        panelRt.sizeDelta = new Vector2(1440, 480);
+        Canvas rootCanvas = _rootCanvas?.rootCanvas;
+        if (rootCanvas == null && _handCardContainer != null)
+            rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
-        var panelImage = _choicePanel.GetComponent<Image>();
-        if (panelImage != null)
-        {
-            panelImage.color = new Color(0f, 0f, 0f, 0.45f);
-            panelImage.raycastTarget = false;
-        }
-
-        var panelGo = Instantiate(_cardSelectionPanelPrefab, _choicePanel.transform);
+        var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-        var scrollRt = (RectTransform)panelGo.transform;
-        scrollRt.anchorMin = new Vector2(0f, 0f);
-        scrollRt.anchorMax = new Vector2(1f, 1f);
-        scrollRt.offsetMin = new Vector2(20, 20);
-        scrollRt.offsetMax = new Vector2(-20, -20);
-
-        _activeCardSelectPanel.ApplyLayout(18, 18, 18, 18, 18);
 
         for (int i = 0; i < cardIds.Count; i++)
         {
@@ -5526,9 +5385,6 @@ public class GameController : MonoBehaviour
             btn.onClick.RemoveAllListeners();
             btn.onClick.AddListener(() => OnOpponentHandSelectCardClicked(capturedIndex));
         }
-
-        _choicePanel.transform.localScale = Vector3.one * 0.1f;
-        StartCoroutine(UIAnimationHelper.ScalePopIn(panelRt, 0.35f));
     }
 
     private void OnOpponentHandSelectCardClicked(int index)
@@ -5684,11 +5540,6 @@ public class GameController : MonoBehaviour
         _cardPreviewImage.color = Color.white;
 
         var rt = _cardPreviewImage.rectTransform;
-        rt.sizeDelta = new Vector2(300, 420);
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(300, 0);
 
         var previewCanvas = _cardPreviewImage.GetComponent<Canvas>();
         if (previewCanvas == null)
@@ -5810,8 +5661,6 @@ public class GameController : MonoBehaviour
         var panel = panelGo.GetComponent<CardSelectionPanel>();
         if (panel == null) { Destroy(panelGo); return; }
 
-        var panelRect = panelGo.GetComponent<RectTransform>();
-
         _activeDiscardPanel = panel;
         _activeDiscardPanelGo = panelGo;
         _discardPanelOpen = true;
@@ -5846,7 +5695,6 @@ public class GameController : MonoBehaviour
             }
         }
 
-        panel.ApplyLayout(6f, 10, 10, 0, 0);
         panel.SetupConfirm("关闭", CloseDiscardPanel);
 
         var bgImage = panelGo.GetComponent<Image>();

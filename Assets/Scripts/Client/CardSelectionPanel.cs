@@ -24,20 +24,6 @@ public class CardSelectionPanel : MonoBehaviour
 
     public HorizontalLayoutGroup LayoutGroup => _layoutGroup;
 
-    private void Awake()
-    {
-        EnsureViewportMask();
-    }
-
-    private void EnsureViewportMask()
-    {
-        if (_scrollRect == null) return;
-        var viewport = _scrollRect.viewport;
-        if (viewport == null) return;
-        if (viewport.GetComponent<Mask>() == null && viewport.GetComponent<RectMask2D>() == null)
-            viewport.gameObject.AddComponent<RectMask2D>();
-    }
-
     public void ClearCards()
     {
         foreach (var go in _cardObjects)
@@ -63,15 +49,6 @@ public class CardSelectionPanel : MonoBehaviour
         if (floating != null) Destroy(floating);
         var shadow = go.transform.Find("Shadow");
         if (shadow != null) Destroy(shadow.gameObject);
-    }
-
-    public void ApplyLayout(float spacing, int paddingLeft, int paddingRight, int paddingTop, int paddingBottom)
-    {
-        if (_layoutGroup != null)
-        {
-            _layoutGroup.spacing = spacing;
-            _layoutGroup.padding = new RectOffset(paddingLeft, paddingRight, paddingTop, paddingBottom);
-        }
     }
 
     public int CardCount => _cardObjects.Count;

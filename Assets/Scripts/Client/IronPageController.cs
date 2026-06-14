@@ -335,7 +335,7 @@ public class IronPageController : MonoBehaviour
             Destroy(btn);
         _characterButtons.Clear();
 
-        EnsureLayoutGroup(_characterBarContent, layoutSpacing: 8f);
+        EnsureLayoutGroup(_characterBarContent, layoutSpacing: 8f, vertical: true);
 
         var characters = CharacterLibrary.GetAllCharacters();
         foreach (var character in characters)
@@ -364,20 +364,41 @@ public class IronPageController : MonoBehaviour
         }
     }
 
-    private void EnsureLayoutGroup(Transform container, float layoutSpacing)
+    private void EnsureLayoutGroup(Transform container, float layoutSpacing, bool vertical = false)
     {
         var rt = container.GetComponent<RectTransform>();
         if (rt == null) return;
 
-        var layout = container.GetComponent<HorizontalLayoutGroup>();
-        if (layout == null) layout = container.gameObject.AddComponent<HorizontalLayoutGroup>();
+        if (vertical)
+        {
+            var hlg = container.GetComponent<HorizontalLayoutGroup>();
+            if (hlg != null) Destroy(hlg);
 
-        layout.childAlignment = TextAnchor.MiddleCenter;
-        layout.spacing = layoutSpacing;
-        layout.childControlWidth = false;
-        layout.childControlHeight = false;
-        layout.childForceExpandWidth = false;
-        layout.childForceExpandHeight = false;
+            var layout = container.GetComponent<VerticalLayoutGroup>();
+            if (layout == null) layout = container.gameObject.AddComponent<VerticalLayoutGroup>();
+
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = layoutSpacing;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+        }
+        else
+        {
+            var vlg = container.GetComponent<VerticalLayoutGroup>();
+            if (vlg != null) Destroy(vlg);
+
+            var layout = container.GetComponent<HorizontalLayoutGroup>();
+            if (layout == null) layout = container.gameObject.AddComponent<HorizontalLayoutGroup>();
+
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = layoutSpacing;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+        }
     }
 
     private void SelectCharacter(string characterId)

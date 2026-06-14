@@ -73,6 +73,11 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private GameObject _inRoomPanel;
     [SerializeField] private float _panelSlideDuration = 0.3f;
 
+    [Header("大厅入口面板")]
+    [SerializeField] private GameObject _entryPanel;
+    [SerializeField] private Button _entryCreateButton;
+    [SerializeField] private Button _entryJoinButton;
+
     [Header("房间内信息")]
     [SerializeField] private TMP_Text _player1IdText;
     [SerializeField] private TMP_Text _player2IdText;
@@ -98,6 +103,7 @@ public class LobbyController : MonoBehaviour
     private RectTransform _inPanelRt;
     private RectTransform _panelContainerRt;
     private Coroutine _panelSlideCoroutine;
+    private RectTransform _entryPanelRt;
 
     [Serializable]
     private class RoomEntry
@@ -197,7 +203,20 @@ public class LobbyController : MonoBehaviour
 
         BindButtons();
 
-        SwitchToLobbyView();
+        if (_entryPanel != null)
+        {
+            _entryPanel.SetActive(true);
+            var entryCg = UIHelper.GetOrAddCanvasGroup(_entryPanel);
+            entryCg.alpha = 1f;
+            entryCg.interactable = true;
+            entryCg.blocksRaycasts = true;
+            if (_panel1 != null) _panel1.SetActive(false);
+            if (_panel2 != null) _panel2.SetActive(false);
+        }
+        else
+        {
+            SwitchToLobbyView();
+        }
 
         StartCoroutine(RequestRoomListRoutine());
         StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
@@ -231,6 +250,8 @@ public class LobbyController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_leaveLobbyButton);
         UIHelper.ApplyButtonFeedback(_leaveRoomButton);
         UIHelper.ApplyButtonFeedback(_readyButton);
+        UIHelper.ApplyButtonFeedback(_entryCreateButton);
+        UIHelper.ApplyButtonFeedback(_entryJoinButton);
     }
 
 
@@ -371,6 +392,16 @@ public class LobbyController : MonoBehaviour
 
     private void BindButtons()
     {
+        if (_entryCreateButton != null)
+        {
+            _entryCreateButton.onClick.RemoveAllListeners();
+            _entryCreateButton.onClick.AddListener(OnEntryCreateClick);
+        }
+        if (_entryJoinButton != null)
+        {
+            _entryJoinButton.onClick.RemoveAllListeners();
+            _entryJoinButton.onClick.AddListener(OnEntryJoinClick);
+        }
         if (_joinRoomButton != null)
         {
             _joinRoomButton.onClick.RemoveAllListeners();
@@ -475,6 +506,82 @@ public class LobbyController : MonoBehaviour
     private void OnCreateRoomClick()
     {
         _client?.CreateRoom((_loginController != null ? _loginController.PlayerName : "Player") + "的房间");
+    }
+
+    private void OnEntryCreateClick()
+    {
+        _client?.CreateRoom((_loginController != null ? _loginController.PlayerName : "Player") + "的房间");
+        if (_entryPanel != null) _entryPanel.SetActive(false);
+    }
+
+    private void OnEntryJoinClick()
+    {
+        StopPanelSlide();
+        _panelSlideCoroutine = StartCoroutine(SlideEntryToOutPanel());
+    }
+
+    private IEnumerator SlideEntryToInPanel()
+    {
+        if (_panel2 != null) _panel2.SetActive(true);
+        if (_inRoomPanel != null) _inRoomPanel.SetActive(true);
+
+        if (_entryPanel != null)
+        {
+            var cg = _entryPanel.GetComponent<CanvasGroup>();
+            if (cg == null) cg = _entryPanel.AddComponent<CanvasGroup>();
+            cg.alpha = 1f;
+
+            float elapsed = 0f;
+            while (elapsed < _panelSlideDuration)
+            {
+                elapsed += Time.deltaTime;
+                cg.alpha = 1f - Mathf.Clamp01(elapsed / _panelSlideDuration);
+                yield return null;
+            }
+            cg.alpha = 0f;
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
+            _entryPanel.SetActive(false);
+        }
+
+        if (_panel1 != null) _panel1.SetActive(false);
+        if (_roomListPanel != null) _roomListPanel.SetActive(false);
+        _panelSlideCoroutine = null;
+    }
+
+    private IEnumerator SlideEntryToOutPanel()
+    {
+        float slideDist = _panelContainerRt != null ? _panelContainerRt.rect.width : 1920f;
+
+        if (_panel1 != null) _panel1.SetActive(true);
+        if (_roomListPanel != null) _roomListPanel.SetActive(true);
+        if (_outPanelRt != null) _outPanelRt.anchoredPosition = new Vector2(slideDist, 0f);
+
+        if (_entryPanel != null)
+        {
+            var cg = _entryPanel.GetComponent<CanvasGroup>();
+            if (cg == null) cg = _entryPanel.AddComponent<CanvasGroup>();
+            cg.alpha = 1f;
+
+            Vector2 outStart = new Vector2(slideDist, 0f);
+            Vector2 outEnd = Vector2.zero;
+            float elapsed = 0f;
+            while (elapsed < _panelSlideDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / _panelSlideDuration));
+                cg.alpha = 1f - t;
+                if (_outPanelRt != null) _outPanelRt.anchoredPosition = Vector2.Lerp(outStart, outEnd, t);
+                yield return null;
+            }
+            cg.alpha = 0f;
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
+            _entryPanel.SetActive(false);
+            if (_outPanelRt != null) _outPanelRt.anchoredPosition = outEnd;
+        }
+
+        _panelSlideCoroutine = null;
     }
 
     private void OnSpectateClick()
@@ -1060,6 +1167,8 @@ public class LobbyController : MonoBehaviour
     {
         StopPanelSlide();
 
+        if (_entryPanel != null) _entryPanel.SetActive(false);
+
         if (_outPanelRt != null && _inPanelRt != null && _panelContainerRt != null)
         {
             _panelSlideCoroutine = StartCoroutine(SlideToLobbyView());
@@ -1110,15 +1219,29 @@ public class LobbyController : MonoBehaviour
         _inPanelRt = _panel2 != null ? _panel2.GetComponent<RectTransform>() : null;
         _panelContainerRt = _outPanelRt != null ? _outPanelRt.parent as RectTransform : null;
         _panelSlideCoroutine = null;
+        _entryPanelRt = _entryPanel != null ? _entryPanel.GetComponent<RectTransform>() : null;
 
-        if (_outPanelRt != null)
-            _outPanelRt.anchoredPosition = Vector2.zero;
-
-        if (_inPanelRt != null)
+        if (_entryPanelRt != null)
         {
             float slideDist = _panelContainerRt != null ? _panelContainerRt.rect.width : 1920f;
-            _inPanelRt.anchoredPosition = new Vector2(slideDist, 0f);
+            _entryPanelRt.anchoredPosition = Vector2.zero;
+            if (_entryPanel != null) _entryPanel.SetActive(true);
+            if (_panel1 != null) _panel1.SetActive(false);
             if (_panel2 != null) _panel2.SetActive(false);
+            if (_outPanelRt != null) _outPanelRt.anchoredPosition = new Vector2(slideDist, 0f);
+            if (_inPanelRt != null) _inPanelRt.anchoredPosition = new Vector2(slideDist * 2f, 0f);
+        }
+        else
+        {
+            if (_outPanelRt != null)
+                _outPanelRt.anchoredPosition = Vector2.zero;
+
+            if (_inPanelRt != null)
+            {
+                float slideDist = _panelContainerRt != null ? _panelContainerRt.rect.width : 1920f;
+                _inPanelRt.anchoredPosition = new Vector2(slideDist, 0f);
+                if (_panel2 != null) _panel2.SetActive(false);
+            }
         }
     }
 

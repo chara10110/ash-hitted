@@ -72,6 +72,18 @@ public static class CharacterLibrary
     public const string PASSIVE_SU_3B = "su_passive_3b";
     public const string PASSIVE_SU_3C = "su_passive_3c";
 
+    public const string CHARACTER_KEZHI = "kezhi";
+
+    public const string PASSIVE_KZ_1A = "kz_passive_1a";
+    public const string PASSIVE_KZ_1B = "kz_passive_1b";
+    public const string PASSIVE_KZ_1C = "kz_passive_1c";
+    public const string PASSIVE_KZ_2A = "kz_passive_2a";
+    public const string PASSIVE_KZ_2B = "kz_passive_2b";
+    public const string PASSIVE_KZ_2C = "kz_passive_2c";
+    public const string PASSIVE_KZ_3A = "kz_passive_3a";
+    public const string PASSIVE_KZ_3B = "kz_passive_3b";
+    public const string PASSIVE_KZ_3C = "kz_passive_3c";
+
     private static Dictionary<string, CharacterDef> _characters;
 
     private static void EnsureInitialized()
@@ -165,6 +177,49 @@ public static class CharacterLibrary
         };
 
         _characters[su.characterId] = su;
+
+        var kezhi = new CharacterDef
+        {
+            characterId = CHARACTER_KEZHI,
+            characterName = "可知",
+            portraitPath = "CharacterPortraits/kezhi",
+            cardPoolCardIds = new List<int> { 147, 148, 149, 150, 151, 152, 153, 154 },
+            passiveSlots = new List<PassiveSlot>
+            {
+                new PassiveSlot
+                {
+                    slotName = "被动槽1",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_KZ_1A, description = "游戏开始时，随机将一张你选择的牌置入手牌" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_1B, description = "每当你占卜X后，对对方造成X点法术伤害" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_1C, description = "你的回合结束时，占卜2" },
+                    }
+                },
+                new PassiveSlot
+                {
+                    slotName = "被动槽2",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_KZ_2A, description = "你的回合开始时，将牌堆中你选择的牌置于牌堆顶" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_2B, description = "每当你占卜时，为自身结附1层护盾" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_2C, description = "你受到的物理伤害-2" },
+                    }
+                },
+                new PassiveSlot
+                {
+                    slotName = "被动槽3",
+                    options = new List<PassiveOption>
+                    {
+                        new PassiveOption { passiveId = PASSIVE_KZ_3A, description = "游戏开始时随机将一张三级牌置入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_3B, description = "在第三阶段，你的回合开始后，你占卜3" },
+                        new PassiveOption { passiveId = PASSIVE_KZ_3C, description = "每回合结束时你回复1点血量" },
+                    }
+                },
+            }
+        };
+
+        _characters[kezhi.characterId] = kezhi;
     }
 
     public static List<CharacterDef> GetAllCharacters()

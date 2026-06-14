@@ -1049,9 +1049,60 @@ public class GameManager
         for (int i = 0; i < toBottom.Count; i++)
             state.sharedDrawPileCardIds.Add(toBottom[i]);
 
+        int capturedDivX = state.pendingDivinationX;
+
         state.pendingDivination = false;
         state.pendingDivinationPlayerId = 0;
         state.pendingDivinationX = 0;
+
+        if (player != null)
+        {
+            player.totalDivinationsThisGame += capturedDivX;
+
+            if (player.activePassiveIds != null)
+            {
+                if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_1B) && capturedDivX > 0)
+                {
+                    var kzOpponent = state.GetOpponent(playerId);
+                    if (kzOpponent != null)
+                    {
+                        var kzStats = new GameStats();
+                        kzStats.SetMagicDamage(capturedDivX);
+                        BuffSystem.ApplyBuffEffects(kzStats, player, kzOpponent);
+                        BuffSystem.ApplyShieldBlock(kzStats, kzOpponent);
+                        int kzDmg = kzStats.TotalOffensiveValue();
+                        if (kzDmg > 0)
+                            kzOpponent.hp -= kzDmg;
+                    }
+                }
+
+                if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_2B))
+                {
+                    BuffSystem.AddShieldToPlayer(player, 1);
+                }
+            }
+        }
+
+        bool hasCard150InBottom = false;
+        foreach (int cid in toBottom)
+        {
+            if (cid == 150) { hasCard150InBottom = true; break; }
+        }
+        if (hasCard150InBottom)
+        {
+            var kz150Opponent = state.GetOpponent(playerId);
+            if (kz150Opponent != null && player != null)
+            {
+                var kz150Stats = new GameStats();
+                kz150Stats.SetMagicDamage(4);
+                BuffSystem.ApplyBuffEffects(kz150Stats, player, kz150Opponent);
+                BuffSystem.ApplyShieldBlock(kz150Stats, kz150Opponent);
+                int kz150Dmg = kz150Stats.TotalOffensiveValue();
+                if (kz150Dmg > 0)
+                    kz150Opponent.hp -= kz150Dmg;
+            }
+        }
+
         state.pendingDivinationCardIds = null;
 
         if (state.foreseeFuturePending && state.foreseeFuturePlayerId == playerId)

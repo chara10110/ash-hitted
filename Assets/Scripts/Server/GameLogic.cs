@@ -52,6 +52,9 @@ public class GamePlayerState
     public bool passiveSituationFirstTurn;
     public int doublePhysicalDamageThisPhase = -1;
     public int hpAtLastTurnEnd;
+    public int totalDivinationsThisGame;
+    public int kezhiCard149DamageMultiplier = 1;
+    public bool canPlayLevel3ThisTurn;
 
     public GamePlayerState()
     {
@@ -494,6 +497,48 @@ public static class GameLogic
             }
         }
 
+        foreach (var passiveId in player.activePassiveIds)
+        {
+            switch (passiveId)
+            {
+                case CharacterLibrary.PASSIVE_KZ_1A:
+                    if (player.selectedCardIds != null && player.selectedCardIds.Count > 0)
+                    {
+                        var rngKz1a = new System.Random();
+                        int randomIdx = rngKz1a.Next(player.selectedCardIds.Count);
+                        int randomCardId = player.selectedCardIds[randomIdx];
+                        int deckIdx = state.sharedDrawPileCardIds.LastIndexOf(randomCardId);
+                        if (deckIdx >= 0)
+                        {
+                            state.sharedDrawPileCardIds.RemoveAt(deckIdx);
+                            player.handCardIds.Add(randomCardId);
+                        }
+                    }
+                    break;
+
+                case CharacterLibrary.PASSIVE_KZ_3A:
+                    var level3Candidates = new System.Collections.Generic.List<int>();
+                    foreach (int cid in state.sharedDrawPileCardIds)
+                    {
+                        var c = CardLibrary.GetCardById(cid);
+                        if (c != null && c.level == 3)
+                            level3Candidates.Add(cid);
+                    }
+                    if (level3Candidates.Count > 0)
+                    {
+                        var rngKz3a = new System.Random();
+                        int pick = level3Candidates[rngKz3a.Next(level3Candidates.Count)];
+                        int pickIdx = state.sharedDrawPileCardIds.IndexOf(pick);
+                        if (pickIdx >= 0)
+                        {
+                            state.sharedDrawPileCardIds.RemoveAt(pickIdx);
+                            player.handCardIds.Add(pick);
+                        }
+                    }
+                    break;
+            }
+        }
+
         var rng = new System.Random();
         for (int i = state.sharedDrawPileCardIds.Count - 1; i > 0; i--)
         {
@@ -770,6 +815,22 @@ public static class GameLogic
                         }
                         break;
 
+                    case CharacterLibrary.PASSIVE_KZ_1C:
+                        {
+                            int kz1cCount = System.Math.Min(2, state.sharedDrawPileCardIds.Count);
+                            if (kz1cCount > 0)
+                            {
+                                state.pendingDivinationCardIds = new List<int>();
+                                for (int i = 0; i < kz1cCount; i++)
+                                    state.pendingDivinationCardIds.Add(state.sharedDrawPileCardIds[i]);
+                                state.sharedDrawPileCardIds.RemoveRange(0, kz1cCount);
+                                state.pendingDivination = true;
+                                state.pendingDivinationPlayerId = player.playerId;
+                                state.pendingDivinationX = kz1cCount;
+                            }
+                        }
+                        break;
+
                     case CharacterLibrary.PASSIVE_2C:
                         HealPlayer(player, 1);
                         break;
@@ -817,6 +878,43 @@ public static class GameLogic
                                 opp.revealedCardIds.Add(idx);
                         }
                         break;
+
+                    case CharacterLibrary.PASSIVE_KZ_2A:
+                        if (player.selectedCardIds != null && player.selectedCardIds.Count > 0 && state.sharedDrawPileCardIds != null)
+                        {
+                            for (int si = 0; si < player.selectedCardIds.Count; si++)
+                            {
+                                int targetId = player.selectedCardIds[si];
+                                for (int di = 0; di < state.sharedDrawPileCardIds.Count; di++)
+                                {
+                                    if (state.sharedDrawPileCardIds[di] == targetId)
+                                    {
+                                        state.sharedDrawPileCardIds.RemoveAt(di);
+                                        state.sharedDrawPileCardIds.Insert(0, targetId);
+                                        goto kz2aDone;
+                                    }
+                                }
+                            }
+                        }
+                        kz2aDone:
+                        break;
+
+                    case CharacterLibrary.PASSIVE_KZ_3B:
+                        if (state.currentSituation == 2)
+                        {
+                            int kz3bCount = System.Math.Min(3, state.sharedDrawPileCardIds.Count);
+                            if (kz3bCount > 0)
+                            {
+                                state.pendingDivinationCardIds = new List<int>();
+                                for (int i = 0; i < kz3bCount; i++)
+                                    state.pendingDivinationCardIds.Add(state.sharedDrawPileCardIds[i]);
+                                state.sharedDrawPileCardIds.RemoveRange(0, kz3bCount);
+                                state.pendingDivination = true;
+                                state.pendingDivinationPlayerId = player.playerId;
+                                state.pendingDivinationX = kz3bCount;
+                            }
+                        }
+                        break;
                 }
             }
         }
@@ -846,6 +944,13 @@ public static class GameLogic
                 && defender.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_1C))
             {
                 stats.AddPhysicalDamage(-1);
+                if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
+            }
+
+            if (defender != null && defender.activePassiveIds != null
+                && defender.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_2C))
+            {
+                stats.AddPhysicalDamage(-2);
                 if (stats.physicalDamage < 0) stats.SetPhysicalDamage(0);
             }
 
@@ -1467,6 +1572,12 @@ public static class GameLogic
         }
 
         int capturedRevealedCardId = state.lastRevealedCardId;
+
+        if (!nullified && card.cardId == 149 && attacker != null && attacker.kezhiCard149DamageMultiplier > 1)
+        {
+            stats.SetMagicDamage(stats.magicDamage * attacker.kezhiCard149DamageMultiplier);
+        }
+
         ExecuteCardResolution(state, attacker, opponent, stats, nullified, state.pendingCardId, state.pendingHandIndex, effectiveKeyword, card);
         state.lastRevealedCardId = capturedRevealedCardId;
 
@@ -1773,6 +1884,21 @@ public static class GameLogic
             else
             {
                 attacker.discardPileCardIds.Add(cardId);
+            }
+
+            if (!isNullified && cardId == 150 && state != null && state.sharedDrawPileCardIds != null)
+            {
+                attacker.discardPileCardIds.Remove(cardId);
+                state.sharedDrawPileCardIds.Insert(0, cardId);
+            }
+
+            if (!isNullified && cardId == 149 && attacker != null)
+            {
+                attacker.kezhiCard149DamageMultiplier *= 2;
+                attacker.discardPileCardIds.Remove(cardId);
+                var rng149 = new System.Random();
+                int insertIdx149 = rng149.Next(state.sharedDrawPileCardIds.Count + 1);
+                state.sharedDrawPileCardIds.Insert(insertIdx149, cardId);
             }
 
             if (state != null && state.isProjectionAutoPlay)
@@ -2287,6 +2413,47 @@ public static class GameLogic
                                     }
                                 }
                             }
+                        }
+                        else if (effect.key == "kezhi_retrieve_divination_card")
+                        {
+                            if (attacker != null)
+                            {
+                                bool found = false;
+                                if (state.sharedDrawPileCardIds != null)
+                                {
+                                    for (int i = 0; i < state.sharedDrawPileCardIds.Count; i++)
+                                    {
+                                        int cid = state.sharedDrawPileCardIds[i];
+                                        var c = CardLibrary.GetCardById(cid);
+                                        if (c != null && c.keyword.HasFlag(CardKeyword.Divination))
+                                        {
+                                            state.sharedDrawPileCardIds.RemoveAt(i);
+                                            AddCardToHandIfRoom(state, attacker, cid);
+                                            found = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!found && attacker.discardPileCardIds != null)
+                                {
+                                    for (int i = attacker.discardPileCardIds.Count - 1; i >= 0; i--)
+                                    {
+                                        int cid = attacker.discardPileCardIds[i];
+                                        var c = CardLibrary.GetCardById(cid);
+                                        if (c != null && c.keyword.HasFlag(CardKeyword.Divination))
+                                        {
+                                            attacker.discardPileCardIds.RemoveAt(i);
+                                            AddCardToHandIfRoom(state, attacker, cid);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else if (effect.key == "kezhi_enable_level3")
+                        {
+                            if (attacker != null)
+                                attacker.canPlayLevel3ThisTurn = true;
                         }
                     }
                 }
@@ -3481,7 +3648,13 @@ public static class GameLogic
     {
         if (card == null || state == null) return false;
         int requiredSituation = card.level - 1;
-        return state.currentSituation >= requiredSituation;
+        if (state.currentSituation >= requiredSituation) return true;
+        if (card.level == 3)
+        {
+            var turnPlayer = state.GetPlayer(state.currentTurnPlayerId);
+            if (turnPlayer != null && turnPlayer.canPlayLevel3ThisTurn) return true;
+        }
+        return false;
     }
 
     public static bool IsCardDisabledByField(GameState state, GameCard card)
@@ -3877,6 +4050,27 @@ public static class GameLogic
                 DrawCardsToHand(state, endingPlayer, 2);
         }
 
+        if (endingPlayer.stanceCardId == 152)
+        {
+            int kz152Count = System.Math.Min(2, state.sharedDrawPileCardIds.Count);
+            if (kz152Count > 0)
+            {
+                state.pendingDivinationCardIds = new List<int>();
+                for (int i = 0; i < kz152Count; i++)
+                    state.pendingDivinationCardIds.Add(state.sharedDrawPileCardIds[i]);
+                state.sharedDrawPileCardIds.RemoveRange(0, kz152Count);
+                state.pendingDivination = true;
+                state.pendingDivinationPlayerId = endingPlayer.playerId;
+                state.pendingDivinationX = kz152Count;
+            }
+        }
+
+        if (endingPlayer.activePassiveIds != null
+            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_3C))
+        {
+            HealPlayer(endingPlayer, 1);
+        }
+
         BuffSystem.ResolvePoisonPerTurnForPlayer(state, endingPlayer);
 
         if (state.playerA.hp <= 0 || state.playerB.hp <= 0)
@@ -3899,6 +4093,7 @@ public static class GameLogic
         endingPlayer.actionCardsPlayedThisTurn = 0;
         endingPlayer.playedOraThisTurn = false;
         endingPlayer.lastPlayedWasResponded = false;
+        endingPlayer.canPlayLevel3ThisTurn = false;
         state.lastSituationChange = CheckAndAdvanceSituation(state, playerId);
         StartTurn(state, opponent.playerId);
 

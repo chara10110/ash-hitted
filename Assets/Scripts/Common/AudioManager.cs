@@ -21,6 +21,7 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip[] _lobbyEnterSfx;
     [SerializeField] private AudioClip _stanceCardSound;
     [SerializeField] private AudioClip _shieldBlockSound;
+    [SerializeField] private AudioClip _cursorClickSound;
 
     [Header("Theme Music")]
     [SerializeField] private AudioClip _ubwMusicClip;
@@ -279,6 +280,11 @@ public class AudioManager : MonoBehaviour
     public static void PlayShieldBlockSFX()
     {
         PlaySFX(Instance?._shieldBlockSound);
+    }
+
+    public static void PlayCursorClick()
+    {
+        PlaySFX(Instance?._cursorClickSound);
     }
 
     public static void SetBGMEnabled(bool enabled)

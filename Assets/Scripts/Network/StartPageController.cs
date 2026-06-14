@@ -89,6 +89,7 @@ public class StartPageController : MonoBehaviour
 
     private bool _connectionFailed;
     private bool _authFailed;
+    private bool _isCheckingUpdate;
     private string _savedIp = "175.27.167.249";
     private int _savedPort = 8888;
     private string _savedAccount = "";
@@ -163,6 +164,8 @@ public class StartPageController : MonoBehaviour
 
     private void ShowStartPage()
     {
+        _isCheckingUpdate = true;
+
         var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
         cg.alpha = 1f;
         gameObject.SetActive(true);
@@ -209,9 +212,12 @@ public class StartPageController : MonoBehaviour
         {
             _uiGroup.alpha = 0f;
             _uiGroup.gameObject.SetActive(true);
-            _uiGroup.blocksRaycasts = true;
+            _uiGroup.blocksRaycasts = !_isCheckingUpdate;
             yield return UIAnimationHelper.FadeIn(_uiGroup, _uiFadeDuration);
         }
+
+        if (_isCheckingUpdate)
+            UpdateHintText();
     }
 
     private IEnumerator FadeInGraphic(Graphic graphic, float duration)
@@ -574,7 +580,7 @@ public class StartPageController : MonoBehaviour
         foreach (Transform child in canvas.transform)
         {
             if (child.gameObject == bgGo) continue;
-            if (child.gameObject == _networkPopup || child.gameObject == _registerPopup || child.gameObject == _loginPopup) continue;
+            if (child.gameObject == _networkPopup || child.gameObject == _registerPopup || child.gameObject == _loginPopup || child.gameObject == _updatePopup) continue;
             var childImg = child.GetComponent<Image>();
             if (childImg != null && child.GetComponent<Button>() == null)
             {
@@ -600,6 +606,8 @@ public class StartPageController : MonoBehaviour
 
     private void OnBackgroundClick()
     {
+        if (_isCheckingUpdate) return;
+
         if (_loginController.IsConnected && _loginController.IsLoggedIn)
         {
             ProceedToNextPage();
@@ -669,7 +677,11 @@ public class StartPageController : MonoBehaviour
     {
         if (_hintText == null) return;
 
-        if (_connectionFailed || _authFailed)
+        if (_isCheckingUpdate)
+        {
+            _hintText.text = "检查更新中";
+        }
+        else if (_connectionFailed || _authFailed)
         {
             _hintText.text = "检查连接";
         }
@@ -709,6 +721,7 @@ public class StartPageController : MonoBehaviour
         if (_activePopup != null && _activePopup != popup)
             HidePopup(_activePopup);
         _activePopup = popup;
+
         popup.transform.SetAsLastSibling();
         StartCoroutine(ShowPopupAnimated(popup));
     }
@@ -933,7 +946,11 @@ public class StartPageController : MonoBehaviour
     {
         yield return new WaitForSeconds(2f);
 
-        if (_autoUpdater == null) yield break;
+        if (_autoUpdater == null)
+        {
+            FinishUpdateCheck();
+            yield break;
+        }
 
         if (!string.IsNullOrEmpty(_updateVersionUrl))
             _autoUpdater.VersionUrl = _updateVersionUrl;
@@ -947,8 +964,18 @@ public class StartPageController : MonoBehaviour
         _autoUpdater.CheckForClientUpdate(currentVersion);
     }
 
+    private void FinishUpdateCheck()
+    {
+        _isCheckingUpdate = false;
+        if (_uiGroup != null)
+            _uiGroup.blocksRaycasts = true;
+        UpdateHintText();
+    }
+
     private void OnUpdateCheckComplete(VersionCheckResult result)
     {
+        FinishUpdateCheck();
+
         if (!result.HasUpdate)
         {
             Debug.Log("[StartPage] 已是最新版本");
@@ -1038,6 +1065,7 @@ public class StartPageController : MonoBehaviour
     private void OnUpdateError(string error)
     {
         Debug.LogWarning($"[StartPage] 更新检查错误: {error}");
+        FinishUpdateCheck();
     }
 
     private void ApplyStyles()

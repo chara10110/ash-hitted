@@ -1,0 +1,2 @@
+@echo off
+git rm -rf --cached --ignore-unmatch b002 bv001 test testc b001.zip "Assets/TextMesh Pro/Fonts/MSYH.TTC" "Assets/TextMesh Pro/Fonts/MSYH.TTC.meta" "Assets/TextMesh Pro/Fonts/MSYHBD.TTC" "Assets/TextMesh Pro/Fonts/MSYHBD.TTC.meta" "Assets/TextMesh Pro/Fonts/MSYHL.TTC" "Assets/TextMesh Pro/Fonts/MSYHL.TTC.meta" "Assets/TextMesh Pro/Fonts/MSYHBD SDF.asset" "Assets/TextMesh Pro/Fonts/MSYHBD SDF.asset.meta" "Assets/TextMesh Pro/Resources/Fonts & Materials/MSYH SDF.asset" "Assets/TextMesh Pro/Resources/Fonts & Materials/MSYH SDF.asset.meta"

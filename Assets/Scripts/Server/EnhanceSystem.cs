@@ -26,6 +26,7 @@ public static class EnhanceSystem
             "discard_has_two_ora" => CheckDiscardHasTwoOra(attacker),
             "damage_instances_per_two" => attacker != null && attacker.totalDamageInstances >= 2,
             "hp_less_than_10" => attacker != null && attacker.hp < 10,
+            "total_divination_count" => attacker != null && attacker.totalDivinationsThisGame > 0,
             _ => false
         };
     }
@@ -45,6 +46,7 @@ public static class EnhanceSystem
             "damage_dealt" => 1,
             "discard_has_two_ora" => 1,
             "damage_instances_per_two" => attacker != null ? attacker.totalDamageInstances / 2 : 0,
+            "total_divination_count" => attacker != null ? attacker.totalDivinationsThisGame : 0,
             _ => 1
         };
     }

@@ -47,6 +47,8 @@ public class AutoUpdater : MonoBehaviour
         using (var request = UnityWebRequest.Get(_versionUrl))
         {
             request.timeout = 15;
+            request.SetRequestHeader("Accept", "application/json");
+            request.SetRequestHeader("User-Agent", "Unity-AutoUpdater");
             yield return request.SendWebRequest();
 
             if (request.result != UnityWebRequest.Result.Success)
@@ -58,12 +60,21 @@ public class AutoUpdater : MonoBehaviour
             }
 
             string responseText = request.downloadHandler.text;
-            Debug.Log($"[AutoUpdater] 收到响应: {responseText}");
+            responseText = responseText.Trim().TrimStart('\uFEFF', '\u200B', '\u00EF', '\u00BB', '\u00BF');
+            Debug.Log($"[AutoUpdater] 收到响应({responseText.Length}): {responseText}");
             VersionCheckResult result = null;
 
             try
             {
-                var remoteInfo = JsonUtility.FromJson<RemoteVersionData>(responseText);
+                string jsonText = responseText;
+                if (responseText.Contains("\"raw_content\""))
+                {
+                    var wrapper = JsonUtility.FromJson<RawContentWrapper>(responseText);
+                    if (wrapper != null && !string.IsNullOrEmpty(wrapper.raw_content))
+                        jsonText = wrapper.raw_content;
+                }
+
+                var remoteInfo = JsonUtility.FromJson<RemoteVersionData>(jsonText);
                 VersionEntry entry = checkClient ? remoteInfo.client : remoteInfo.server;
 
                 if (entry == null || string.IsNullOrEmpty(entry.version))
@@ -324,4 +335,10 @@ public class VersionCheckResult
     public string DownloadUrl;
     public string ReleaseNotes;
     public bool IsStoreRedirect;
+}
+
+[Serializable]
+public class RawContentWrapper
+{
+    public string raw_content;
 }
