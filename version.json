@@ -1,10 +1,10 @@
 {
     "client": {
-        "version": "1.1",
-        "downloadUrl": "https://github.com/chara10110/b001-update/releases/download/v1.1/client.zip",
+        "version": "2.0",
+        "downloadUrl": "https://github.com/chara10110/b001-update/releases/download/v2.0/client.zip",
         "androidApkUrl": "",
         "iosStoreUrl": "",
-        "releaseNotes": "初始版本"
+        "releaseNotes": "稳定版本更新"
     },
     "server": {
         "version": "1.0",
