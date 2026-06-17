@@ -42,14 +42,13 @@ public class CardCodexController : MonoBehaviour
     [Header("通用")]
     [SerializeField] private Button _closeButton;
 
-    private TransitionOverlay _transitionOverlay;
     private CardType? _currentFilter = null;
     private string _currentSearch = "";
     private List<CodexCardData> _allCards = new List<CodexCardData>();
     private List<GameObject> _cardEntries = new List<GameObject>();
     private List<GameObject> _effectEntries = new List<GameObject>();
 
-    private void Awake()
+    private void OnEnable()
     {
         if (_closeButton != null)
             _closeButton.onClick.AddListener(OnCloseClicked);
@@ -77,10 +76,7 @@ public class CardCodexController : MonoBehaviour
             _detailCloseButton.onClick.AddListener(HideCardDetail);
         if (_cardDetailPanel != null)
             _cardDetailPanel.SetActive(false);
-    }
 
-    private void Start()
-    {
         LoadCardData();
         LoadEffectData();
         ShowCardPage();
@@ -384,28 +380,23 @@ public class CardCodexController : MonoBehaviour
 
     // --- Close ---
 
-    public void SetTransitionOverlay(TransitionOverlay overlay)
-    {
-        _transitionOverlay = overlay;
-    }
-
     private void OnCloseClicked()
     {
-        if (_transitionOverlay != null)
-        {
-            _transitionOverlay.ShowTransition(null, null, () => Destroy(gameObject));
-        }
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas != null)
+            canvas.gameObject.SetActive(false);
         else
-        {
-            Destroy(gameObject);
-        }
+            gameObject.SetActive(false);
     }
 
-    private void OnDestroy()
+    private void OnDisable()
     {
         if (_closeButton != null) _closeButton.onClick.RemoveListener(OnCloseClicked);
         if (_cardTabButton != null) _cardTabButton.onClick.RemoveListener(OnCardTabClicked);
         if (_effectTabButton != null) _effectTabButton.onClick.RemoveListener(OnEffectTabClicked);
         if (_searchInput != null) _searchInput.onValueChanged.RemoveListener(OnSearchChanged);
+
+        ClearCardEntries();
+        ClearEffectEntries();
     }
 }

@@ -160,6 +160,8 @@ public class TransitionOverlay : MonoBehaviour
         if (_canvasGroup == null)
             _canvasGroup = gameObject.AddComponent<CanvasGroup>();
 
+        UIHelper.EnsureRenderTextureAdapter(_canvas);
+
         BuildVignetteSprite();
         EnsureVignetteOverlay();
         EnsurePanel();

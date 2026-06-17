@@ -652,6 +652,7 @@ public class GameManager
                 pendingDiscardCount = state.phase == GamePhase.DiscardSelect ? 1 : 0,
                 pendingProjectionSelect = state.pendingProjectionSelect,
                 pendingDivination = state.pendingDivination,
+                divinationPlayerId = state.pendingDivinationPlayerId,
                 divinationCardIds = state.pendingDivinationCardIds,
                 divinationX = state.pendingDivinationX,
                 pendingOpponentHandSelect = state.pendingOpponentHandSelect,
@@ -740,6 +741,13 @@ public class GameManager
             return;
         }
 
+        if (state.pendingDivination)
+        {
+            SendDivinationRequest(state, state.pendingDivinationPlayerId);
+            SendAck(connection, message.seq);
+            return;
+        }
+
         TrimProcessedSeqs(connection.Id);
 
         int newSituation = state.lastSituationChange;
@@ -779,6 +787,30 @@ public class GameManager
         state.stanceDiscardPlayerId = 0;
 
         SendAck(connection, message.seq);
+    }
+
+    private void SendDivinationRequest(GameState state, int playerId)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            int targetId = i == 0 ? state.playerA.playerId : state.playerB.playerId;
+            var divinationInfo = new ResolveDTO
+            {
+                pendingDivination = state.pendingDivination,
+                divinationPlayerId = state.pendingDivinationPlayerId,
+                divinationCardIds = state.pendingDivinationCardIds,
+                divinationX = state.pendingDivinationX,
+                stateJson = SerializeGameState(state, targetId)
+            };
+
+            var msg = new NetworkMessage
+            {
+                type = NetworkMessage.TYPE_GAME_RESOLVE,
+                gameId = state.gameId,
+                data = JsonUtility.ToJson(divinationInfo)
+            };
+            _server.SendToClientById(targetId, JsonUtility.ToJson(msg));
+        }
     }
 
     private void SendActionRequestToTurnPlayer(GameState state)
@@ -1049,6 +1081,8 @@ public class GameManager
         for (int i = 0; i < toBottom.Count; i++)
             state.sharedDrawPileCardIds.Add(toBottom[i]);
 
+        GameLogic.LogDrawPile("DivinationSelect-占卜选择完成", state, $"toTop=[{string.Join(",", toTop)}] toBottom=[{string.Join(",", toBottom)}]");
+
         int capturedDivX = state.pendingDivinationX;
 
         state.pendingDivination = false;
@@ -1104,6 +1138,54 @@ public class GameManager
         }
 
         state.pendingDivinationCardIds = null;
+
+        if (state.pendingEndTurnDivination)
+        {
+            state.pendingEndTurnDivination = false;
+            var opponent = state.GetOpponent(playerId);
+            var endingPlayer = state.GetPlayer(playerId);
+            if (endingPlayer != null && opponent != null)
+            {
+                GameLogic.EndTurnAfterDivination(state, playerId, endingPlayer, opponent);
+            }
+
+            int newSituation = state.lastSituationChange;
+            state.lastSituationChange = -1;
+
+            if (state.phase == GamePhase.Ended)
+            {
+                if (newSituation >= 0)
+                    SendSituationChange(state, newSituation);
+                SendGameEnd(state);
+            }
+            else if (newSituation >= 0)
+            {
+                SendSituationChange(state, newSituation);
+                state.phase = GamePhase.SituationDraw;
+                GameLogic.ClearSituationDrawState(state);
+                SendSituationDrawToPlayer(state, state.playerA.playerId);
+                SendSituationDrawToPlayer(state, state.playerB.playerId);
+                if (GameLogic.BothSituationSelected(state))
+                {
+                    GameLogic.ClearSituationDrawState(state);
+                    state.phase = GamePhase.Playing;
+                    SendTurnStart(state, state.currentTurnPlayerId);
+                    SendActionRequestToTurnPlayer(state);
+                }
+            }
+            else
+            {
+                SendTurnStart(state, state.currentTurnPlayerId);
+                SendActionRequestToTurnPlayer(state);
+            }
+
+            state.startlingDanceNotification = null;
+            state.stanceDiscardCardId = 0;
+            state.stanceDiscardPlayerId = 0;
+
+            SendAck(connection, message.seq);
+            return;
+        }
 
         if (state.foreseeFuturePending && state.foreseeFuturePlayerId == playerId)
         {
@@ -1203,6 +1285,7 @@ public class GameManager
                     insertPos = state.sharedDrawPileCardIds.Count;
                 state.sharedDrawPileCardIds.Insert(insertPos, pair.Value);
             }
+            GameLogic.LogDrawPile("DeckSelect-牌堆选择放回", state, $"unchosen={unchosenPairs.Count}");
         }
 
         state.pendingDeckSelect = false;
@@ -1351,6 +1434,7 @@ public class GameManager
         if (player == null) return null;
         var isSelf = player.playerId == targetPlayerId;
         var enhanceActive = new List<int>();
+        var instantActive = new List<int>();
         if (isSelf && player.handCardIds != null)
         {
             foreach (int cid in player.handCardIds)
@@ -1359,6 +1443,9 @@ public class GameManager
                 if (card != null && card.keyword.HasFlag(CardKeyword.Enhance)
                     && EnhanceSystem.EvaluateEnhanceCondition(state, player, card))
                     enhanceActive.Add(cid);
+                var effectiveKw = GameLogic.GetEffectiveKeywords(card, player);
+                if (effectiveKw.HasFlag(CardKeyword.Instant))
+                    instantActive.Add(cid);
             }
         }
         List<int> handIdsForTarget;
@@ -1406,6 +1493,7 @@ public class GameManager
             lastPlayedWasResponded = player.lastPlayedWasResponded,
             revealedCardIds = DeriveRevealedCardIdsFromPositions(player),
             enhanceActiveCardIds = enhanceActive,
+            instantActiveCardIds = instantActive,
             stanceCardId = player.stanceCardId,
             stanceDamageReceived = player.stanceDamageReceived,
             stanceTurnsRemaining = player.stanceTurnsRemaining,
@@ -1559,6 +1647,7 @@ public class GameManager
                 state.pendingDivinationPlayerId = playerId;
                 state.pendingDivinationX = scryCount;
                 state.foreseeFuturePending = true;
+                GameLogic.LogDrawPile("ForeseeFuture-预见未来", state, $"scryCount={scryCount}");
             }
             else
             {
@@ -2161,6 +2250,7 @@ public class GameManager
         public bool lastPlayedWasResponded;
         public List<int> revealedCardIds;
         public List<int> enhanceActiveCardIds;
+        public List<int> instantActiveCardIds;
         public int stanceCardId;
         public int stanceDamageReceived;
         public int stanceTurnsRemaining;

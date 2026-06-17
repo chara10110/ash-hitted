@@ -55,6 +55,8 @@ public class AudioManager : MonoBehaviour
 
     private const string BGMEnabledKey = "BGMEnabled";
     private const string FullscreenKey = "Fullscreen";
+    private const string MusicVolumeKey = "MusicVolume";
+    private const string SFXVolumeKey = "SFXVolume";
 
     public static bool IsBGMEnabled
     {
@@ -64,6 +66,16 @@ public class AudioManager : MonoBehaviour
     public static bool IsFullscreen
     {
         get => PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) == 1;
+    }
+
+    public static float MusicVolume
+    {
+        get => Instance != null ? Instance._musicVolume : PlayerPrefs.GetFloat(MusicVolumeKey, 0.5f);
+    }
+
+    public static float SFXVolume
+    {
+        get => Instance != null ? Instance._sfxVolume : PlayerPrefs.GetFloat(SFXVolumeKey, 0.7f);
     }
 
     public static AudioManager Instance
@@ -85,6 +97,13 @@ public class AudioManager : MonoBehaviour
         }
         _instance = this;
         DontDestroyOnLoad(gameObject);
+        _musicVolume = PlayerPrefs.GetFloat(MusicVolumeKey, _musicVolume);
+        if (_musicVolume <= 0f)
+        {
+            _musicVolume = 0.5f;
+            PlayerPrefs.SetFloat(MusicVolumeKey, _musicVolume);
+        }
+        _sfxVolume = PlayerPrefs.GetFloat(SFXVolumeKey, _sfxVolume);
         SetupAudioSources();
         ApplyBGMState();
         ApplyFullscreenState();
@@ -158,21 +177,22 @@ public class AudioManager : MonoBehaviour
         newSource.volume = 0f;
         newSource.Play();
 
-        float targetVol = _bgmEnabled ? _musicVolume : 0f;
         float elapsed = 0f;
         while (elapsed < _crossfadeDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / _crossfadeDuration;
-            oldSource.volume = Mathf.Lerp(_bgmEnabled ? _musicVolume : 0f, 0f, t);
-            newSource.volume = Mathf.Lerp(0f, targetVol, t);
+            float vol = _bgmEnabled ? _musicVolume : 0f;
+            oldSource.volume = Mathf.Lerp(vol, 0f, t);
+            newSource.volume = Mathf.Lerp(0f, vol, t);
             yield return null;
         }
 
+        float finalVol = _bgmEnabled ? _musicVolume : 0f;
         oldSource.Stop();
         oldSource.volume = 0f;
         oldSource.clip = null;
-        newSource.volume = targetVol;
+        newSource.volume = finalVol;
         _usingSourceA = !_usingSourceA;
     }
 
@@ -294,6 +314,7 @@ public class AudioManager : MonoBehaviour
         PlayerPrefs.SetInt(BGMEnabledKey, enabled ? 1 : 0);
         PlayerPrefs.Save();
         inst._bgmEnabled = enabled;
+        inst.StopAudioCoroutines();
         inst.ApplyBGMVolume();
     }
 
@@ -302,6 +323,49 @@ public class AudioManager : MonoBehaviour
         Screen.fullScreen = fullscreen;
         PlayerPrefs.SetInt(FullscreenKey, fullscreen ? 1 : 0);
         PlayerPrefs.Save();
+    }
+
+    public static void SetMusicVolume(float volume)
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        volume = Mathf.Clamp01(volume);
+        inst._musicVolume = volume;
+        PlayerPrefs.SetFloat(MusicVolumeKey, volume);
+        PlayerPrefs.Save();
+        inst.StopAudioCoroutines();
+        inst.ApplyBGMVolume();
+    }
+
+    public static void SetSFXVolume(float volume)
+    {
+        var inst = Instance;
+        if (inst == null) return;
+        volume = Mathf.Clamp01(volume);
+        inst._sfxVolume = volume;
+        PlayerPrefs.SetFloat(SFXVolumeKey, volume);
+        PlayerPrefs.Save();
+        if (inst._sfxSource != null)
+            inst._sfxSource.volume = volume;
+    }
+
+    private void StopAudioCoroutines()
+    {
+        if (_crossfadeCoroutine != null)
+        {
+            StopCoroutine(_crossfadeCoroutine);
+            _crossfadeCoroutine = null;
+        }
+        if (_themeCoroutine != null)
+        {
+            StopCoroutine(_themeCoroutine);
+            _themeCoroutine = null;
+        }
+        if (_fadeMusicInCoroutine != null)
+        {
+            StopCoroutine(_fadeMusicInCoroutine);
+            _fadeMusicInCoroutine = null;
+        }
     }
 
     private void ApplyBGMState()
@@ -381,18 +445,18 @@ public class AudioManager : MonoBehaviour
     {
         var active = GetActiveSource();
         float startVol = active.volume;
-        float targetVol = _bgmEnabled ? _musicVolume : 0f;
         float elapsed = 0f;
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / duration;
+            float targetVol = _bgmEnabled ? _musicVolume : 0f;
             active.volume = Mathf.Lerp(startVol, targetVol, t);
             yield return null;
         }
 
-        active.volume = targetVol;
+        active.volume = _bgmEnabled ? _musicVolume : 0f;
     }
 
     public static void PlayUBWMusic()
@@ -407,13 +471,13 @@ public class AudioManager : MonoBehaviour
     private IEnumerator PlayThemeMusicRoutine(AudioClip clip, float fadeDuration)
     {
         var activeSource = GetActiveSource();
-        float vol = _bgmEnabled ? _musicVolume : 0f;
 
         float elapsed = 0f;
         while (elapsed < fadeDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
+            float vol = _bgmEnabled ? _musicVolume : 0f;
             activeSource.volume = Mathf.Lerp(vol, 0f, t);
             yield return null;
         }
@@ -428,19 +492,20 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            _themeSource.volume = Mathf.Lerp(0f, vol, t);
+            _themeSource.volume = Mathf.Lerp(0f, _bgmEnabled ? _musicVolume : 0f, t);
             yield return null;
         }
-        _themeSource.volume = vol;
+        _themeSource.volume = _bgmEnabled ? _musicVolume : 0f;
 
         yield return new WaitForSeconds(clip.length);
 
+        float themeVol = _bgmEnabled ? _musicVolume : 0f;
         elapsed = 0f;
         while (elapsed < fadeDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            _themeSource.volume = Mathf.Lerp(vol, 0f, t);
+            _themeSource.volume = Mathf.Lerp(themeVol, 0f, t);
             yield return null;
         }
         _themeSource.Stop();
@@ -451,9 +516,9 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = elapsed / fadeDuration;
-            activeSource.volume = Mathf.Lerp(0f, vol, t);
+            activeSource.volume = Mathf.Lerp(0f, _bgmEnabled ? _musicVolume : 0f, t);
             yield return null;
         }
-        activeSource.volume = vol;
+        activeSource.volume = _bgmEnabled ? _musicVolume : 0f;
     }
 }

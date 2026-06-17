@@ -49,7 +49,7 @@ public class BuffTooltip : MonoBehaviour
     {
         if (_tooltipPanel == null || _rectTransform == null) return;
 
-        Vector2 mousePos = Input.mousePosition;
+        Vector2 mousePos = RenderTextureAdapterManager.GetMousePosition();
         bool isPointerOver = IsPointerOverRect(mousePos);
 
         if (isPointerOver)

@@ -56,6 +56,11 @@ public class IronPageController : MonoBehaviour
     [SerializeField] private Button _backToSlotButton;
     [SerializeField] private Button _backButton;
 
+    [Header("保存确认")]
+    [SerializeField] private GameObject _saveConfirmPanel;
+    [SerializeField] private Button _saveConfirmYesButton;
+    [SerializeField] private Button _saveConfirmNoButton;
+
     [Header("过渡")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
     [SerializeField] private MainPageController _mainPageController;
@@ -91,6 +96,10 @@ public class IronPageController : MonoBehaviour
             c.gameObject.SetActive(true);
             UIHelper.EnsureCanvasScaler(c);
             UIHelper.EnsureGraphicRaycaster(c);
+            if (c.isRootCanvas)
+                UIHelper.EnsureRenderTextureAdapter(c);
+            else
+                UIHelper.EnsureRenderTextureRaycaster(c);
         }
 
         _allConfigs = new List<IronConfig> { null, null, null, null };
@@ -130,7 +139,7 @@ public class IronPageController : MonoBehaviour
         if (_saveConfigButton != null)
         {
             _saveConfigButton.onClick.RemoveAllListeners();
-            _saveConfigButton.onClick.AddListener(OnSaveConfig);
+            _saveConfigButton.onClick.AddListener(ShowSaveConfirm);
         }
         if (_backToSlotButton != null)
         {
@@ -663,7 +672,7 @@ public class IronPageController : MonoBehaviour
         _selectedCardsText.text = $"已选 {names.Count}/3: {string.Join(", ", names)}";
     }
 
-    private void OnCardPreviewShow(Sprite sprite)
+    private void OnCardPreviewShow(Sprite sprite, int cardId)
     {
         if (_cardPreviewImage == null || sprite == null) return;
 
@@ -770,6 +779,26 @@ public class IronPageController : MonoBehaviour
             if (highlight != null)
                 highlight.gameObject.SetActive(i == optionIdx);
         }
+    }
+
+    private void ShowSaveConfirm()
+    {
+        if (_saveConfirmPanel != null)
+        {
+            _saveConfirmPanel.SetActive(true);
+            if (_saveConfirmYesButton != null)
+            {
+                _saveConfirmYesButton.onClick.RemoveAllListeners();
+                _saveConfirmYesButton.onClick.AddListener(() => { _saveConfirmPanel.SetActive(false); OnSaveConfig(); });
+            }
+            if (_saveConfirmNoButton != null)
+            {
+                _saveConfirmNoButton.onClick.RemoveAllListeners();
+                _saveConfirmNoButton.onClick.AddListener(() => _saveConfirmPanel.SetActive(false));
+            }
+            return;
+        }
+        OnSaveConfig();
     }
 
     private void OnSaveConfig()

@@ -27,6 +27,7 @@ public static class EnhanceSystem
             "damage_instances_per_two" => attacker != null && attacker.totalDamageInstances >= 2,
             "hp_less_than_10" => attacker != null && attacker.hp < 10,
             "total_divination_count" => attacker != null && attacker.totalDivinationsThisGame > 0,
+            "scorch_in_discard_less_than_half" => CheckScorchInDiscardLessThanHalf(attacker),
             _ => false
         };
     }
@@ -146,5 +147,14 @@ public static class EnhanceSystem
         foreach (int id in player.discardPileCardIds)
             if (id == 1) oraCount++;
         return oraCount >= 2;
+    }
+
+    private static bool CheckScorchInDiscardLessThanHalf(GamePlayerState player)
+    {
+        if (player == null || player.discardPileCardIds == null) return true;
+        int scorchCount = 0;
+        foreach (int id in player.discardPileCardIds)
+            if (id == 81) scorchCount++;
+        return scorchCount < player.ownTurnsCompleted / 2;
     }
 }

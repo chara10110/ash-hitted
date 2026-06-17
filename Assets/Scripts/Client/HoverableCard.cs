@@ -4,8 +4,10 @@ using System.Collections;
 
 public class HoverableCard : MonoBehaviour
 {
-    public static System.Action<Sprite> OnPreviewShow;
+    public static System.Action<Sprite, int> OnPreviewShow;
     public static System.Action OnPreviewHide;
+
+    public int CardId { get; set; } = -1;
 
     [Header("Hover Settings")]
     [SerializeField] private float _hoverLiftDistance = 32f;
@@ -99,19 +101,33 @@ public class HoverableCard : MonoBehaviour
 
         Vector3 worldPos = parentRect.TransformPoint(_fixedPosition);
 
-        Vector2 screenCenter = cam2 != null
-            ? RectTransformUtility.WorldToScreenPoint(cam2, worldPos)
-            : (Vector2)worldPos;
+        if (cam2 != null)
+        {
+            Vector2 screenCenter = RectTransformUtility.WorldToScreenPoint(cam2, worldPos);
+            Vector3 worldHalfSize = new Vector3(
+                _fixedAreaSize.x * _rectTransform.lossyScale.x * 0.5f,
+                _fixedAreaSize.y * _rectTransform.lossyScale.y * 0.5f,
+                0);
+            Vector2 screenEdge = RectTransformUtility.WorldToScreenPoint(cam2, worldPos + worldHalfSize);
+            float halfW = Mathf.Abs(screenEdge.x - screenCenter.x);
+            float halfH = Mathf.Abs(screenEdge.y - screenCenter.y);
 
-        float scaleY = _rectTransform.lossyScale.y;
-        float halfW = _fixedAreaSize.x * scaleY * 0.5f;
-        float halfH = _fixedAreaSize.y * scaleY * 0.5f + _hoverLiftDistance * scaleY;
+            return new Rect(
+                screenCenter.x - halfW,
+                screenCenter.y - halfH - _hoverLiftDistance,
+                halfW * 2f,
+                halfH * 2f + _hoverLiftDistance * 2f);
+        }
+
+        Vector2 overlayCenter = (Vector2)worldPos;
+        float overlayHalfW = _fixedAreaSize.x * _rectTransform.lossyScale.x * 0.5f;
+        float overlayHalfH = _fixedAreaSize.y * _rectTransform.lossyScale.y * 0.5f + _hoverLiftDistance;
 
         return new Rect(
-            screenCenter.x - halfW,
-            screenCenter.y - halfH - _hoverLiftDistance * scaleY,
-            halfW * 2f,
-            halfH * 2f);
+            overlayCenter.x - overlayHalfW,
+            overlayCenter.y - overlayHalfH - _hoverLiftDistance,
+            overlayHalfW * 2f,
+            overlayHalfH * 2f);
     }
 
     private Rect GetMyFixedArea()
@@ -120,16 +136,36 @@ public class HoverableCard : MonoBehaviour
     }
 
     private Rect _cachedFixedArea;
+    private bool _loggedOnce;
 
     private void Update()
     {
         if (_isDragging || HoverPaused) return;
 
-        Vector2 mousePos = Input.mousePosition;
+        Vector2 mousePos = RenderTextureAdapterManager.GetMousePosition();
         _cachedFixedArea = GetFixedAreaScreenRect();
+
+        if (!_loggedOnce)
+        {
+            _loggedOnce = true;
+            Canvas cv = GetComponentInParent<Canvas>();
+            Camera cvCam = (cv != null && cv.renderMode != RenderMode.ScreenSpaceOverlay) ? cv.worldCamera : null;
+            RectTransform prt = _rectTransform.parent as RectTransform;
+            Vector3 wp = prt != null ? prt.TransformPoint(_fixedPosition) : _rectTransform.position;
+            Debug.Log($"[HoverInit] name={name} fixedPos={_fixedPosition} worldPos={wp} screenCenter=({_cachedFixedArea.center.x:F0},{_cachedFixedArea.center.y:F0}) " +
+                $"rect=({_cachedFixedArea.xMin:F0},{_cachedFixedArea.yMin:F0},{_cachedFixedArea.xMax:F0},{_cachedFixedArea.yMax:F0}) " +
+                $"canvas={cv?.name} renderMode={cv?.renderMode} cam={cvCam?.name} " +
+                $"mouseNow={RenderTextureAdapterManager.GetMousePosition()} scale={_rectTransform.lossyScale} fixedSize={_fixedAreaSize}");
+        }
 
         bool mouseInside = _cachedFixedArea.Contains(mousePos);
         bool blocked = mouseInside && IsBlockedByHigherSibling(mousePos);
+
+        if (mouseInside && !_isHovered)
+        {
+            Debug.Log($"[Hover] name={name} mousePos={mousePos} screenCenter=({_cachedFixedArea.center.x:F0},{_cachedFixedArea.center.y:F0}) rect={_cachedFixedArea} blocked={blocked} " +
+                $"fixedPos={_fixedPosition} pos={_rectTransform.position} anchored={_rectTransform.anchoredPosition} parent={transform.parent?.name}");
+        }
 
         if (mouseInside && !blocked && !_isHovered)
         {
@@ -190,7 +226,7 @@ public class HoverableCard : MonoBehaviour
             {
                 _previewShown = true;
                 if (_cardImage != null && _cardImage.sprite != null)
-                    OnPreviewShow?.Invoke(_cardImage.sprite);
+                    OnPreviewShow?.Invoke(_cardImage.sprite, CardId);
                 else
                     Debug.LogWarning($"[HoverableCard] preview suppressed: _cardImage={_cardImage != null}, sprite={_cardImage != null && _cardImage.sprite != null}, gameObject={name}");
             }

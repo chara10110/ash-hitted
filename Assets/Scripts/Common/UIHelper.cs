@@ -27,6 +27,44 @@ public static class UIHelper
         }
     }
 
+    public static void EnsureRenderTextureAdapter(Canvas canvas)
+    {
+        if (canvas == null) return;
+        if (canvas.renderMode == RenderMode.WorldSpace) return;
+
+        if (RenderTextureAdapterManager.Instance == null)
+        {
+            var existing = Object.FindObjectOfType<RenderTextureAdapterManager>();
+            if (existing == null)
+            {
+                var go = new GameObject("[RenderTextureAdapter]");
+                go.AddComponent<RenderTextureAdapterManager>();
+            }
+        }
+
+        if (RenderTextureAdapterManager.Instance != null)
+            RenderTextureAdapterManager.Instance.RegisterCanvas(canvas);
+    }
+
+    public static void EnsureRenderTextureRaycaster(Canvas canvas)
+    {
+        if (canvas == null) return;
+        if (canvas.renderMode == RenderMode.WorldSpace) return;
+
+        if (RenderTextureAdapterManager.Instance == null)
+        {
+            var existing = Object.FindObjectOfType<RenderTextureAdapterManager>();
+            if (existing == null)
+            {
+                var go = new GameObject("[RenderTextureAdapter]");
+                go.AddComponent<RenderTextureAdapterManager>();
+            }
+        }
+
+        if (RenderTextureAdapterManager.Instance != null)
+            RenderTextureAdapterManager.Instance.SetupRaycasterOnly(canvas);
+    }
+
     public static void EnsureGraphicRaycaster(Canvas canvas)
     {
         if (canvas == null) return;

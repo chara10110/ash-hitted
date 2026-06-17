@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using System.Collections;
 
@@ -22,22 +23,34 @@ public class MainPageController : MonoBehaviour
     [SerializeField] private Button _enterIronButton;
     [SerializeField] private RectTransform _enterIronIcon;
 
-    [Header("图鉴按钮")]
+    [Header("图鉴页面")]
     [SerializeField] private Button _codexButton;
     [SerializeField] private RectTransform _codexIcon;
+    [SerializeField] private GameObject _codexPage;
 
     [Header("返回开始页")]
     [SerializeField] private StartPageController _startPageController;
 
     [Header("设置按钮")]
     [SerializeField] private Button _settingsButton;
-    [SerializeField] private GameObject _codexPrefab;
     [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private Slider _musicVolumeSlider;
+    [SerializeField] private Toggle _fullscreenToggle;
+    [SerializeField] private Button _settingsCloseButton;
     [SerializeField] private Button _exitButton;
     [SerializeField] private float _expandDuration = 0.25f;
+
+    [Header("退出确认")]
+    [SerializeField] private GameObject _exitConfirmPanel;
+    [SerializeField] private Button _exitConfirmYesButton;
+    [SerializeField] private Button _exitConfirmNoButton;
+
     private float _panelDefaultHeight;
     private bool _settingsOpen;
     private Coroutine _settingsCoroutine;
+    private float _lastAppliedValue;
+    private float _dragStartMouseX;
+    private float _dragStartVolume;
 
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
@@ -84,6 +97,10 @@ public class MainPageController : MonoBehaviour
             c.gameObject.SetActive(true);
             UIHelper.EnsureCanvasScaler(c);
             UIHelper.EnsureGraphicRaycaster(c);
+            if (c.isRootCanvas)
+                UIHelper.EnsureRenderTextureAdapter(c);
+            else
+                UIHelper.EnsureRenderTextureRaycaster(c);
         }
 
         _client = _loginController != null ? _loginController.Client : s_client;
@@ -124,11 +141,6 @@ public class MainPageController : MonoBehaviour
         UIHelper.ApplyButtonEdgeHighlight(_codexButton, _codexIcon);
         UIHelper.ApplyButtonEdgeHighlight(_enterIronButton, _enterIronIcon);
 
-        if (_settingsPanel != null)
-        {
-            var img = _settingsPanel.GetComponent<Image>();
-            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
-        }
     }
 
     private void EnsureBackgroundLighting()
@@ -263,6 +275,8 @@ public class MainPageController : MonoBehaviour
             _settingsButton.onClick.AddListener(ToggleSettings);
         }
         BindSettingsToggles();
+        if (_settingsCloseButton != null)
+            _settingsCloseButton.onClick.AddListener(CloseSettings);
         if (_enterIronButton != null)
         {
             _enterIronButton.onClick.RemoveAllListeners();
@@ -385,18 +399,9 @@ public class MainPageController : MonoBehaviour
 
     private void DoOpenCodex()
     {
-        if (_codexPrefab != null)
+        if (_codexPage != null)
         {
-            var canvas = FindObjectOfType<Canvas>();
-            GameObject codexInstance;
-            if (canvas != null)
-                codexInstance = Instantiate(_codexPrefab, canvas.transform);
-            else
-                codexInstance = Instantiate(_codexPrefab);
-
-            var codexCtrl = codexInstance.GetComponent<CardCodexController>();
-            if (codexCtrl != null)
-                codexCtrl.SetTransitionOverlay(_transitionOverlay);
+            _codexPage.SetActive(true);
         }
     }
 
@@ -421,31 +426,95 @@ public class MainPageController : MonoBehaviour
         }
     }
 
+    private void CloseSettings()
+    {
+        if (!_settingsOpen) return;
+        _settingsOpen = false;
+
+        if (_settingsCoroutine != null)
+            StopCoroutine(_settingsCoroutine);
+
+        _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
+        {
+            _settingsPanel.gameObject.SetActive(false);
+        }));
+    }
+
     private void BindSettingsToggles()
     {
         if (_settingsPanel == null) return;
-        if (_settingsPanel.childCount >= 1)
+
+        if (_musicVolumeSlider != null)
         {
-            var musicToggle = _settingsPanel.GetChild(0).GetComponent<Toggle>();
-            if (musicToggle != null)
-            {
-                musicToggle.isOn = AudioManager.IsBGMEnabled;
-                musicToggle.onValueChanged.AddListener(AudioManager.SetBGMEnabled);
-            }
+            _musicVolumeSlider.SetValueWithoutNotify(AudioManager.MusicVolume);
+            _lastAppliedValue = _musicVolumeSlider.value;
+
+            var trigger = _musicVolumeSlider.gameObject.AddComponent<EventTrigger>();
+
+            var pointerDown = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            pointerDown.callback.AddListener(OnSliderPointerDown);
+            trigger.triggers.Add(pointerDown);
+
+            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
+            drag.callback.AddListener(OnSliderDrag);
+            trigger.triggers.Add(drag);
         }
-        if (_settingsPanel.childCount >= 2)
+
+        if (_fullscreenToggle != null)
         {
-            var fullscreenToggle = _settingsPanel.GetChild(1).GetComponent<Toggle>();
-            if (fullscreenToggle != null)
-            {
-                fullscreenToggle.isOn = AudioManager.IsFullscreen;
-                fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
-            }
+            _fullscreenToggle.isOn = AudioManager.IsFullscreen;
+            _fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
         }
+
         if (_exitButton != null)
         {
-            _exitButton.onClick.AddListener(QuitGame);
+            _exitButton.onClick.AddListener(ShowExitConfirm);
         }
+    }
+
+    private void OnSliderPointerDown(BaseEventData data)
+    {
+        var pointerData = data as PointerEventData;
+        _dragStartMouseX = pointerData.position.x;
+        _dragStartVolume = _lastAppliedValue;
+        _musicVolumeSlider.SetValueWithoutNotify(_lastAppliedValue);
+    }
+
+    private void OnSliderDrag(BaseEventData data)
+    {
+        var pointerData = data as PointerEventData;
+        float mouseDelta = pointerData.position.x - _dragStartMouseX;
+        Canvas canvas = _musicVolumeSlider.GetComponentInParent<Canvas>();
+        float scale = canvas != null ? canvas.scaleFactor : 1f;
+        float sliderPixelWidth = _musicVolumeSlider.GetComponent<RectTransform>().rect.width * scale;
+        if (sliderPixelWidth < 1f) return;
+        float valueDelta = mouseDelta / sliderPixelWidth;
+        float newValue = Mathf.Clamp01(_dragStartVolume + valueDelta);
+        _lastAppliedValue = newValue;
+        _musicVolumeSlider.SetValueWithoutNotify(newValue);
+        if (newValue > 0f)
+            AudioManager.SetBGMEnabled(true);
+        AudioManager.SetMusicVolume(newValue);
+    }
+
+    private void ShowExitConfirm()
+    {
+        if (_exitConfirmPanel != null)
+        {
+            _exitConfirmPanel.SetActive(true);
+            if (_exitConfirmYesButton != null)
+            {
+                _exitConfirmYesButton.onClick.RemoveAllListeners();
+                _exitConfirmYesButton.onClick.AddListener(() => { _exitConfirmPanel.SetActive(false); QuitGame(); });
+            }
+            if (_exitConfirmNoButton != null)
+            {
+                _exitConfirmNoButton.onClick.RemoveAllListeners();
+                _exitConfirmNoButton.onClick.AddListener(() => _exitConfirmPanel.SetActive(false));
+            }
+            return;
+        }
+        QuitGame();
     }
 
     private void QuitGame()

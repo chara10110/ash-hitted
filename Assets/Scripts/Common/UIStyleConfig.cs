@@ -5,7 +5,7 @@ using TMPro;
 public static class UIStyleConfig
 {
     public static readonly Color BackgroundColor = new Color(0.08f, 0.1f, 0.16f, 1f);
-    public static readonly Color PanelColor = new Color(1f, 1f, 1f, 0f);
+    public static readonly Color PanelColor = new Color(1f, 1f, 1f, 1f);
     public static readonly Color PanelBorderColor = new Color(0.25f, 0.3f, 0.45f, 0.6f);
     public static readonly Color PrimaryTextColor = new Color(0.95f, 0.95f, 0.98f, 1f);
     public static readonly Color SecondaryTextColor = new Color(0.65f, 0.68f, 0.75f, 1f);
@@ -33,22 +33,6 @@ public static class UIStyleConfig
     public const float HeaderFontSize = 40f;
     public const float BodyFontSize = 29f;
     public const float SmallFontSize = 23f;
-
-    public static void ApplyPanelStyle(Image panel)
-    {
-        if (panel == null) return;
-
-        panel.color = PanelColor;
-
-        if (panel.sprite == null)
-        {
-            var tex = new Texture2D(1, 1);
-            tex.SetPixel(0, 0, Color.white);
-            tex.Apply();
-            panel.sprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f));
-            panel.type = Image.Type.Simple;
-        }
-    }
 
     public static void ApplyTextStyle(TMP_Text text, bool isHeader = false, bool isTitle = false)
     {

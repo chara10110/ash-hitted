@@ -140,7 +140,7 @@ public static class CharacterLibrary
             characterId = CHARACTER_SU,
             characterName = "溯",
             portraitPath = "CharacterPortraits/su",
-            cardPoolCardIds = new List<int> { 71, 58, 72, 79, 138, 139, 140, 141 },
+            cardPoolCardIds = new List<int> { 142, 143, 144, 145, 138, 139, 140, 141 },
             passiveSlots = new List<PassiveSlot>
             {
                 new PassiveSlot
@@ -148,9 +148,9 @@ public static class CharacterLibrary
                     slotName = "被动槽1",
                     options = new List<PassiveOption>
                     {
-                        new PassiveOption { passiveId = PASSIVE_SU_1A, description = "每阶段你的第一个回合开始时，将一张回溯置入你的手牌" },
-                        new PassiveOption { passiveId = PASSIVE_SU_1B, description = "第二阶段你的牌无法被响应" },
-                        new PassiveOption { passiveId = PASSIVE_SU_1C, description = "你在第一阶段受到的物理伤害-1" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1A, description = "每阶段你的第一个回合开始时，将一张回溯加入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1B, description = "你的回合结束时随机将一张带响应字样的牌加入手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1C, description = "每阶段你的第一个回合开始时，将一张带公示字样的牌加入你的手牌" },
                     }
                 },
                 new PassiveSlot
@@ -158,9 +158,9 @@ public static class CharacterLibrary
                     slotName = "被动槽2",
                     options = new List<PassiveOption>
                     {
-                        new PassiveOption { passiveId = PASSIVE_SU_2A, description = "你的响应牌造成的伤害+1" },
-                        new PassiveOption { passiveId = PASSIVE_SU_2B, description = "你的回溯具有瞬发" },
-                        new PassiveOption { passiveId = PASSIVE_SU_2C, description = "己方回合开始时回复1点生命值" },
+                        new PassiveOption { passiveId = PASSIVE_SU_2A, description = "你的回溯具有瞬发" },
+                        new PassiveOption { passiveId = PASSIVE_SU_2B, description = "从第二阶段开始，自身的每个回合结束时从弃牌堆选择一张牌置入手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_2C, description = "你的回合开始时，公示对方一张牌" },
                     }
                 },
                 new PassiveSlot
@@ -168,9 +168,9 @@ public static class CharacterLibrary
                     slotName = "被动槽3",
                     options = new List<PassiveOption>
                     {
-                        new PassiveOption { passiveId = PASSIVE_SU_3A, description = "游戏开始时将一张无限剑制置入你的手牌" },
-                        new PassiveOption { passiveId = PASSIVE_SU_3B, description = "己方回合开始时，公示对方的一张牌" },
-                        new PassiveOption { passiveId = PASSIVE_SU_3C, description = "你在第二阶段造成的法伤+1" },
+                        new PassiveOption { passiveId = PASSIVE_SU_3A, description = "游戏开始时将一张轮回不止加入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_3B, description = "当你成功响应时，为自身结附1层护盾" },
+                        new PassiveOption { passiveId = PASSIVE_SU_3C, description = "第三阶段始终公示对方所有牌" },
                     }
                 },
             }

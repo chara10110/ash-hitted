@@ -105,6 +105,14 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         if (!DropAllowed) return;
         if (CanDragCard != null && !CanDragCard(HandIndex)) return;
 
+        Camera cam = _rootCanvas.worldCamera;
+        var cardCanvas = GetComponent<Canvas>();
+        Debug.Log($"[DragBegin] name={name} pos={_rectTransform.position} anchored={_rectTransform.anchoredPosition} localPos={_rectTransform.localPosition} " +
+            $"hasCanvas={cardCanvas != null} canvasRenderMode={(cardCanvas != null ? cardCanvas.renderMode.ToString() : "N/A")} " +
+            $"rootCanvasRenderMode={_rootCanvas.renderMode} parent={transform.parent?.name}");
+        Vector2 cardScreenPos = RectTransformUtility.WorldToScreenPoint(cam, _rectTransform.position);
+        Debug.Log($"[DragBegin] cardScreenPos={cardScreenPos}");
+
         if (_hoverableCard != null)
             _hoverableCard.OnDragBegin();
 
@@ -146,6 +154,8 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
             if (_floatingCard != null)
                 _floatingCard.Paused = true;
+
+            cardScreenPos = RectTransformUtility.WorldToScreenPoint(cam, _rectTransform.position);
         }
 
         AudioManager.PlaySFX(AudioManager.Instance?.PlayCardSound);
@@ -171,6 +181,13 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
         transform.SetParent(_rootCanvas.transform, true);
         transform.SetAsLastSibling();
+        Debug.Log($"[DragBegin] afterSetParent anchored={_rectTransform.anchoredPosition} pos={_rectTransform.position}");
+
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, cardScreenPos, cam, out Vector2 correctedLocal))
+        {
+            _rectTransform.anchoredPosition = correctedLocal;
+            Debug.Log($"[DragBegin] correctedLocal={correctedLocal} finalAnchored={_rectTransform.anchoredPosition}");
+        }
 
         if (_canvasGroup != null)
             _canvasGroup.blocksRaycasts = false;
@@ -184,6 +201,12 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         HighlightDropZone(true);
 
         CreateDragGlow();
+
+        Vector2 rtPos = RenderTextureAdapterManager.ConvertScreenPoint(eventData.position);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            canvasRect, rtPos, _rootCanvas.worldCamera, out Vector2 pointerPos);
+        _pointerOffset = _rectTransform.anchoredPosition - pointerPos;
+        Debug.Log($"[DragBegin] pointerPos={pointerPos} pointerOffset={_pointerOffset} finalAnchored={_rectTransform.anchoredPosition}");
 
         _returnCoroutine = StartCoroutine(PickupAnimation(randomRotation, canvasRect, eventData));
     }
@@ -218,10 +241,6 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
             yield return null;
         }
-
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            canvasRect, eventData.position, _rootCanvas.worldCamera, out Vector2 pointerPos);
-        _pointerOffset = _rectTransform.anchoredPosition - pointerPos;
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -229,9 +248,10 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         if (eventData.button != PointerEventData.InputButton.Left) return;
         if (!DropAllowed) return;
         RectTransform canvasRect = _rootCanvas.transform as RectTransform;
+        Vector2 rtPos = RenderTextureAdapterManager.ConvertScreenPoint(eventData.position);
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
             canvasRect,
-            eventData.position,
+            rtPos,
             _rootCanvas.worldCamera,
             out Vector2 localPoint))
         {

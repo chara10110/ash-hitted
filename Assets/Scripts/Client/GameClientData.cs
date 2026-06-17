@@ -26,6 +26,7 @@ public class ClientPlayerState
     public List<PlayerBuff> buffs;
     public List<int> revealedCardIds;
     public List<int> enhanceActiveCardIds;
+    public List<int> instantActiveCardIds;
     public int stanceCardId;
     public int stanceTurnsRemaining;
 }

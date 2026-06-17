@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using System.Collections;
 using System;
@@ -15,12 +16,24 @@ public class StartPageController : MonoBehaviour
     [Header("设置面板(展开/收起)")]
     [SerializeField] private Button _settingsButton;
     [SerializeField] private RectTransform _settingsPanel;
+    [SerializeField] private Slider _musicVolumeSlider;
+    [SerializeField] private Toggle _fullscreenToggle;
     [SerializeField] private Button _exitButton;
+    [SerializeField] private Button _settingsCloseButton;
     [SerializeField] private float _expandDuration = 0.25f;
-    [SerializeField] private GameObject _codexPrefab;
+    [SerializeField] private GameObject _codexPage;
+
+    [Header("退出确认")]
+    [SerializeField] private GameObject _exitConfirmPanel;
+    [SerializeField] private Button _exitConfirmYesButton;
+    [SerializeField] private Button _exitConfirmNoButton;
+
     private float _panelDefaultHeight;
     private bool _settingsOpen;
     private Coroutine _settingsCoroutine;
+    private float _lastAppliedValue;
+    private float _dragStartMouseX;
+    private float _dragStartVolume;
 
     [Header("更多选项面板(展开/收起)")]
     [SerializeField] private Button _moreOptionsButton;
@@ -59,6 +72,7 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _loginSaveButton;
     [SerializeField] private Button _loginCloseButton;
     [SerializeField] private TMP_Text _loginStatusText;
+    [SerializeField] private Button _loginToRegisterButton;
 
     [Header("自动更新")]
     [SerializeField] private string _updateVersionUrl = "https://raw.githubusercontent.com/chara10110/b001-update/main/version.json";
@@ -95,6 +109,8 @@ public class StartPageController : MonoBehaviour
     private string _savedAccount = "";
     private string _savedPassword = "";
     private bool _isAutoLogin;
+    private string _pendingRegisterAccount;
+    private string _pendingRegisterPassword;
     private GameObject _activePopup;
 
     private const string SavedIPsKey = "SavedIPs";
@@ -244,6 +260,10 @@ public class StartPageController : MonoBehaviour
             c.gameObject.SetActive(true);
             UIHelper.EnsureCanvasScaler(c);
             UIHelper.EnsureGraphicRaycaster(c);
+            if (c.isRootCanvas)
+                UIHelper.EnsureRenderTextureAdapter(c);
+            else
+                UIHelper.EnsureRenderTextureRaycaster(c);
         }
     }
 
@@ -253,33 +273,86 @@ public class StartPageController : MonoBehaviour
         _settingsButton.onClick.AddListener(AudioManager.PlayButtonClick);
         _settingsButton.onClick.AddListener(ToggleSettings);
         BindSettingsToggles();
+
+        if (_settingsCloseButton != null)
+            _settingsCloseButton.onClick.AddListener(CloseSettings);
     }
 
     private void BindSettingsToggles()
     {
         if (_settingsPanel == null) return;
-        if (_settingsPanel.childCount >= 1)
+
+        if (_musicVolumeSlider != null)
         {
-            var musicToggle = _settingsPanel.GetChild(0).GetComponent<Toggle>();
-            if (musicToggle != null)
-            {
-                musicToggle.isOn = AudioManager.IsBGMEnabled;
-                musicToggle.onValueChanged.AddListener(AudioManager.SetBGMEnabled);
-            }
+            _musicVolumeSlider.SetValueWithoutNotify(AudioManager.MusicVolume);
+            _lastAppliedValue = _musicVolumeSlider.value;
+
+            var trigger = _musicVolumeSlider.gameObject.AddComponent<EventTrigger>();
+
+            var pointerDown = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            pointerDown.callback.AddListener(OnSliderPointerDown);
+            trigger.triggers.Add(pointerDown);
+
+            var drag = new EventTrigger.Entry { eventID = EventTriggerType.Drag };
+            drag.callback.AddListener(OnSliderDrag);
+            trigger.triggers.Add(drag);
         }
-        if (_settingsPanel.childCount >= 2)
+
+        if (_fullscreenToggle != null)
         {
-            var fullscreenToggle = _settingsPanel.GetChild(1).GetComponent<Toggle>();
-            if (fullscreenToggle != null)
-            {
-                fullscreenToggle.isOn = AudioManager.IsFullscreen;
-                fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
-            }
+            _fullscreenToggle.isOn = AudioManager.IsFullscreen;
+            _fullscreenToggle.onValueChanged.AddListener(AudioManager.SetFullscreen);
         }
+
         if (_exitButton != null)
         {
-            _exitButton.onClick.AddListener(QuitGame);
+            _exitButton.onClick.AddListener(ShowExitConfirm);
         }
+    }
+
+    private void OnSliderPointerDown(BaseEventData data)
+    {
+        var pointerData = data as PointerEventData;
+        _dragStartMouseX = pointerData.position.x;
+        _dragStartVolume = _lastAppliedValue;
+        _musicVolumeSlider.SetValueWithoutNotify(_lastAppliedValue);
+    }
+
+    private void OnSliderDrag(BaseEventData data)
+    {
+        var pointerData = data as PointerEventData;
+        float mouseDelta = pointerData.position.x - _dragStartMouseX;
+        Canvas canvas = _musicVolumeSlider.GetComponentInParent<Canvas>();
+        float scale = canvas != null ? canvas.scaleFactor : 1f;
+        float sliderPixelWidth = _musicVolumeSlider.GetComponent<RectTransform>().rect.width * scale;
+        if (sliderPixelWidth < 1f) return;
+        float valueDelta = mouseDelta / sliderPixelWidth;
+        float newValue = Mathf.Clamp01(_dragStartVolume + valueDelta);
+        _lastAppliedValue = newValue;
+        _musicVolumeSlider.SetValueWithoutNotify(newValue);
+        if (newValue > 0f)
+            AudioManager.SetBGMEnabled(true);
+        AudioManager.SetMusicVolume(newValue);
+    }
+
+    private void ShowExitConfirm()
+    {
+        if (_exitConfirmPanel != null)
+        {
+            _exitConfirmPanel.SetActive(true);
+            if (_exitConfirmYesButton != null)
+            {
+                _exitConfirmYesButton.onClick.RemoveAllListeners();
+                _exitConfirmYesButton.onClick.AddListener(() => { _exitConfirmPanel.SetActive(false); QuitGame(); });
+            }
+            if (_exitConfirmNoButton != null)
+            {
+                _exitConfirmNoButton.onClick.RemoveAllListeners();
+                _exitConfirmNoButton.onClick.AddListener(() => _exitConfirmPanel.SetActive(false));
+            }
+            return;
+        }
+        QuitGame();
     }
 
     private void QuitGame()
@@ -293,13 +366,9 @@ public class StartPageController : MonoBehaviour
 
     public void OpenCodex()
     {
-        if (_codexPrefab != null)
+        if (_codexPage != null)
         {
-            var canvas = FindObjectOfType<Canvas>();
-            if (canvas != null)
-                Instantiate(_codexPrefab, canvas.transform);
-            else
-                Instantiate(_codexPrefab);
+            _codexPage.SetActive(true);
         }
     }
 
@@ -322,6 +391,20 @@ public class StartPageController : MonoBehaviour
                 _settingsPanel.gameObject.SetActive(false);
             }));
         }
+    }
+
+    private void CloseSettings()
+    {
+        if (!_settingsOpen) return;
+        _settingsOpen = false;
+
+        if (_settingsCoroutine != null)
+            StopCoroutine(_settingsCoroutine);
+
+        _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
+        {
+            _settingsPanel.gameObject.SetActive(false);
+        }));
     }
 
     private void BindMoreOptionsButton()
@@ -455,8 +538,11 @@ public class StartPageController : MonoBehaviour
             return;
         }
 
-        HidePopup(_registerPopup);
         ShowRegisterStatus("正在注册...");
+        SetRegisterInputInteractable(false);
+
+        _pendingRegisterAccount = account;
+        _pendingRegisterPassword = password;
 
         _loginController.OnRegisterResult -= HandleRegisterResult;
         _loginController.OnRegisterResult += HandleRegisterResult;
@@ -470,12 +556,30 @@ public class StartPageController : MonoBehaviour
 
         if (success)
         {
-            ShowRegisterStatus("注册成功");
+            ShowRegisterStatus("注册成功，正在登录...");
+            HidePopup(_registerPopup);
+            SetRegisterInputInteractable(true);
+
+            _savedAccount = _pendingRegisterAccount;
+            _savedPassword = _pendingRegisterPassword;
+
+            _loginController.OnAuthResult -= HandleAuthResult;
+            _loginController.OnAuthResult += HandleAuthResult;
+            _loginController.LoginAccount(_pendingRegisterAccount, _pendingRegisterPassword);
         }
         else
         {
             ShowRegisterStatus(msg);
+            SetRegisterInputInteractable(true);
         }
+    }
+
+    private void SetRegisterInputInteractable(bool interactable)
+    {
+        if (_registerAccountInput != null) _registerAccountInput.interactable = interactable;
+        if (_registerNameInput != null) _registerNameInput.interactable = interactable;
+        if (_registerPasswordInput != null) _registerPasswordInput.interactable = interactable;
+        if (_registerSaveButton != null) _registerSaveButton.interactable = interactable;
     }
 
     private void BindLoginPopup()
@@ -488,6 +592,15 @@ public class StartPageController : MonoBehaviour
 
         if (_loginCloseButton != null)
             _loginCloseButton.onClick.AddListener(() => HidePopup(_loginPopup));
+
+        if (_loginToRegisterButton != null)
+            _loginToRegisterButton.onClick.AddListener(OnLoginToRegister);
+    }
+
+    private void OnLoginToRegister()
+    {
+        HidePopup(_loginPopup);
+        ShowPopup(_registerPopup);
     }
 
     private void OpenLoginPopup()
@@ -577,29 +690,9 @@ public class StartPageController : MonoBehaviour
         var btn = bgGo.GetComponent<Button>();
         btn.onClick.AddListener(OnBackgroundClick);
 
-        foreach (Transform child in canvas.transform)
-        {
-            if (child.gameObject == bgGo) continue;
-            if (child.gameObject == _networkPopup || child.gameObject == _registerPopup || child.gameObject == _loginPopup || child.gameObject == _updatePopup) continue;
-            var childImg = child.GetComponent<Image>();
-            if (childImg != null && child.GetComponent<Button>() == null)
-            {
-                childImg.raycastTarget = false;
-                var childRt = child as RectTransform;
-                if (childRt != null && childRt.anchorMin == Vector2.zero && childRt.anchorMax == Vector2.one)
-                {
-                    childRt.offsetMin = Vector2.zero;
-                    childRt.offsetMax = Vector2.zero;
-                }
-                else if (childRt != null)
-                {
-                    childRt.anchorMin = Vector2.zero;
-                    childRt.anchorMax = Vector2.one;
-                    childRt.offsetMin = Vector2.zero;
-                    childRt.offsetMax = Vector2.zero;
-                }
-            }
-        }
+        if (_titleImage != null) _titleImage.raycastTarget = false;
+        if (_hintText != null) _hintText.raycastTarget = false;
+        if (_backgroundGroup != null) _backgroundGroup.blocksRaycasts = false;
 
         bgGo.transform.SetAsFirstSibling();
     }
@@ -899,7 +992,7 @@ public class StartPageController : MonoBehaviour
     {
         if (_ipDropdownPanel != null && _ipDropdownPanel.activeSelf && Input.GetMouseButtonDown(0))
         {
-            Vector2 mousePos = Input.mousePosition;
+            Vector2 mousePos = RenderTextureAdapterManager.GetMousePosition();
             bool insidePanel = RectTransformUtility.RectangleContainsScreenPoint(
                 _ipDropdownPanel.GetComponent<RectTransform>(), mousePos);
             bool insideArrow = _arrowButton != null && RectTransformUtility.RectangleContainsScreenPoint(
@@ -1070,6 +1163,9 @@ public class StartPageController : MonoBehaviour
 
     private void ApplyStyles()
     {
+        UIHelper.ApplyButtonFeedback(_settingsButton);
+        UIHelper.ApplyButtonFeedback(_settingsCloseButton);
+        UIHelper.ApplyButtonFeedback(_exitButton);
         UIHelper.ApplyButtonFeedback(_networkButton);
         UIHelper.ApplyButtonFeedback(_networkSaveButton);
         UIHelper.ApplyButtonFeedback(_networkCloseButton);
@@ -1079,15 +1175,11 @@ public class StartPageController : MonoBehaviour
         UIHelper.ApplyButtonFeedback(_loginButton);
         UIHelper.ApplyButtonFeedback(_loginSaveButton);
         UIHelper.ApplyButtonFeedback(_loginCloseButton);
+        UIHelper.ApplyButtonFeedback(_loginToRegisterButton);
         UIHelper.ApplyButtonFeedback(_updateDownloadButton);
         UIHelper.ApplyButtonFeedback(_updateInstallButton);
         UIHelper.ApplyButtonFeedback(_updateSkipButton);
 
-        if (_moreOptionsPanel != null)
-        {
-            var img = _moreOptionsPanel.GetComponent<Image>();
-            if (img != null) UIStyleConfig.ApplyPanelStyle(img);
-        }
     }
 
     private IEnumerator ShowPopupAnimated(GameObject popup)

@@ -273,7 +273,6 @@ public partial class Server : MainThreadDispatcher
             connection.Send(JsonUtility.ToJson(reply));
 
             EnqueueAction(() => OnPlayerLogin?.Invoke(playerAccount.playerId, playerAccount.playerName));
-            BroadcastPlayerJoined(playerAccount);
         }
         else
         {

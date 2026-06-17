@@ -49,6 +49,14 @@ public class CardSelectionPanel : MonoBehaviour
         if (floating != null) Destroy(floating);
         var shadow = go.transform.Find("Shadow");
         if (shadow != null) Destroy(shadow.gameObject);
+        var canvas = go.GetComponent<Canvas>();
+        if (canvas != null && canvas.overrideSorting)
+        {
+            canvas.overrideSorting = false;
+            canvas.sortingOrder = 0;
+        }
+        var cg = go.GetComponent<CanvasGroup>();
+        if (cg != null) cg.blocksRaycasts = true;
     }
 
     public int CardCount => _cardObjects.Count;

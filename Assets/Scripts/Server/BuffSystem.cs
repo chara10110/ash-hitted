@@ -30,6 +30,7 @@ public class PlayerBuff
     public bool endIgnoreResponseCondition;
     public bool fireGod;
     public bool calcifyStartTurn;
+    public bool netherLampBuff;
     public bool enhanceDisabled;
     public bool startlingDance;
     public bool projectionOnSkill;
@@ -262,6 +263,15 @@ public static class BuffDefs
         };
     }
 
+    public static PlayerBuff CreateNetherLamp()
+    {
+        return new PlayerBuff
+        {
+            buffName = "冥灯",
+            netherLampBuff = true
+        };
+    }
+
     public static PlayerBuff CreateMemoryDelete()
     {
         return new PlayerBuff
@@ -447,7 +457,8 @@ public static class BuffDefs
         { "紫隐", "阻止反击" },
         { "万事", "对公开的牌无视反击条件" },
         { "火神", "伤害转为真伤,对有盾的目标伤害+1" },
-        { "钙质化", "回合开始时自身回复2,结附一层淬毒" },
+        { "钙质化", "回合开始时自身回复3，将一张残烛加入手牌" },
+        { "冥灯", "回合开始时自身回复3，将一张残烛加入手牌" },
         { "删除", "禁用增强" },
         { "惊鸿", "惊鸿之舞" },
         { "无限剑制", "技能时投影" },
@@ -675,6 +686,7 @@ public static class BuffSystem
             && !b.endIgnoreResponseCondition
             && !b.fireGod
             && !b.calcifyStartTurn
+            && !b.netherLampBuff
             && !b.enhanceDisabled
             && !b.startlingDance
             && !b.projectionOnSkill

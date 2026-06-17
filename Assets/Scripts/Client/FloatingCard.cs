@@ -190,10 +190,15 @@ public class FloatingCard : MonoBehaviour
         var cardCanvas = gameObject.GetComponent<Canvas>();
         if (cardCanvas == null)
             cardCanvas = gameObject.AddComponent<Canvas>();
+        var rootCanvas = cardCanvas.rootCanvas;
+        if (rootCanvas != cardCanvas)
+        {
+            cardCanvas.renderMode = rootCanvas.renderMode;
+            cardCanvas.worldCamera = rootCanvas.worldCamera;
+        }
         cardCanvas.overrideSorting = true;
         cardCanvas.sortingOrder = 2 + idx;
-        if (gameObject.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
-            gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        UIHelper.EnsureRenderTextureRaycaster(cardCanvas);
     }
 
     public void UpdateSortingOrderBySibling()

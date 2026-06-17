@@ -95,6 +95,9 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _errorTipText;
     [SerializeField] private TMP_Text _centerAnnounceText;
 
+    [Header("等待提示")]
+    [SerializeField] private TMP_Text _waitingOpponentText;
+
     [Header("操作按钮")]
     [SerializeField] private Button _endTurnButton;
     [SerializeField] private Button _historyButton;
@@ -152,9 +155,23 @@ public class GameController : MonoBehaviour
     [SerializeField] private TMP_Text _myConnectionText;
     [SerializeField] private TMP_Text _opConnectionText;
     [SerializeField] private GameObject _exitConfirmPrefab;
+    [SerializeField] private GameObject _exitConfirmPanel;
+    [SerializeField] private Button _exitConfirmYesButton;
+    [SerializeField] private Button _exitConfirmNoButton;
 
     [Header("卡牌预览")]
     [SerializeField] private Image _cardPreviewImage;
+
+    [Header("词条预制体")]
+    [SerializeField] private Transform _keywordContainer;
+    [SerializeField] private GameObject _instantPrefab;
+    [SerializeField] private GameObject _cancelPrefab;
+    [SerializeField] private GameObject _enhancePrefab;
+    [SerializeField] private GameObject _responsePrefab;
+    [SerializeField] private GameObject _fieldPrefab;
+    [SerializeField] private GameObject _stancePrefab;
+    [SerializeField] private GameObject _poisonPrefab;
+    [SerializeField] private GameObject _shieldPrefab;
 
     [Header("切换回大厅")]
     [SerializeField] private GameObject _lobbyPage;
@@ -235,6 +252,7 @@ public class GameController : MonoBehaviour
     private Coroutine _flipCoroutine;
     private Canvas _rootCanvas;
     private Transform _previewOriginalParent;
+    private readonly List<GameObject> _keywordInstances = new List<GameObject>();
     private int _pendingChoiceIndex = -1;
     private List<GameObject> _drawPileStack = new List<GameObject>();
     private readonly List<GameObject> _enPointObjects = new List<GameObject>();
@@ -302,6 +320,7 @@ public class GameController : MonoBehaviour
                 resolveCanvas = _resolvePanel.AddComponent<Canvas>();
             resolveCanvas.overrideSorting = true;
             resolveCanvas.sortingOrder = 150;
+            UIHelper.EnsureRenderTextureRaycaster(resolveCanvas);
         }
 
         if (_historyButton != null)
@@ -464,6 +483,22 @@ public class GameController : MonoBehaviour
         if (!keepChoicePanel && _choicePanel != null) _choicePanel.SetActive(false);
         if (_resolvePanel != null) _resolvePanel.SetActive(false);
         if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
+        HideWaitingOpponentText();
+    }
+
+    private void ShowWaitingOpponentText(string message = "等待对手选择中……")
+    {
+        if (_waitingOpponentText != null)
+        {
+            _waitingOpponentText.text = message;
+            _waitingOpponentText.gameObject.SetActive(true);
+        }
+    }
+
+    private void HideWaitingOpponentText()
+    {
+        if (_waitingOpponentText != null)
+            _waitingOpponentText.gameObject.SetActive(false);
     }
 
     private void SetupContainers()
@@ -609,6 +644,10 @@ public class GameController : MonoBehaviour
             canvas.gameObject.SetActive(true);
             UIHelper.EnsureCanvasScaler(canvas);
             UIHelper.EnsureGraphicRaycaster(canvas);
+            if (canvas.isRootCanvas)
+                UIHelper.EnsureRenderTextureAdapter(canvas);
+            else
+                UIHelper.EnsureRenderTextureRaycaster(canvas);
         }
     }
 
@@ -1008,6 +1047,13 @@ public class GameController : MonoBehaviour
         if (_choicePanel == null) return;
         EnsureRootVisible();
 
+        if (info != null && info.revealMode)
+        {
+            CleanupRevealScrollView();
+            ShowRevealChoiceUI(info);
+            return;
+        }
+
         _choicePanel.SetActive(true);
         EnsurePanelCanvasTop(_choicePanel, 200);
 
@@ -1016,7 +1062,7 @@ public class GameController : MonoBehaviour
         EnsureChoiceCardNameText();
         if (_choiceCardNameText != null && info != null)
         {
-            _choiceCardNameText.text = info.revealMode ? "选择要公开的对手手牌" : info.cardName;
+            _choiceCardNameText.text = info.cardName;
             _choiceCardNameText.gameObject.SetActive(true);
         }
 
@@ -1031,11 +1077,7 @@ public class GameController : MonoBehaviour
                 Destroy(child.gameObject);
             }
 
-            if (info != null && info.revealMode)
-            {
-                ShowRevealChoiceUI(info);
-            }
-            else if (info?.options != null)
+            if (info?.options != null)
             {
                 for (int i = 0; i < info.options.Count; i++)
                 {
@@ -1080,9 +1122,8 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
         var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
-
-        var contentRt = _activeCardSelectPanel.ContentRect;
 
         for (int i = 0; i < info.options.Count; i++)
         {
@@ -1133,9 +1174,6 @@ public class GameController : MonoBehaviour
             label.outlineWidth = 0.3f;
             label.outlineColor = Color.black;
         }
-
-        if (contentRt != null)
-            contentRt.sizeDelta = Vector2.zero;
     }
 
     private void OnRevealChoiceClicked(int index)
@@ -1143,6 +1181,7 @@ public class GameController : MonoBehaviour
         _client?.SelectChoice(index);
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
+        CleanupRevealScrollView();
     }
 
     private void OnChoiceOptionClicked(int index)
@@ -1355,6 +1394,14 @@ public class GameController : MonoBehaviour
         ShowGamePanel();
         ReconcileHandWithServer();
         RefreshTurnIndicator();
+        CheckAndHideWaitingText();
+    }
+
+    private void CheckAndHideWaitingText()
+    {
+        if (_currentState == null) return;
+        if (_currentState.IsMyTurn(_myPlayerId))
+            HideWaitingOpponentText();
     }
 
     private void ShowGamePanel()
@@ -1639,12 +1686,22 @@ public class GameController : MonoBehaviour
                 {
                     bool isCancel = gameCard.keyword.HasFlag(CardKeyword.Cancel)
                         && EvaluateCancelConditionClient(me, gameCard);
+                    bool isEnhance = me.enhanceActiveCardIds != null
+                        && me.enhanceActiveCardIds.Contains(me.handCardIds[idx]);
+                    bool isInstant = gameCard.keyword.HasFlag(CardKeyword.Instant)
+                        || (me.instantActiveCardIds != null
+                            && me.instantActiveCardIds.Contains(me.handCardIds[idx]));
                     if (isCancel)
                     {
                         showPlayableGlow = true;
                         glowColor = new Color(0.2f, 0.9f, 0.35f, 1f);
                     }
-                    else if (gameCard.keyword.HasFlag(CardKeyword.Instant))
+                    else if (isEnhance)
+                    {
+                        showPlayableGlow = true;
+                        glowColor = new Color(1f, 0.5f, 0.1f, 1f);
+                    }
+                    else if (isInstant)
                     {
                         showPlayableGlow = true;
                         glowColor = DraggableCard.InstantPlayableGlowColor;
@@ -1653,13 +1710,6 @@ public class GameController : MonoBehaviour
                         && IsCardLevelPlayableClient(gameCard))
                     {
                         showPlayableGlow = true;
-                    }
-
-                    if (me.enhanceActiveCardIds != null
-                        && me.enhanceActiveCardIds.Contains(me.handCardIds[idx]))
-                    {
-                        showPlayableGlow = true;
-                        glowColor = new Color(1f, 0.5f, 0.1f, 1f);
                     }
                 }
             }
@@ -2013,7 +2063,10 @@ public class GameController : MonoBehaviour
         foreach (int cardId in me.handCardIds)
         {
             var card = CardLibrary.GetCardById(cardId);
-            if (card == null || !card.keyword.HasFlag(CardKeyword.Instant)) continue;
+            if (card == null) continue;
+            bool isInstant = card.keyword.HasFlag(CardKeyword.Instant)
+                || (me.instantActiveCardIds != null && me.instantActiveCardIds.Contains(cardId));
+            if (!isInstant) continue;
             if (IsCardDisabledByCurrentField(card)) continue;
             if (!IsCardLevelPlayableClient(card)) continue;
             return true;
@@ -2403,6 +2456,7 @@ public class GameController : MonoBehaviour
             {
                 _playRequestPending = false;
                 UpdateDropAllowed();
+                HideWaitingOpponentText();
                 _client?.SendResolveComplete();
                 yield break;
             }
@@ -2471,10 +2525,15 @@ public class GameController : MonoBehaviour
         {
             if (hasCenterCards)
                 yield return StartCoroutine(AnimateAllCenterCards(centerCards));
-            if (_currentState != null && _currentState.IsMyTurn(_myPlayerId) && info.divinationCardIds != null)
+            bool isMyDivination = info.divinationPlayerId == _myPlayerId;
+            if (isMyDivination && info.divinationCardIds != null)
+            {
+                HideWaitingOpponentText();
                 ShowDivinationSelectMode(info.divinationCardIds, info.divinationX);
+            }
             else
             {
+                ShowWaitingOpponentText("等待对手占卜中……");
                 yield return new WaitForSeconds(0.3f);
                 _playRequestPending = false;
                 UpdateDropAllowed();
@@ -2488,9 +2547,13 @@ public class GameController : MonoBehaviour
             if (hasCenterCards)
                 yield return StartCoroutine(AnimateAllCenterCards(centerCards));
             if (_currentState != null && _currentState.IsMyTurn(_myPlayerId) && info.deckSelectCardIds != null)
+            {
+                HideWaitingOpponentText();
                 ShowDeckSelectMode(info.deckSelectCardIds);
+            }
             else
             {
+                ShowWaitingOpponentText("等待对手检索中……");
                 yield return new WaitForSeconds(0.3f);
                 _playRequestPending = false;
                 UpdateDropAllowed();
@@ -2503,8 +2566,19 @@ public class GameController : MonoBehaviour
         {
             if (hasCenterCards)
                 yield return StartCoroutine(AnimateAllCenterCards(centerCards));
-            if (_currentState != null)
+            if (_currentState != null && _currentState.IsMyTurn(_myPlayerId))
+            {
+                HideWaitingOpponentText();
                 ShowOpponentHandSelectMode(info.pendingOpponentHandSelectCardIds);
+            }
+            else
+            {
+                ShowWaitingOpponentText("等待对手选择中……");
+                yield return new WaitForSeconds(0.3f);
+                _playRequestPending = false;
+                UpdateDropAllowed();
+                _client?.SendResolveComplete();
+            }
             yield break;
         }
 
@@ -2514,9 +2588,11 @@ public class GameController : MonoBehaviour
                 yield return StartCoroutine(AnimateAllCenterCards(centerCards));
             if (_currentState != null && _currentState.IsMyTurn(_myPlayerId))
             {
+                HideWaitingOpponentText();
                 ShowProjectionSelectMode();
                 yield break;
             }
+            ShowWaitingOpponentText("等待对手选择中……");
             _playRequestPending = false;
             _client?.SendResolveComplete();
             yield break;
@@ -2528,9 +2604,11 @@ public class GameController : MonoBehaviour
                 yield return StartCoroutine(AnimateAllCenterCards(centerCards));
             if (_currentState != null && _currentState.IsMyTurn(_myPlayerId))
             {
+                HideWaitingOpponentText();
                 ShowDiscardMode(info.pendingDiscardCount);
                 yield break;
             }
+            ShowWaitingOpponentText("等待对手弃牌中……");
             _playRequestPending = false;
             _client?.SendResolveComplete();
             yield break;
@@ -2547,6 +2625,7 @@ public class GameController : MonoBehaviour
 
         _playRequestPending = false;
         UpdateDropAllowed();
+        HideWaitingOpponentText();
         StartCoroutine(TryAutoPlayChaos());
 
         _client?.SendResolveComplete();
@@ -2712,6 +2791,8 @@ public class GameController : MonoBehaviour
         scaler.matchWidthOrHeight = 1.0f;
 
         go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+
+        UIHelper.EnsureRenderTextureRaycaster(overlayCanvas);
 
         rt.anchorMin = new Vector2(0.5f, 0.85f);
         rt.anchorMax = new Vector2(0.5f, 0.85f);
@@ -3067,6 +3148,8 @@ public class GameController : MonoBehaviour
     private void ApplyCardSprite(GameObject cardGo, int cardId)
     {
         if (cardGo == null) return;
+        var hover = cardGo.GetComponent<HoverableCard>();
+        if (hover != null) hover.CardId = cardId;
         var image = cardGo.GetComponent<Image>();
         var me = _currentState?.GetMe(_myPlayerId);
         bool isEnhanced = me != null && me.enhanceActiveCardIds != null
@@ -3497,7 +3580,6 @@ public class GameController : MonoBehaviour
     private void PlayOpponentCardAnimation(int cardId)
     {
         AudioManager.PlaySFX(AudioManager.Instance?.PlayCardSound);
-        Debug.Log($"[Anim] PlayOpponentCardAnimation cardId={cardId} opponentHandContainer={_opponentHandContainer != null} childCount={_opponentHandContainer?.childCount} opponentDisplayArea={_opponentDisplayArea != null}");
 
         if (_opponentDisplayArea == null)
         {
@@ -3505,17 +3587,26 @@ public class GameController : MonoBehaviour
             return;
         }
 
-        Vector3 toPos = _opponentDisplayArea.position;
-
         Canvas rootCanvasForAnim = _rootCanvas?.rootCanvas ?? _opponentHandContainer.GetComponentInParent<Canvas>()?.rootCanvas;
         Transform canvasTr = rootCanvasForAnim != null ? rootCanvasForAnim.transform : _opponentHandContainer.parent;
+        Camera cam = rootCanvasForAnim != null ? rootCanvasForAnim.worldCamera : null;
+        RectTransform rootRT = canvasTr as RectTransform;
 
         if (_opponentHandContainer != null && _centerCardPrefab != null
             && _opponentHandContainer.childCount > 0)
         {
             Transform lastChild = _opponentHandContainer.GetChild(_opponentHandContainer.childCount - 1);
-            Vector3 fromPos = lastChild.position;
             lastChild.gameObject.SetActive(false);
+
+            Vector2 fromLocal = Vector2.zero;
+            Vector2 toLocal = Vector2.zero;
+            if (cam != null && rootRT != null)
+            {
+                Vector2 fromScreen = RectTransformUtility.WorldToScreenPoint(cam, lastChild.position);
+                Vector2 toScreen = RectTransformUtility.WorldToScreenPoint(cam, _opponentDisplayArea.position);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, fromScreen, cam, out fromLocal);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, toScreen, cam, out toLocal);
+            }
 
             GameObject flyingCard = Instantiate(_centerCardPrefab, canvasTr);
             flyingCard.transform.localScale = Vector3.one * 1.35f;
@@ -3530,17 +3621,18 @@ public class GameController : MonoBehaviour
             if (cg == null) cg = flyingCard.AddComponent<CanvasGroup>();
             cg.alpha = 1f;
 
-            var hover = flyingCard.GetComponent<HoverableCard>();
-            if (hover != null) Destroy(hover);
-            var floating = flyingCard.GetComponent<FloatingCard>();
-            if (floating != null) Destroy(floating);
+            StripAnimCardComponents(flyingCard);
             foreach (var txt in flyingCard.GetComponentsInChildren<TMP_Text>())
                 txt.gameObject.SetActive(false);
 
-            flyingCard.transform.position = fromPos;
+            var flyingCardRT = flyingCard.GetComponent<RectTransform>();
+            if (flyingCardRT != null)
+            {
+                flyingCardRT.anchoredPosition = fromLocal;
+            }
 
             if (_flyOpponentCardCoroutine != null) StopCoroutine(_flyOpponentCardCoroutine);
-            _flyOpponentCardCoroutine = StartCoroutine(FlyOpponentCardAndReveal(flyingCard, fromPos, toPos, lastChild.gameObject, cardId));
+            _flyOpponentCardCoroutine = StartCoroutine(FlyOpponentCardAndReveal(flyingCard, fromLocal, toLocal, lastChild.gameObject, cardId));
         }
         else
         {
@@ -3548,30 +3640,41 @@ public class GameController : MonoBehaviour
         }
     }
 
-    private IEnumerator FlyOpponentCardAndReveal(GameObject flyingCard, Vector3 fromPos, Vector3 toPos,
+    private IEnumerator FlyOpponentCardAndReveal(GameObject flyingCard, Vector2 fromLocal, Vector2 toLocal,
         GameObject sourceBack, int cardId)
     {
+        var flyingCardRT = flyingCard.GetComponent<RectTransform>();
         float duration = 0.35f;
         float elapsed = 0f;
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
-            flyingCard.transform.position = Vector3.Lerp(fromPos, toPos, t);
+            Vector2 newPos = Vector2.Lerp(fromLocal, toLocal, t);
             float arc = Mathf.Sin(t * Mathf.PI) * 162f;
-            Vector3 pos = flyingCard.transform.position;
-            pos.y += arc;
-            flyingCard.transform.position = pos;
+            newPos.y += arc;
+            if (flyingCardRT != null)
+            {
+                flyingCardRT.anchoredPosition = newPos;
+            }
             yield return null;
         }
 
-        flyingCard.transform.position = toPos;
+        if (flyingCardRT != null)
+        {
+            flyingCardRT.anchoredPosition = toLocal;
+        }
+        else
+        {
+            flyingCard.transform.localPosition = toLocal;
+        }
 
         yield return new WaitForSeconds(0.15f);
 
         flyingCard.transform.SetParent(_opponentDisplayArea, true);
         flyingCard.transform.localScale = Vector3.one * 1.35f;
         StripInteractiveComponents(flyingCard);
+        EnsureCardPreview(flyingCard, cardId);
         EnsureDisplayCardOnTop(flyingCard, _opponentDisplayArea);
         Sprite frontSprite = GetCardSprite(cardId);
         _flipCoroutine = StartCoroutine(FlipCardReveal(flyingCard, frontSprite));
@@ -3667,6 +3770,7 @@ public class GameController : MonoBehaviour
             cache = Instantiate(_centerCardPrefab, displayArea);
             cache.transform.localScale = Vector3.one * 1.35f;
             StripInteractiveComponents(cache);
+            EnsureCardPreview(cache);
         }
         else
         {
@@ -3798,6 +3902,31 @@ public class GameController : MonoBehaviour
         if (shadow != null) Destroy(shadow.gameObject);
     }
 
+    private static void StripAnimCardComponents(GameObject go)
+    {
+        var floating = go.GetComponent<FloatingCard>();
+        if (floating != null) Destroy(floating);
+        var hover = go.GetComponent<HoverableCard>();
+        if (hover != null) Destroy(hover);
+        var draggable = go.GetComponent<DraggableCard>();
+        if (draggable != null) Destroy(draggable);
+        var btn = go.GetComponent<Button>();
+        if (btn != null) Destroy(btn);
+        var shadow = go.transform.Find("Shadow");
+        if (shadow != null) Destroy(shadow.gameObject);
+        var canvas = go.GetComponent<Canvas>();
+        if (canvas != null)
+        {
+            canvas.overrideSorting = false;
+            canvas.sortingOrder = 0;
+        }
+        var raycaster = go.GetComponent<GraphicRaycaster>();
+        if (raycaster != null)
+        {
+            raycaster.enabled = false;
+        }
+    }
+
     private void EnsureCenterCardOnTop(GameObject go)
     {
         if (go == null || _centerCardArea == null) return;
@@ -3807,8 +3936,7 @@ public class GameController : MonoBehaviour
         cardCanvas.overrideSorting = true;
         int count = _centerCardArea.childCount;
         cardCanvas.sortingOrder = _centerCardSortBase + count;
-        if (go.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
-            go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        UIHelper.EnsureRenderTextureRaycaster(cardCanvas);
     }
 
     private void EnsureDisplayCardOnTop(GameObject go, Transform displayArea)
@@ -3820,8 +3948,7 @@ public class GameController : MonoBehaviour
         cardCanvas.overrideSorting = true;
         int count = displayArea.childCount;
         cardCanvas.sortingOrder = _centerCardSortBase + count;
-        if (go.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
-            go.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        UIHelper.EnsureRenderTextureRaycaster(cardCanvas);
     }
 
     private void EnsurePanelCanvasTop(GameObject panel, int sortOrder)
@@ -3832,8 +3959,7 @@ public class GameController : MonoBehaviour
             panelCanvas = panel.AddComponent<Canvas>();
         panelCanvas.overrideSorting = true;
         panelCanvas.sortingOrder = sortOrder;
-        if (panel.GetComponent<UnityEngine.UI.GraphicRaycaster>() == null)
-            panel.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        UIHelper.EnsureRenderTextureRaycaster(panelCanvas);
     }
 
     private static void RemovePanelCanvas(GameObject panel)
@@ -3844,7 +3970,7 @@ public class GameController : MonoBehaviour
             Destroy(canvas);
     }
 
-    private static void EnsureCardPreview(GameObject go)
+    private static void EnsureCardPreview(GameObject go, int cardId = -1)
     {
         if (go == null) return;
         var hover = go.GetComponent<HoverableCard>();
@@ -3852,6 +3978,7 @@ public class GameController : MonoBehaviour
             hover = go.AddComponent<HoverableCard>();
         hover.previewOnly = true;
         hover.HoverPaused = false;
+        if (cardId >= 0) hover.CardId = cardId;
     }
 
     private void RefreshChoicePanelChildSorting()
@@ -4231,21 +4358,40 @@ public class GameController : MonoBehaviour
         GameObject tempCard = Instantiate(_handCardPrefab, canvasTr);
         tempCard.transform.localScale = Vector3.one * 1.0f;
         ApplyCardSprite(tempCard, cardId);
-        tempCard.transform.position = _drawPileArea.position;
+        StripAnimCardComponents(tempCard);
 
-        Vector3 fromPos = _drawPileArea.position;
-        Vector3 toPos = _handCardContainer.position;
+        var tempCardRT = tempCard.GetComponent<RectTransform>();
+        Camera cam = rootCanvas != null ? rootCanvas.worldCamera : null;
+        RectTransform rootRT = canvasTr as RectTransform;
+
+        Vector2 fromLocal = Vector2.zero;
+        Vector2 toLocal = Vector2.zero;
+        if (cam != null && rootRT != null)
+        {
+            Vector2 fromScreen = RectTransformUtility.WorldToScreenPoint(cam, _drawPileArea.position);
+            Vector2 toScreen = RectTransformUtility.WorldToScreenPoint(cam, _handCardContainer.position);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, fromScreen, cam, out fromLocal);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, toScreen, cam, out toLocal);
+        }
+
+        if (tempCardRT != null)
+        {
+            tempCardRT.anchoredPosition = fromLocal;
+        }
+
         float duration = 0.35f;
         float elapsed = 0f;
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
-            tempCard.transform.position = Vector3.Lerp(fromPos, toPos, t);
+            Vector2 newPos = Vector2.Lerp(fromLocal, toLocal, t);
             float arc = Mathf.Sin(t * Mathf.PI) * 162f;
-            Vector3 pos = tempCard.transform.position;
-            pos.y += arc;
-            tempCard.transform.position = pos;
+            newPos.y += arc;
+            if (tempCardRT != null)
+            {
+                tempCardRT.anchoredPosition = newPos;
+            }
             float scale = Mathf.Lerp(1.0f, 1.5f, t);
             tempCard.transform.localScale = Vector3.one * scale;
             yield return null;
@@ -4270,16 +4416,28 @@ public class GameController : MonoBehaviour
 
         GameObject tempCard = Instantiate(_opponentCardBackPrefab, canvasTr);
         tempCard.transform.localScale = Vector3.one * 1.0f;
-        var hover = tempCard.GetComponent<HoverableCard>();
-        if (hover != null) Destroy(hover);
-        var floating = tempCard.GetComponent<FloatingCard>();
-        if (floating != null) Destroy(floating);
+        StripAnimCardComponents(tempCard);
         foreach (var txt in tempCard.GetComponentsInChildren<TMP_Text>())
             txt.gameObject.SetActive(false);
-        tempCard.transform.position = _drawPileArea.position;
 
-        Vector3 fromPos = _drawPileArea.position;
-        Vector3 toPos = _opponentHandContainer.position;
+        var tempCardRT = tempCard.GetComponent<RectTransform>();
+        Camera cam = rootCanvas != null ? rootCanvas.worldCamera : null;
+        RectTransform rootRT = canvasTr as RectTransform;
+
+        Vector2 fromLocal = Vector2.zero;
+        Vector2 toLocal = Vector2.zero;
+        if (cam != null && rootRT != null)
+        {
+            Vector2 fromScreen = RectTransformUtility.WorldToScreenPoint(cam, _drawPileArea.position);
+            Vector2 toScreen = RectTransformUtility.WorldToScreenPoint(cam, _opponentHandContainer.position);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, fromScreen, cam, out fromLocal);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRT, toScreen, cam, out toLocal);
+        }
+
+        if (tempCardRT != null)
+        {
+            tempCardRT.anchoredPosition = fromLocal;
+        }
 
         float duration = 0.35f;
         float elapsed = 0f;
@@ -4287,11 +4445,13 @@ public class GameController : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
-            tempCard.transform.position = Vector3.Lerp(fromPos, toPos, t);
+            Vector2 newPos = Vector2.Lerp(fromLocal, toLocal, t);
             float arc = Mathf.Sin(t * Mathf.PI) * 162f;
-            Vector3 pos = tempCard.transform.position;
-            pos.y += arc;
-            tempCard.transform.position = pos;
+            newPos.y += arc;
+            if (tempCardRT != null)
+            {
+                tempCardRT.anchoredPosition = newPos;
+            }
             float scale = Mathf.Lerp(1.0f, 1.5f, t);
             tempCard.transform.localScale = Vector3.one * scale;
             yield return null;
@@ -4431,6 +4591,7 @@ public class GameController : MonoBehaviour
                             GameObject respondGo = Instantiate(_centerCardPrefab, _myDisplayArea);
                             respondGo.transform.localScale = Vector3.one * 1.35f;
                             StripInteractiveComponents(respondGo);
+                            EnsureCardPreview(respondGo);
                             ApplyCardSprite(respondGo, cardId);
                             respondGo.transform.SetAsLastSibling();
                             EnsureDisplayCardOnTop(respondGo, _myDisplayArea);
@@ -4454,7 +4615,6 @@ public class GameController : MonoBehaviour
     {
         StyleGamePanel(_drawPanel);
         StyleGamePanel(_resolvePanel);
-        StyleGamePanel(_choicePanel);
         StyleGamePanel(_endPanel);
 
         UIHelper.ApplyButtonFeedback(_endTurnButton);
@@ -4679,10 +4839,6 @@ public class GameController : MonoBehaviour
     private void StyleGamePanel(GameObject panel)
     {
         if (panel == null) return;
-
-        var image = panel.GetComponent<Image>();
-        if (image != null)
-            UIStyleConfig.ApplyPanelStyle(image);
 
         UIHelper.GetOrAddCanvasGroup(panel);
     }
@@ -4977,6 +5133,7 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
         var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
 
         var contentRt = _activeCardSelectPanel.ContentRect;
@@ -4990,7 +5147,7 @@ public class GameController : MonoBehaviour
             if (gc != null && gc.level - 1 > _currentState.currentSituation) continue;
 
             var cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
-            EnsureCardPreview(cardGo);
+            EnsureCardPreview(cardGo, cid);
             _projectionSelectCards.Add(cardGo);
 
             var rt = cardGo.GetComponent<RectTransform>();
@@ -5042,6 +5199,7 @@ public class GameController : MonoBehaviour
             _resolvePanel.SetActive(false);
 
         _client?.SendProjectionSelect(discardIndex);
+        CleanupRevealScrollView();
         ClearProjectionSelectCards();
     }
 
@@ -5094,6 +5252,7 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
         var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
 
         for (int i = 0; i < cardIds.Count; i++)
@@ -5103,7 +5262,7 @@ public class GameController : MonoBehaviour
 
             int capturedIndex = i;
             var cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
-            EnsureCardPreview(cardGo);
+            EnsureCardPreview(cardGo, cid);
             _divinationSelectCards.Add(cardGo);
 
             var rt = cardGo.GetComponent<RectTransform>();
@@ -5220,6 +5379,7 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
         var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
 
         for (int i = 0; i < cardIds.Count; i++)
@@ -5229,7 +5389,7 @@ public class GameController : MonoBehaviour
             int capturedIndex = i;
 
             var cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
-            EnsureCardPreview(cardGo);
+            EnsureCardPreview(cardGo, cid);
             _deckSelectCardObjects.Add(cardGo);
 
             var rt = cardGo.GetComponent<RectTransform>();
@@ -5329,14 +5489,6 @@ public class GameController : MonoBehaviour
         if (_choicePanel == null || _handCardPrefab == null) return;
         if (_cardSelectionPanelPrefab == null) return;
 
-        if (_resolvePanel != null && !_resolvePanel.activeSelf)
-            _resolvePanel.SetActive(true);
-
-        if (_resolveCardNameText != null)
-            _resolveCardNameText.text = "础-阵风";
-        if (_resolveDetailText != null)
-            _resolveDetailText.text = "选择弃置对手一张手牌";
-
         CleanupRevealScrollView();
         if (_choiceOptionsContainer != null)
         {
@@ -5349,14 +5501,39 @@ public class GameController : MonoBehaviour
             rootCanvas = _handCardContainer.GetComponentInParent<Canvas>()?.rootCanvas;
 
         var panelGo = Instantiate(_cardSelectionPanelPrefab, rootCanvas != null ? (Transform)rootCanvas.transform : _choicePanel.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         _activeCardSelectPanel = panelGo.GetComponent<CardSelectionPanel>();
 
+        var opp = _currentState?.GetOpponent(_myPlayerId);
+        var revealedSet = new HashSet<int>();
+        if (opp != null && opp.revealedCardIds != null)
+        {
+            foreach (int rid in opp.revealedCardIds)
+                revealedSet.Add(rid);
+        }
+
+        bool useCardBack = _opponentCardBackPrefab != null;
         for (int i = 0; i < cardIds.Count; i++)
         {
             int cid = cardIds[i];
             int capturedIndex = i;
-            var cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
-            EnsureCardPreview(cardGo);
+            bool isRevealed = revealedSet.Contains(cid);
+            GameObject cardGo;
+            if (isRevealed || !useCardBack)
+            {
+                cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
+                EnsureCardPreview(cardGo, cid);
+                var faceImg = cardGo.GetComponent<Image>();
+                if (faceImg != null)
+                {
+                    var sprite = GetCardSprite(cid);
+                    if (sprite != null) faceImg.sprite = sprite;
+                }
+            }
+            else
+            {
+                cardGo = _activeCardSelectPanel.AddCard(_opponentCardBackPrefab);
+            }
             _opponentHandSelectCards.Add(cardGo);
 
             var rt = cardGo.GetComponent<RectTransform>();
@@ -5373,13 +5550,6 @@ public class GameController : MonoBehaviour
             layoutElement.preferredWidth = 180;
             layoutElement.preferredHeight = 252;
 
-            var img = cardGo.GetComponent<Image>();
-            if (img != null)
-            {
-                var sprite = GetCardSprite(cid);
-                if (sprite != null) img.sprite = sprite;
-            }
-
             var btn = cardGo.GetComponent<Button>();
             if (btn == null) btn = cardGo.AddComponent<Button>();
             btn.onClick.RemoveAllListeners();
@@ -5391,16 +5561,7 @@ public class GameController : MonoBehaviour
     {
         if (!_opponentHandSelectActive) return;
         _opponentHandSelectChosen = index;
-
-        for (int i = 0; i < _opponentHandSelectCards.Count; i++)
-        {
-            var cardGo = _opponentHandSelectCards[i];
-            if (cardGo == null) continue;
-            var img = cardGo.GetComponent<Image>();
-            if (img != null)
-                img.color = (i == index)
-                    ? new Color(0.6f, 1f, 0.6f, 1f) : Color.white;
-        }
+        OnOpponentHandSelectConfirm();
     }
 
     private void OnOpponentHandSelectConfirm()
@@ -5417,6 +5578,7 @@ public class GameController : MonoBehaviour
             _confirmButton.gameObject.SetActive(false);
 
         _client?.SendOpponentHandSelect(_opponentHandSelectChosen);
+        CleanupRevealScrollView();
         ClearOpponentHandSelectCards();
     }
 
@@ -5522,7 +5684,7 @@ public class GameController : MonoBehaviour
     {
     }
 
-    private void OnCardPreviewShow(Sprite sprite)
+    private void OnCardPreviewShow(Sprite sprite, int cardId)
     {
         if (_cardPreviewImage == null)
         {
@@ -5549,7 +5711,15 @@ public class GameController : MonoBehaviour
         if (_cardPreviewImage.GetComponent<UnityEngine.UI.GraphicRaycaster>() != null)
             _cardPreviewImage.GetComponent<UnityEngine.UI.GraphicRaycaster>().enabled = false;
 
+        UIHelper.EnsureRenderTextureRaycaster(previewCanvas);
+
         _cardPreviewImage.gameObject.SetActive(true);
+
+        ClearKeywordInstances();
+        if (cardId >= 0)
+            SpawnKeywordPrefabs(cardId);
+        if (_keywordContainer != null)
+            _keywordContainer.gameObject.SetActive(_keywordInstances.Count > 0);
     }
 
     private void OnCardPreviewHide()
@@ -5560,6 +5730,54 @@ public class GameController : MonoBehaviour
         {
             _cardPreviewImage.transform.SetParent(_previewOriginalParent, false);
             _previewOriginalParent = null;
+        }
+        ClearKeywordInstances();
+        if (_keywordContainer != null)
+            _keywordContainer.gameObject.SetActive(false);
+    }
+
+    private void ClearKeywordInstances()
+    {
+        foreach (var go in _keywordInstances)
+        {
+            if (go != null) Destroy(go);
+        }
+        _keywordInstances.Clear();
+    }
+
+    private void SpawnKeywordPrefabs(int cardId)
+    {
+        var card = CardLibrary.GetCardById(cardId);
+        if (card == null || _keywordContainer == null) return;
+
+        var keywords = new List<(GameObject prefab, int order)>();
+
+        if ((card.keyword & CardKeyword.Instant) != 0 && _instantPrefab != null)
+            keywords.Add((_instantPrefab, 0));
+        if ((card.keyword & CardKeyword.Cancel) != 0 && _cancelPrefab != null)
+            keywords.Add((_cancelPrefab, 1));
+        if ((card.keyword & CardKeyword.Enhance) != 0 && _enhancePrefab != null)
+            keywords.Add((_enhancePrefab, 2));
+        if ((card.keyword & CardKeyword.Response) != 0 && _responsePrefab != null)
+            keywords.Add((_responsePrefab, 3));
+        if ((card.keyword & CardKeyword.Field) != 0 && _fieldPrefab != null)
+            keywords.Add((_fieldPrefab, 4));
+        if ((card.keyword & CardKeyword.Stance) != 0 && _stancePrefab != null)
+            keywords.Add((_stancePrefab, 5));
+        if (CardLibrary.IsPoisonCard(card) && _poisonPrefab != null)
+            keywords.Add((_poisonPrefab, 6));
+        if (CardLibrary.IsShieldCard(card) && _shieldPrefab != null)
+            keywords.Add((_shieldPrefab, 7));
+
+        if (keywords.Count == 0) return;
+
+        keywords.Sort((a, b) => a.order.CompareTo(b.order));
+
+        foreach (var kw in keywords)
+        {
+            var go = Instantiate(kw.prefab, _keywordContainer);
+            go.SetActive(true);
+            _keywordInstances.Add(go);
         }
     }
 
@@ -5658,6 +5876,7 @@ public class GameController : MonoBehaviour
         if (rootCanvas == null) return;
 
         var panelGo = Instantiate(prefab, rootCanvas.transform);
+        EnsurePanelCanvasTop(panelGo, 350);
         var panel = panelGo.GetComponent<CardSelectionPanel>();
         if (panel == null) { Destroy(panelGo); return; }
 
@@ -5670,6 +5889,19 @@ public class GameController : MonoBehaviour
         {
             var go = panel.AddCard(_handCardPrefab);
             if (go == null) continue;
+
+            var rt = go.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.sizeDelta = new Vector2(180, 252);
+                rt.localScale = Vector3.one;
+            }
+            var layoutElement = go.GetComponent<LayoutElement>();
+            if (layoutElement == null) layoutElement = go.AddComponent<LayoutElement>();
+            layoutElement.preferredWidth = 180;
+            layoutElement.preferredHeight = 252;
+            layoutElement.flexibleWidth = 0;
+            layoutElement.flexibleHeight = 0;
 
             var img = go.GetComponent<Image>();
             if (img != null)
@@ -5719,6 +5951,23 @@ public class GameController : MonoBehaviour
     private void ShowExitConfirm()
     {
         Debug.Log("[GameController] ShowExitConfirm called");
+
+        if (_exitConfirmPanel != null)
+        {
+            _exitConfirmPanel.SetActive(true);
+            if (_exitConfirmYesButton != null)
+            {
+                _exitConfirmYesButton.onClick.RemoveAllListeners();
+                _exitConfirmYesButton.onClick.AddListener(() => { _exitConfirmPanel.SetActive(false); ConfirmExit(); });
+            }
+            if (_exitConfirmNoButton != null)
+            {
+                _exitConfirmNoButton.onClick.RemoveAllListeners();
+                _exitConfirmNoButton.onClick.AddListener(() => _exitConfirmPanel.SetActive(false));
+            }
+            return;
+        }
+
         if (_exitConfirmOpen) return;
 
         GameObject prefab = _exitConfirmPrefab;
@@ -6056,6 +6305,8 @@ public class GameController : MonoBehaviour
 
         var raycaster = canvasGo.GetComponent<GraphicRaycaster>();
         raycaster.enabled = false;
+
+        UIHelper.EnsureRenderTextureAdapter(canvas);
 
         _theWorldOverlayCanvas = canvas;
 
@@ -6478,6 +6729,8 @@ public class GameController : MonoBehaviour
         overlayCanvas.sortingOrder = 800;
 
         panelGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+
+        UIHelper.EnsureRenderTextureRaycaster(overlayCanvas);
 
         var panelRt = (RectTransform)panelGo.transform;
         panelRt.anchorMin = new Vector2(0.5f, 0.55f);

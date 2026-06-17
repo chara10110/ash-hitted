@@ -38,6 +38,7 @@ public class ResolveDTO
     public int pendingDiscardCount;
     public bool pendingProjectionSelect;
     public bool pendingDivination;
+    public int divinationPlayerId;
     public List<int> divinationCardIds;
     public int divinationX;
     public bool pendingOpponentHandSelect;

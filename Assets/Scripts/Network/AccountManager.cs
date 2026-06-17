@@ -37,6 +37,18 @@ public class AccountManager
             return false;
         }
 
+        if (!string.IsNullOrWhiteSpace(playerName))
+        {
+            foreach (var existing in _accounts.Values)
+            {
+                if (existing.playerName == playerName)
+                {
+                    error = "昵称已存在";
+                    return false;
+                }
+            }
+        }
+
         var playerAccount = new PlayerAccount(account, password, _nextPlayerId++, playerName);
         _accounts[account] = playerAccount;
         _idToAccount[playerAccount.playerId] = playerAccount;
