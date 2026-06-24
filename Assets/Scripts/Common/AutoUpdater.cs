@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.IO.Compression;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -293,21 +294,92 @@ public class AutoUpdater : MonoBehaviour
     {
         try
         {
-            if (File.Exists(filePath))
+            if (!File.Exists(filePath)) return;
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            if (ext == ".zip")
             {
-#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX
-                System.Diagnostics.Process.Start(filePath);
-                Application.Quit();
-#else
-                InstallUpdate(filePath);
-#endif
+                ExtractAndApplyUpdate(filePath);
+                return;
             }
+            System.Diagnostics.Process.Start(filePath);
+            Application.Quit();
+#elif UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            System.Diagnostics.Process.Start(filePath);
+            Application.Quit();
+#else
+            InstallUpdate(filePath);
+#endif
         }
         catch (Exception e)
         {
             Debug.LogError($"[AutoUpdater] 运行安装程序失败: {e.Message}");
         }
     }
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+    private static void ExtractAndApplyUpdate(string zipPath)
+    {
+        string gameRoot = Path.GetDirectoryName(Application.dataPath);
+        string gameExe = Path.Combine(gameRoot, Application.productName + ".exe");
+        string stagingDir = Path.Combine(Application.persistentDataPath, "updates", "staging");
+
+        Debug.Log($"[AutoUpdater] 正在解压更新包...");
+
+        try
+        {
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, true);
+            ZipFile.ExtractToDirectory(zipPath, stagingDir);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] 解压失败: {e.Message}");
+            return;
+        }
+
+        Debug.Log($"[AutoUpdater] 解压完成，创建安装脚本...");
+
+        string batPath = Path.Combine(Path.GetTempPath(), "b001_update.bat");
+        string batContent =
+            "@echo off\r\n" +
+            "chcp 65001 >nul\r\n" +
+            "echo 正在安装更新...\r\n" +
+            "timeout /t 2 /nobreak >nul\r\n" +
+            $"xcopy /Y /E /Q \"{stagingDir}\\*\" \"{gameRoot}\\\" >nul\r\n" +
+            "if errorlevel 1 (\r\n" +
+            "  echo 安装失败，请手动解压更新包。\r\n" +
+            "  pause\r\n" +
+            "  exit /b 1\r\n" +
+            ")\r\n" +
+            $"rmdir /S /Q \"{stagingDir}\"\r\n" +
+            $"del /F /Q \"{zipPath}\"\r\n" +
+            $"echo 更新完成，正在启动游戏...\r\n" +
+            $"start \"\" \"{gameExe}\"\r\n" +
+            "del \"%~f0\"\r\n";
+
+        File.WriteAllText(batPath, batContent, System.Text.Encoding.UTF8);
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = batPath,
+                UseShellExecute = true,
+                CreateNoWindow = true
+            });
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[AutoUpdater] 启动安装脚本失败: {e.Message}");
+            return;
+        }
+
+        Debug.Log("[AutoUpdater] 安装脚本已启动");
+        Application.Quit();
+    }
+#endif
 }
 
 [Serializable]

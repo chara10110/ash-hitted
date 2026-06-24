@@ -1,0 +1,12 @@
+- [ ] Task 1: _isResolving 守卫正确阻止并行结算
+  - _isResolving 在 HandleResolveSequence 开始时为 true，结束时为 false（无队列时）
+  - HandleResolve 在 _isResolving 为 true 时 info 入队并 return
+  - 队列在 HandleResolveSequence 末尾被检测和处理
+- [ ] Task 2: 淡青色发光效果正播放
+  - AnimateResolveGlow 协程阻塞约 0.25s
+  - 所有 centerCards 的 Image 短暂闪烁淡青色
+  - 动画结束后卡牌恢复原始颜色
+- [ ] Task 3: 中心卡牌溶解仅己方
+  - AnimateAllCenterCards 只对 parent == _myDisplayArea 的卡牌执行溶解
+  - 对手展示区卡牌不被销毁
+  - HandleResolveSequence 和 repeat 路径的调用都已更新

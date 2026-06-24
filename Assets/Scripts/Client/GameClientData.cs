@@ -29,6 +29,8 @@ public class ClientPlayerState
     public List<int> instantActiveCardIds;
     public int stanceCardId;
     public int stanceTurnsRemaining;
+    public int ownTurnsCompleted;
+    public bool lastPlayedWasSpell;
 }
 
 [Serializable]

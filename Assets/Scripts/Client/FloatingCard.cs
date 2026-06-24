@@ -286,6 +286,7 @@ public class FloatingCard : MonoBehaviour
 
     public void SetRespondFlame(bool active)
     {
+        if (active && !gameObject.activeInHierarchy) return;
         if (active)
             CreateBorderGlow();
         else
@@ -294,6 +295,8 @@ public class FloatingCard : MonoBehaviour
 
     public void SetPlayableGlow(bool active, Color? glowColor = null)
     {
+        if (active && !gameObject.activeInHierarchy) return;
+
         Color targetColor = glowColor ?? new Color(1f, 0.85f, 0.35f, 1f);
 
         if (active)
@@ -661,6 +664,8 @@ public class FloatingCard : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_borderGlowCoroutine != null) { StopCoroutine(_borderGlowCoroutine); _borderGlowCoroutine = null; }
+        if (_playableGlowCoroutine != null) { StopCoroutine(_playableGlowCoroutine); _playableGlowCoroutine = null; }
         SetPlayableGlow(false);
         DestroyBorderGlow();
         if (_shadowGo != null)

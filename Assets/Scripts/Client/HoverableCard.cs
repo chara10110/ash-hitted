@@ -22,6 +22,28 @@ public class HoverableCard : MonoBehaviour
     [SerializeField] private float _hoverShadowAlpha = 0.6f;
 
     public bool previewOnly;
+    // ===== 坐标系统说明（勿删，曾因此误改导致几乎所有预制体坐标偏移） =====
+    //
+    // 本组件所有坐标比较都在"画布坐标"下进行：
+    //   mousePos = RenderTextureAdapterManager.GetMousePosition()
+    //     → 内部调用 ScreenToCanvasPoint(Input.mousePosition)
+    //     → 将屏幕像素坐标转换为 Canvas 的 referenceResolution 坐标系
+    //
+    // GetFixedAreaScreenRect() 输出的 Rect 也必须在同一坐标系下：
+    //   - 非 previewOnly 路径：通过 lossyScale 计算尺寸，已与画布坐标对齐
+    //   - previewOnly 路径：GetWorldCorners→WorldToScreenPoint 得到屏幕坐标，
+    //     对于主 Canvas (ScreenSpace-Overlay) 世界坐标=屏幕坐标=画布坐标，映射一致
+    //
+    // 错误尝试：曾将 previewOnly 的 mousePos 改为 Input.mousePosition（屏幕坐标），
+    // 导致 GetFixedAreaScreenRect 返回的画布坐标与屏幕坐标不匹配，
+    // 场地卡、架势卡等所有非手牌区预制体的悬浮检测全部偏移。
+    // 根本原因是嵌套 Canvas 与非嵌套 Canvas 的映射不同，不能混用坐标系。
+    //
+    // previewOnly 悬浮不生效时的排查顺序：
+    //   1. 检查 CardId 是否被正确设置（GameController.UpdateFieldCardImage / ApplyStanceImage）
+    //   2. 检查 HoverableCard 组件是否挂载且 enabled
+    //   3. 不要修改本文件的坐标逻辑
+    // ====================================================================
 
     public bool HoverPaused { get; set; }
 
@@ -148,14 +170,6 @@ public class HoverableCard : MonoBehaviour
         if (!_loggedOnce)
         {
             _loggedOnce = true;
-            Canvas cv = GetComponentInParent<Canvas>();
-            Camera cvCam = (cv != null && cv.renderMode != RenderMode.ScreenSpaceOverlay) ? cv.worldCamera : null;
-            RectTransform prt = _rectTransform.parent as RectTransform;
-            Vector3 wp = prt != null ? prt.TransformPoint(_fixedPosition) : _rectTransform.position;
-            Debug.Log($"[HoverInit] name={name} fixedPos={_fixedPosition} worldPos={wp} screenCenter=({_cachedFixedArea.center.x:F0},{_cachedFixedArea.center.y:F0}) " +
-                $"rect=({_cachedFixedArea.xMin:F0},{_cachedFixedArea.yMin:F0},{_cachedFixedArea.xMax:F0},{_cachedFixedArea.yMax:F0}) " +
-                $"canvas={cv?.name} renderMode={cv?.renderMode} cam={cvCam?.name} " +
-                $"mouseNow={RenderTextureAdapterManager.GetMousePosition()} scale={_rectTransform.lossyScale} fixedSize={_fixedAreaSize}");
         }
 
         bool mouseInside = _cachedFixedArea.Contains(mousePos);
@@ -163,8 +177,6 @@ public class HoverableCard : MonoBehaviour
 
         if (mouseInside && !_isHovered)
         {
-            Debug.Log($"[Hover] name={name} mousePos={mousePos} screenCenter=({_cachedFixedArea.center.x:F0},{_cachedFixedArea.center.y:F0}) rect={_cachedFixedArea} blocked={blocked} " +
-                $"fixedPos={_fixedPosition} pos={_rectTransform.position} anchored={_rectTransform.anchoredPosition} parent={transform.parent?.name}");
         }
 
         if (mouseInside && !blocked && !_isHovered)
@@ -437,7 +449,11 @@ public class HoverableCard : MonoBehaviour
     private void OnDisable()
     {
         _isHovered = false;
-        _previewShown = false;
+        if (_previewShown)
+        {
+            _previewShown = false;
+            OnPreviewHide?.Invoke();
+        }
         _previewTimer = -1f;
         HoverPaused = false;
         if (_hoverCoroutine != null)

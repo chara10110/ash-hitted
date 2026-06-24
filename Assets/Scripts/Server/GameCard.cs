@@ -66,7 +66,7 @@ public class GameCard
     public string cancelCondition;
     public bool mustPlayFirst;
     public bool mustPlayLast;
-    public bool responseNullifies = true;
+    public bool responseNullifies = false;
     public bool responseOnly;
     public int level = 1;
     public List<string> tags;

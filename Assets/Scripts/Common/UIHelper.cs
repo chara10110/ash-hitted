@@ -193,15 +193,6 @@ public static class UIHelper
         layout.spacing = UIStyleConfig.MediumSpacing;
     }
 
-    public static UIButtonFeedback ApplyButtonFeedback(Button button)
-    {
-        if (button == null) return null;
-        var feedback = button.GetComponent<UIButtonFeedback>();
-        if (feedback == null)
-            feedback = button.gameObject.AddComponent<UIButtonFeedback>();
-        return feedback;
-    }
-
     public static void ApplyButtonEdgeHighlight(Button button, RectTransform iconRt = null)
     {
         if (button == null) return;

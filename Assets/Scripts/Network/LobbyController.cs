@@ -43,20 +43,17 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private Toggle _fullscreenToggle;
     [SerializeField] private Button _settingsCloseButton;
     [SerializeField] private Button _exitButton;
-    [SerializeField] private float _expandDuration = 0.25f;
 
     [Header("退出确认")]
     [SerializeField] private GameObject _exitConfirmPanel;
     [SerializeField] private Button _exitConfirmYesButton;
     [SerializeField] private Button _exitConfirmNoButton;
 
-    private float _panelDefaultHeight;
-    private bool _settingsOpen;
-    private Coroutine _settingsCoroutine;
     private float _lastAppliedValue;
     private float _dragStartMouseX;
     private float _dragStartVolume;
     private Coroutine _statusCoroutine;
+    private GameObject _activePopup;
 
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
@@ -70,6 +67,7 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private Button _configSelectButton;
     [SerializeField] private TMP_Text _configSelectButtonLabel;
     [SerializeField] private GameObject _configSelectPanel;
+    [SerializeField] private Button _configSelectCloseButton;
     [SerializeField] private Button _configSlotButton0;
     [SerializeField] private TMP_Text _configSlotLabel0;
     [SerializeField] private Button _configSlotButton1;
@@ -90,6 +88,7 @@ public class LobbyController : MonoBehaviour
     [SerializeField] private GameObject _entryPanel;
     [SerializeField] private Button _entryCreateButton;
     [SerializeField] private Button _entryJoinButton;
+    [SerializeField] private Button _entryAIButton;
 
     [Header("房间内信息")]
     [SerializeField] private TMP_Text _player1IdText;
@@ -210,9 +209,7 @@ public class LobbyController : MonoBehaviour
 
         if (_settingsPanel != null)
         {
-            _panelDefaultHeight = _settingsPanel.sizeDelta.y;
             _settingsPanel.gameObject.SetActive(false);
-            _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
         }
 
         DestroyStaleChildren();
@@ -244,16 +241,7 @@ public class LobbyController : MonoBehaviour
         UIStyleConfig.ApplyTextStyle(_lobbyStatusText);
         if (_roomPlayerListText != null) UIStyleConfig.ApplyTextStyle(_roomPlayerListText, isHeader: true);
 
-        UIHelper.ApplyButtonFeedback(_joinRoomButton);
-        UIHelper.ApplyButtonFeedback(_createRoomButton);
-        UIHelper.ApplyButtonFeedback(_spectateButton);
-        UIHelper.ApplyButtonFeedback(_startGameButton);
-        foreach (var btn in _leaveLobbyButtons)
-            UIHelper.ApplyButtonFeedback(btn);
-        UIHelper.ApplyButtonFeedback(_leaveRoomButton);
-        UIHelper.ApplyButtonFeedback(_readyButton);
-        UIHelper.ApplyButtonFeedback(_entryCreateButton);
-        UIHelper.ApplyButtonFeedback(_entryJoinButton);
+
     }
 
 
@@ -360,7 +348,6 @@ public class LobbyController : MonoBehaviour
     private void OnDisable()
     {
         if (_statusCoroutine != null) { StopCoroutine(_statusCoroutine); _statusCoroutine = null; }
-        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
         StopPanelSlide();
         if (_client != null)
         {
@@ -404,6 +391,11 @@ public class LobbyController : MonoBehaviour
             _entryJoinButton.onClick.RemoveAllListeners();
             _entryJoinButton.onClick.AddListener(OnEntryJoinClick);
         }
+        if (_entryAIButton != null)
+        {
+            _entryAIButton.onClick.RemoveAllListeners();
+            _entryAIButton.onClick.AddListener(OnEntryAIClick);
+        }
         if (_joinRoomButton != null)
         {
             _joinRoomButton.onClick.RemoveAllListeners();
@@ -445,6 +437,11 @@ public class LobbyController : MonoBehaviour
         {
             _configSelectButton.onClick.RemoveAllListeners();
             _configSelectButton.onClick.AddListener(OnConfigSelectClick);
+        }
+        if (_configSelectCloseButton != null)
+        {
+            _configSelectCloseButton.onClick.RemoveAllListeners();
+            _configSelectCloseButton.onClick.AddListener(CloseConfigSelectPanel);
         }
 
         BindConfigSlotButton(_configSlotButton0, 0);
@@ -525,6 +522,13 @@ public class LobbyController : MonoBehaviour
     {
         StopPanelSlide();
         _panelSlideCoroutine = StartCoroutine(SlideEntryToOutPanel());
+    }
+
+    private void OnEntryAIClick()
+    {
+        if (_client == null) return;
+        _client.SendAIGameStart();
+        if (_entryPanel != null) _entryPanel.SetActive(false);
     }
 
     private IEnumerator SlideEntryToInPanel()
@@ -630,10 +634,9 @@ public class LobbyController : MonoBehaviour
 
         if (mainPage != null)
         {
+            mainPage.gameObject.SetActive(true);
             var cg = UIHelper.GetOrAddCanvasGroup(mainPage.gameObject);
             cg.alpha = 0f;
-            var canvas = mainPage.GetComponentInChildren<Canvas>(true);
-            if (canvas != null) canvas.gameObject.SetActive(true);
             mainPage.StartCoroutine(UIAnimationHelper.FadePageIn(mainPage.gameObject));
         }
         gameObject.SetActive(false);
@@ -649,37 +652,54 @@ public class LobbyController : MonoBehaviour
 
     private void ToggleSettings()
     {
-        _settingsOpen = !_settingsOpen;
-
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
-
-        if (_settingsOpen)
-        {
-            _settingsPanel.gameObject.SetActive(true);
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
-        }
+        if (_activePopup == _settingsPanel.gameObject)
+            HidePopup(_settingsPanel.gameObject);
         else
-        {
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-            {
-                _settingsPanel.gameObject.SetActive(false);
-            }));
-        }
+            ShowPopup(_settingsPanel.gameObject);
     }
 
     private void CloseSettings()
     {
-        if (!_settingsOpen) return;
-        _settingsOpen = false;
+        if (_activePopup != _settingsPanel.gameObject) return;
+        HidePopup(_settingsPanel.gameObject);
+    }
 
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
+    private void ShowPopup(GameObject popup)
+    {
+        if (popup == null) return;
+        if (_activePopup != null && _activePopup != popup)
+            HidePopup(_activePopup);
+        _activePopup = popup;
 
-        _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-        {
-            _settingsPanel.gameObject.SetActive(false);
-        }));
+        popup.transform.SetAsLastSibling();
+        StartCoroutine(ShowPopupAnimated(popup));
+    }
+
+    private void HidePopup(GameObject popup)
+    {
+        if (popup == null) return;
+        if (_activePopup == popup) _activePopup = null;
+        StartCoroutine(HidePopupAnimated(popup));
+    }
+
+    private IEnumerator ShowPopupAnimated(GameObject popup)
+    {
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopIn(rt, 0.25f);
+        else
+            yield return UIAnimationHelper.FadeInPanel(popup);
+    }
+
+    private IEnumerator HidePopupAnimated(GameObject popup)
+    {
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopOut(rt, 0.2f);
+        else
+            yield return UIAnimationHelper.FadeOutPanel(popup);
     }
 
     private void BindSettingsToggles()
@@ -1003,9 +1023,6 @@ public class LobbyController : MonoBehaviour
 
         if (gc != null)
         {
-            var canvas = GetComponentInChildren<Canvas>();
-            if (canvas != null) canvas.gameObject.SetActive(false);
-
             gc.gameObject.SetActive(true);
             gameObject.SetActive(false);
 
@@ -1026,9 +1043,6 @@ public class LobbyController : MonoBehaviour
 
         if (gc != null)
         {
-            var canvas = GetComponentInChildren<Canvas>();
-            if (canvas != null) canvas.gameObject.SetActive(false);
-
             gc.gameObject.SetActive(true);
             gc.HandleGameStart(state);
             gameObject.SetActive(false);
@@ -1123,6 +1137,12 @@ public class LobbyController : MonoBehaviour
             RefreshConfigSlotLabels();
     }
 
+    private void CloseConfigSelectPanel()
+    {
+        if (_configSelectPanel != null)
+            _configSelectPanel.SetActive(false);
+    }
+
     private void OnConfigSlotSelect(int slotIndex)
     {
         var configs = _client?.IronConfigs;
@@ -1165,7 +1185,7 @@ public class LobbyController : MonoBehaviour
 
         if (_configSelectButtonLabel != null)
             _configSelectButtonLabel.text = hasConfig
-                ? $"当前配置: {displayName}"
+                ? $"当前配置\n{displayName}"
                 : "选择配置";
 
         UpdateAvatarDisplay();
@@ -1216,7 +1236,7 @@ public class LobbyController : MonoBehaviour
         if (hasConfig)
         {
             var def = CharacterLibrary.GetCharacter(config.characterId);
-            label.text = $"栏位 {index + 1}: {def?.characterName ?? config.characterId}";
+            label.text = $"栏位 {index + 1}\n{def?.characterName ?? config.characterId}";
         }
         else
         {
@@ -1331,11 +1351,11 @@ public class LobbyController : MonoBehaviour
         if (_inRoomPanel != null) _inRoomPanel.SetActive(true);
 
         _outPanelRt.anchoredPosition = Vector2.zero;
-        _inPanelRt.anchoredPosition = new Vector2(slideDist, 0f);
+        _inPanelRt.anchoredPosition = new Vector2(-slideDist, 0f);
 
         Vector2 outStart = Vector2.zero;
         Vector2 outEnd = new Vector2(slideDist, 0f);
-        Vector2 inStart = new Vector2(slideDist, 0f);
+        Vector2 inStart = new Vector2(-slideDist, 0f);
         Vector2 inEnd = Vector2.zero;
 
         float elapsed = 0f;
@@ -1369,7 +1389,7 @@ public class LobbyController : MonoBehaviour
         _outPanelRt.anchoredPosition = new Vector2(-slideDist, 0f);
 
         Vector2 inStart = Vector2.zero;
-        Vector2 inEnd = new Vector2(-slideDist, 0f);
+        Vector2 inEnd = new Vector2(slideDist, 0f);
         Vector2 outStart = new Vector2(-slideDist, 0f);
         Vector2 outEnd = Vector2.zero;
 

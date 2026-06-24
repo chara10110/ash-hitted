@@ -26,6 +26,7 @@ public class BuffPanel : MonoBehaviour
     private GameObject _tooltipPanel;
     private TMP_Text _tooltipText;
     private RectTransform _tooltipRect;
+    private Coroutine _buffAnimCoroutine;
 
     private class BuffSlot
     {
@@ -43,6 +44,11 @@ public class BuffPanel : MonoBehaviour
 
         if (_viewMoreButton != null)
             _viewMoreButton.onClick.AddListener(() => OnViewMoreClicked?.Invoke(_allBuffs));
+    }
+
+    private void OnDisable()
+    {
+        if (_buffAnimCoroutine != null) { StopCoroutine(_buffAnimCoroutine); _buffAnimCoroutine = null; }
     }
 
     public void InitTooltip(GameObject tooltipPanel, TMP_Text tooltipText, RectTransform tooltipRect)
@@ -95,7 +101,8 @@ public class BuffPanel : MonoBehaviour
         if (oldCount == 0)
         {
             ClearAllSlots();
-            StartCoroutine(AnimateNewBuffAdded());
+            StopBuffAnimCoroutine();
+            _buffAnimCoroutine = StartCoroutine(AnimateNewBuffAdded());
             return;
         }
 
@@ -103,7 +110,8 @@ public class BuffPanel : MonoBehaviour
 
         if (firstBuffChanged)
         {
-            StartCoroutine(AnimateNewBuffAdded());
+            StopBuffAnimCoroutine();
+            _buffAnimCoroutine = StartCoroutine(AnimateNewBuffAdded());
         }
         else
         {
@@ -116,6 +124,11 @@ public class BuffPanel : MonoBehaviour
     public List<PlayerBuff> GetAllBuffs()
     {
         return new List<PlayerBuff>(_allBuffs);
+    }
+
+    private void StopBuffAnimCoroutine()
+    {
+        if (_buffAnimCoroutine != null) { StopCoroutine(_buffAnimCoroutine); _buffAnimCoroutine = null; }
     }
 
     private IEnumerator AnimateNewBuffAdded()

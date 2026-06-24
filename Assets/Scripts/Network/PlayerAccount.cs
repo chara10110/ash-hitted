@@ -10,6 +10,7 @@ public class PlayerAccount
     public string playerName;
     public List<IronConfig> ironConfigs;
     public int lastSelectedConfigIndex;
+    public bool hasCompletedTutorial;
 
     public PlayerAccount(string account, string password, int playerId, string playerName = null)
     {

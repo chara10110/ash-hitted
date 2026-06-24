@@ -23,6 +23,11 @@ public class MainPageController : MonoBehaviour
     [SerializeField] private Button _enterIronButton;
     [SerializeField] private RectTransform _enterIronIcon;
 
+    [Header("教学模式")]
+    [SerializeField] private Button _tutorialButton;
+    [SerializeField] private TutorialController _tutorialController;
+    [SerializeField] private GameObject _gamePage;
+
     [Header("图鉴页面")]
     [SerializeField] private Button _codexButton;
     [SerializeField] private RectTransform _codexIcon;
@@ -38,19 +43,22 @@ public class MainPageController : MonoBehaviour
     [SerializeField] private Toggle _fullscreenToggle;
     [SerializeField] private Button _settingsCloseButton;
     [SerializeField] private Button _exitButton;
-    [SerializeField] private float _expandDuration = 0.25f;
 
     [Header("退出确认")]
     [SerializeField] private GameObject _exitConfirmPanel;
     [SerializeField] private Button _exitConfirmYesButton;
     [SerializeField] private Button _exitConfirmNoButton;
 
-    private float _panelDefaultHeight;
-    private bool _settingsOpen;
-    private Coroutine _settingsCoroutine;
     private float _lastAppliedValue;
     private float _dragStartMouseX;
     private float _dragStartVolume;
+    private GameObject _activePopup;
+    private Coroutine _tutorialPulseCoroutine;
+
+    [Header("教学弹窗")]
+    [SerializeField] private GameObject _tutorialPromptPanel;
+    [SerializeField] private Button _tutorialStartBtn;
+    [SerializeField] private Button _tutorialSkipBtn;
 
     [Header("过渡页面")]
     [SerializeField] private TransitionOverlay _transitionOverlay;
@@ -107,15 +115,15 @@ public class MainPageController : MonoBehaviour
         if (_client == null)
             _client = FindObjectOfType<Client>();
         if (_client != null)
+        {
             s_client = _client;
+        }
 
         UpdateNicknameDisplay();
 
         if (_settingsPanel != null)
         {
-            _panelDefaultHeight = _settingsPanel.sizeDelta.y;
             _settingsPanel.gameObject.SetActive(false);
-            _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
         }
 
         EnsureBackgroundLighting();
@@ -127,20 +135,16 @@ public class MainPageController : MonoBehaviour
 
         StartCoroutine(PreWarmButtonGlowsCoroutine());
         StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
+
+        CheckNewUserTutorial();
     }
 
     private void ApplyStyles()
     {
-        UIHelper.ApplyButtonFeedback(_enterLobbyButton);
-        UIHelper.ApplyButtonFeedback(_backButton);
-        UIHelper.ApplyButtonFeedback(_codexButton);
-        UIHelper.ApplyButtonFeedback(_enterIronButton);
-
         UIHelper.ApplyButtonEdgeHighlight(_enterLobbyButton, _enterLobbyIcon);
         UIHelper.ApplyButtonEdgeHighlight(_backButton, _backIcon);
         UIHelper.ApplyButtonEdgeHighlight(_codexButton, _codexIcon);
         UIHelper.ApplyButtonEdgeHighlight(_enterIronButton, _enterIronIcon);
-
     }
 
     private void EnsureBackgroundLighting()
@@ -228,7 +232,9 @@ public class MainPageController : MonoBehaviour
     private void OnDisable()
     {
         IsReady = false;
-        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
+
+        if (_tutorialPulseCoroutine != null) { StopCoroutine(_tutorialPulseCoroutine); _tutorialPulseCoroutine = null; }
+        if (_tutorialPromptPanel != null) _tutorialPromptPanel.SetActive(false);
     }
 
     private void Reset()
@@ -282,6 +288,11 @@ public class MainPageController : MonoBehaviour
             _enterIronButton.onClick.RemoveAllListeners();
             _enterIronButton.onClick.AddListener(OnEnterIronClick);
         }
+        if (_tutorialButton != null)
+        {
+            _tutorialButton.onClick.RemoveAllListeners();
+            _tutorialButton.onClick.AddListener(OnTutorialClick);
+        }
     }
 
     private void OnEnterLobbyClick()
@@ -304,8 +315,7 @@ public class MainPageController : MonoBehaviour
         {
             AudioManager.PlayLobbyEnterSFX();
             LobbyController.SetSharedClient(_client);
-            var canvas = GetComponentInChildren<Canvas>();
-            if (canvas != null) canvas.gameObject.SetActive(false);
+            gameObject.SetActive(false);
             _lobbyPage.SetActive(true);
         }
         else
@@ -344,13 +354,125 @@ public class MainPageController : MonoBehaviour
                     clientField.SetValue(ironCtrl, _client);
             }
 
-            var canvas = GetComponentInChildren<Canvas>();
-            if (canvas != null) canvas.gameObject.SetActive(false);
+            gameObject.SetActive(false);
             _ironPage.SetActive(true);
         }
         else
         {
             Debug.LogError("[MainPage] _ironPage 未赋值! 请在 Inspector 中将配置页面拖入 MainPageController 的 Iron Page 字段");
+        }
+    }
+
+    private void OnTutorialClick()
+    {
+        DismissTutorialPrompt();
+        if (_client == null) return;
+        TransitionToGamePage();
+        if (_tutorialController != null)
+            _tutorialController.BeginTutorial(_client);
+        _client.SendTutorialStart(1);
+    }
+
+    private GameController FindGameController()
+    {
+        var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>(true) : null;
+        if (gc == null) gc = FindObjectOfType<GameController>(true);
+        return gc;
+    }
+
+    private void TransitionToGamePage()
+    {
+        var gc = FindGameController();
+        if (gc != null)
+        {
+            gc.gameObject.SetActive(true);
+        }
+        gameObject.SetActive(false);
+    }
+
+    private void CheckNewUserTutorial()
+    {
+        if (_client == null || _client.HasCompletedTutorial) return;
+        _tutorialPulseCoroutine = StartCoroutine(TutorialPulseCoroutine());
+        ShowTutorialPrompt();
+    }
+
+    private void ShowTutorialPrompt()
+    {
+        if (_tutorialPromptPanel == null) return;
+
+        _tutorialPromptPanel.SetActive(true);
+
+        if (_tutorialStartBtn != null)
+        {
+            _tutorialStartBtn.onClick.RemoveAllListeners();
+            _tutorialStartBtn.onClick.AddListener(() => OnTutorialClick());
+        }
+        if (_tutorialSkipBtn != null)
+        {
+            _tutorialSkipBtn.onClick.RemoveAllListeners();
+            _tutorialSkipBtn.onClick.AddListener(() =>
+            {
+                if (_client != null) _client.SendTutorialComplete();
+                DismissTutorialPrompt();
+            });
+        }
+
+        var cg = _tutorialPromptPanel.GetComponent<CanvasGroup>();
+        if (cg == null) cg = _tutorialPromptPanel.AddComponent<CanvasGroup>();
+        cg.alpha = 0f;
+        StartCoroutine(UIAnimationHelper.FadeIn(cg, 0.3f));
+    }
+
+    private void DismissTutorialPrompt()
+    {
+        if (_tutorialPulseCoroutine != null) { StopCoroutine(_tutorialPulseCoroutine); _tutorialPulseCoroutine = null; }
+        if (_tutorialButton != null)
+        {
+            var rt = _tutorialButton.GetComponent<RectTransform>();
+            if (rt != null) rt.localScale = Vector3.one;
+            var cg = _tutorialButton.GetComponent<CanvasGroup>();
+            if (cg != null) cg.alpha = 1f;
+        }
+        if (_tutorialPromptPanel != null)
+        {
+            var cg = _tutorialPromptPanel.GetComponent<CanvasGroup>();
+            if (cg != null)
+                StartCoroutine(FadeOutAndHide(_tutorialPromptPanel, cg));
+            else
+                _tutorialPromptPanel.SetActive(false);
+        }
+    }
+
+    private IEnumerator FadeOutAndHide(GameObject go, CanvasGroup cg)
+    {
+        float elapsed = 0f;
+        float duration = 0.25f;
+        while (elapsed < duration)
+        {
+            if (go == null) yield break;
+            elapsed += Time.deltaTime;
+            cg.alpha = Mathf.Lerp(1f, 0f, elapsed / duration);
+            yield return null;
+        }
+        if (go != null) go.SetActive(false);
+    }
+
+    private IEnumerator TutorialPulseCoroutine()
+    {
+        if (_tutorialButton == null) yield break;
+        var rt = _tutorialButton.GetComponent<RectTransform>();
+        if (rt == null) yield break;
+
+        float elapsed = 0f;
+        while (true)
+        {
+            if (this == null || _tutorialButton == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = Mathf.Sin(elapsed * 3f) * 0.5f + 0.5f;
+            float scale = Mathf.Lerp(1f, 1.12f, t);
+            rt.localScale = new Vector3(scale, scale, 1f);
+            yield return null;
         }
     }
 
@@ -407,37 +529,54 @@ public class MainPageController : MonoBehaviour
 
     private void ToggleSettings()
     {
-        _settingsOpen = !_settingsOpen;
-
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
-
-        if (_settingsOpen)
-        {
-            _settingsPanel.gameObject.SetActive(true);
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
-        }
+        if (_activePopup == _settingsPanel.gameObject)
+            HidePopup(_settingsPanel.gameObject);
         else
-        {
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-            {
-                _settingsPanel.gameObject.SetActive(false);
-            }));
-        }
+            ShowPopup(_settingsPanel.gameObject);
     }
 
     private void CloseSettings()
     {
-        if (!_settingsOpen) return;
-        _settingsOpen = false;
+        if (_activePopup != _settingsPanel.gameObject) return;
+        HidePopup(_settingsPanel.gameObject);
+    }
 
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
+    private void ShowPopup(GameObject popup)
+    {
+        if (popup == null) return;
+        if (_activePopup != null && _activePopup != popup)
+            HidePopup(_activePopup);
+        _activePopup = popup;
 
-        _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-        {
-            _settingsPanel.gameObject.SetActive(false);
-        }));
+        popup.transform.SetAsLastSibling();
+        StartCoroutine(ShowPopupAnimated(popup));
+    }
+
+    private void HidePopup(GameObject popup)
+    {
+        if (popup == null) return;
+        if (_activePopup == popup) _activePopup = null;
+        StartCoroutine(HidePopupAnimated(popup));
+    }
+
+    private IEnumerator ShowPopupAnimated(GameObject popup)
+    {
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopIn(rt, 0.25f);
+        else
+            yield return UIAnimationHelper.FadeInPanel(popup);
+    }
+
+    private IEnumerator HidePopupAnimated(GameObject popup)
+    {
+        if (popup == null) yield break;
+        var rt = popup.GetComponent<RectTransform>();
+        if (rt != null)
+            yield return UIAnimationHelper.ScalePopOut(rt, 0.2f);
+        else
+            yield return UIAnimationHelper.FadeOutPanel(popup);
     }
 
     private void BindSettingsToggles()

@@ -51,6 +51,8 @@ public class HandCardArranger : MonoBehaviour
         _arrangeCoroutine = StartCoroutine(ArrangeSequence());
     }
 
+    public Coroutine ArrangeCoroutine => _arrangeCoroutine;
+
     public void CancelArrange()
     {
         if (_arrangeCoroutine != null)

@@ -140,6 +140,15 @@ public class AccountManager
 
     public IEnumerable<PlayerAccount> AllAccounts => _accounts.Values;
 
+    public void MarkTutorialComplete(string account)
+    {
+        if (!_accounts.TryGetValue(account, out var pa)) return;
+        if (pa.hasCompletedTutorial) return;
+        pa.hasCompletedTutorial = true;
+        SaveToFile();
+        Debug.Log($"[AccountManager] Tutorial completed: {account}");
+    }
+
     public bool ChangePlayerName(string account, string newName, out string error)
     {
         if (string.IsNullOrWhiteSpace(newName) || newName.Length < 1)

@@ -68,6 +68,13 @@ public class UIBackgroundLighting : MonoBehaviour
 
     public bool TexturesReady { get; private set; }
 
+    private Coroutine _buildCoroutine;
+    private Coroutine _keyBreathCoroutine;
+    private Coroutine _fillBreathCoroutine;
+    private Coroutine _bottomBreathCoroutine;
+    private Coroutine _godRayBreathCoroutine;
+    private Coroutine _skyBreathCoroutine;
+
     private void Awake()
     {
         Debug.Log("[UIBackgroundLighting] Awake - 创建光照层容器");
@@ -76,22 +83,36 @@ public class UIBackgroundLighting : MonoBehaviour
 
     private void Start()
     {
-        StartCoroutine(BuildTexturesCoroutine());
+        _buildCoroutine = StartCoroutine(BuildTexturesCoroutine());
     }
 
     private void OnEnable()
     {
         Debug.Log("[UIBackgroundLighting] OnEnable - 启动呼吸动画");
         if (_keyLayer != null)
-            StartCoroutine(Breathe(_keyLayer, _keyBreathMin, _keyBreathMax, _keyBreathPeriod, 0f));
+            _keyBreathCoroutine = StartCoroutine(Breathe(_keyLayer, _keyBreathMin, _keyBreathMax, _keyBreathPeriod, 0f));
         if (_fillLayer != null)
-            StartCoroutine(Breathe(_fillLayer, _fillBreathMin, _fillBreathMax, _fillBreathPeriod, Mathf.PI * 0.4f));
+            _fillBreathCoroutine = StartCoroutine(Breathe(_fillLayer, _fillBreathMin, _fillBreathMax, _fillBreathPeriod, Mathf.PI * 0.4f));
         if (_bottomLayer != null)
-            StartCoroutine(Breathe(_bottomLayer, _bottomBreathMin, _bottomBreathMax, _bottomBreathPeriod, Mathf.PI * 0.7f));
+            _bottomBreathCoroutine = StartCoroutine(Breathe(_bottomLayer, _bottomBreathMin, _bottomBreathMax, _bottomBreathPeriod, Mathf.PI * 0.7f));
         if (_godRayLayer != null)
-            StartCoroutine(Breathe(_godRayLayer, _godRayBreathMin, _godRayBreathMax, _godRayBreathPeriod, Mathf.PI * 1.1f));
+            _godRayBreathCoroutine = StartCoroutine(Breathe(_godRayLayer, _godRayBreathMin, _godRayBreathMax, _godRayBreathPeriod, Mathf.PI * 1.1f));
         if (_skyLayer != null)
-            StartCoroutine(Breathe(_skyLayer, _skyBreathMin, _skyBreathMax, _skyBreathPeriod, Mathf.PI * 0.2f));
+            _skyBreathCoroutine = StartCoroutine(Breathe(_skyLayer, _skyBreathMin, _skyBreathMax, _skyBreathPeriod, Mathf.PI * 0.2f));
+    }
+
+    private void OnDisable()
+    {
+        StopBreatheCoroutine(ref _keyBreathCoroutine);
+        StopBreatheCoroutine(ref _fillBreathCoroutine);
+        StopBreatheCoroutine(ref _bottomBreathCoroutine);
+        StopBreatheCoroutine(ref _godRayBreathCoroutine);
+        StopBreatheCoroutine(ref _skyBreathCoroutine);
+    }
+
+    private void StopBreatheCoroutine(ref Coroutine cr)
+    {
+        if (cr != null) { StopCoroutine(cr); cr = null; }
     }
 
     private void CreateLayerContainers()

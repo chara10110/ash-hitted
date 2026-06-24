@@ -15,7 +15,14 @@ public class MainThreadDispatcher : MonoBehaviour
     {
         while (_mainThreadActions.TryDequeue(out var action))
         {
-            action?.Invoke();
+            try
+            {
+                action?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
         }
     }
 }

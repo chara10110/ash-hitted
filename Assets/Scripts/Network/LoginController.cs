@@ -17,6 +17,7 @@ public class LoginController : MonoBehaviour
     public event Action OnConnectionReady;
     public event Action<bool, string, string> OnRegisterResult;
     public event Action<bool, string> OnAuthResult;
+    public event Action<string> OnKickedIdle;
 
     private void Awake()
     {
@@ -43,6 +44,7 @@ public class LoginController : MonoBehaviour
         _client.OnDisconnected += HandleDisconnected;
         _client.OnRegisterResult += HandleRegisterResult;
         _client.OnLoginResult += HandleLoginResult;
+        _client.OnKickedIdle += HandleKickedIdle;
     }
 
     private void OnDestroy()
@@ -53,6 +55,7 @@ public class LoginController : MonoBehaviour
             _client.OnDisconnected -= HandleDisconnected;
             _client.OnRegisterResult -= HandleRegisterResult;
             _client.OnLoginResult -= HandleLoginResult;
+            _client.OnKickedIdle -= HandleKickedIdle;
         }
     }
 
@@ -116,6 +119,12 @@ public class LoginController : MonoBehaviour
     private void HandleDisconnected()
     {
         Debug.Log("[Login] 已断开连接");
+    }
+
+    private void HandleKickedIdle(string reason)
+    {
+        Debug.Log($"[Login] 被踢出: {reason}");
+        OnKickedIdle?.Invoke(reason);
     }
 
     public bool IsConnected => _client != null && _client.IsConnected;

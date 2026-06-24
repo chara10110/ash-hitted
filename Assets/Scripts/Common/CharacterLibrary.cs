@@ -150,7 +150,7 @@ public static class CharacterLibrary
                     {
                         new PassiveOption { passiveId = PASSIVE_SU_1A, description = "每阶段你的第一个回合开始时，将一张回溯加入你的手牌" },
                         new PassiveOption { passiveId = PASSIVE_SU_1B, description = "你的回合结束时随机将一张带响应字样的牌加入手牌" },
-                        new PassiveOption { passiveId = PASSIVE_SU_1C, description = "每阶段你的第一个回合开始时，将一张带公示字样的牌加入你的手牌" },
+                        new PassiveOption { passiveId = PASSIVE_SU_1C, description = "每个回合开始时，将一张带公示字样的牌加入你的手牌" },
                     }
                 },
                 new PassiveSlot

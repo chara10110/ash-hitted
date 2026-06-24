@@ -14,6 +14,7 @@ public partial class Server
         public int RoomId { get; private set; }
         public bool HasRoomId { get; private set; }
         public DateTime LastActivityTime { get; private set; }
+        public DateTime LastUserActivityTime { get; private set; }
 
         private readonly TcpClient _tcpClient;
         private NetworkStream _stream;
@@ -34,6 +35,7 @@ public partial class Server
             _stream = tcpClient.GetStream();
             _reader = new NetworkStreamReader(_stream);
             LastActivityTime = DateTime.UtcNow;
+            LastUserActivityTime = DateTime.UtcNow;
         }
 
         public void BindAccount(string accountName, int playerId)
@@ -60,6 +62,16 @@ public partial class Server
         {
             RoomId = 0;
             HasRoomId = false;
+        }
+
+        public void UpdateUserActivity()
+        {
+            LastUserActivityTime = DateTime.UtcNow;
+        }
+
+        public void UpdateLastActivityTime()
+        {
+            LastActivityTime = DateTime.UtcNow;
         }
 
         public void StartReceive()

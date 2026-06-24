@@ -52,6 +52,8 @@ public class ResolveDTO
     public bool pendingDeckSelect;
     public List<int> deckSelectCardIds;
     public int shieldBlocked;
+    public List<int> autoDiscardedCardIds;
+    public bool isResponseResolve;
 }
 
 [Serializable]
@@ -70,4 +72,42 @@ public class OpponentHandSelectData
 public class DeckSelectData
 {
     public int selectedIndex;
+}
+
+[Serializable]
+public class AIGameStartDTO
+{
+    public int difficulty;
+}
+
+[Serializable]
+public class TutorialReadyDTO
+{
+    public int step;
+    public int gameId;
+    public string myPlayerName;
+    public string opponentPlayerName;
+    public string myCharacterId;
+    public string opponentCharacterId;
+    public int initialHp;
+    public int firstPlayerId;
+}
+
+[Serializable]
+public class EffectStepInfo
+{
+    public string effectType;
+    public string stateJson;
+    public int sourcePlayerId;
+    public int targetPlayerId;
+    public int oldHp;
+    public int newHp;
+    public int oldHandCount;
+    public int newHandCount;
+    public int damage;
+    public int heal;
+    public int drawCount;
+    public int cardId;
+    public bool isDead;
+    public bool isDivination;
 }

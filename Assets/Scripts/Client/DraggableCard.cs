@@ -107,11 +107,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
         Camera cam = _rootCanvas.worldCamera;
         var cardCanvas = GetComponent<Canvas>();
-        Debug.Log($"[DragBegin] name={name} pos={_rectTransform.position} anchored={_rectTransform.anchoredPosition} localPos={_rectTransform.localPosition} " +
-            $"hasCanvas={cardCanvas != null} canvasRenderMode={(cardCanvas != null ? cardCanvas.renderMode.ToString() : "N/A")} " +
-            $"rootCanvasRenderMode={_rootCanvas.renderMode} parent={transform.parent?.name}");
         Vector2 cardScreenPos = RectTransformUtility.WorldToScreenPoint(cam, _rectTransform.position);
-        Debug.Log($"[DragBegin] cardScreenPos={cardScreenPos}");
 
         if (_hoverableCard != null)
             _hoverableCard.OnDragBegin();
@@ -181,12 +177,10 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
         transform.SetParent(_rootCanvas.transform, true);
         transform.SetAsLastSibling();
-        Debug.Log($"[DragBegin] afterSetParent anchored={_rectTransform.anchoredPosition} pos={_rectTransform.position}");
 
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, cardScreenPos, cam, out Vector2 correctedLocal))
         {
             _rectTransform.anchoredPosition = correctedLocal;
-            Debug.Log($"[DragBegin] correctedLocal={correctedLocal} finalAnchored={_rectTransform.anchoredPosition}");
         }
 
         if (_canvasGroup != null)
@@ -206,15 +200,12 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             canvasRect, rtPos, _rootCanvas.worldCamera, out Vector2 pointerPos);
         _pointerOffset = _rectTransform.anchoredPosition - pointerPos;
-        Debug.Log($"[DragBegin] pointerPos={pointerPos} pointerOffset={_pointerOffset} finalAnchored={_rectTransform.anchoredPosition}");
 
         _returnCoroutine = StartCoroutine(PickupAnimation(randomRotation, canvasRect, eventData));
     }
 
     private IEnumerator PickupAnimation(float targetRotation, RectTransform canvasRect, PointerEventData eventData)
     {
-        Vector2 startPos = _rectTransform.anchoredPosition;
-        Vector2 targetPos = startPos + new Vector2(0f, _pickupLiftDistance);
         Vector3 startScale = _originalScale;
         Vector3 targetScale = _originalScale * _pickupScaleMultiplier;
 
@@ -228,7 +219,6 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutBack(Mathf.Clamp01(elapsed / _pickupDuration));
 
-            _rectTransform.anchoredPosition = Vector2.Lerp(startPos, targetPos, t);
             transform.localScale = Vector3.Lerp(startScale, targetScale, t);
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, targetRotation, t));
 
@@ -517,7 +507,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     {
         DestroyDragGlow();
         _isReturning = false;
-        if (_returnCoroutine != null)
-            StopCoroutine(_returnCoroutine);
+        if (_returnCoroutine != null) { StopCoroutine(_returnCoroutine); _returnCoroutine = null; }
+        if (_dragGlowCoroutine != null) { StopCoroutine(_dragGlowCoroutine); _dragGlowCoroutine = null; }
     }
 }

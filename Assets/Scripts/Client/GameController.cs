@@ -145,6 +145,12 @@ public class GameController : MonoBehaviour
     [Header("卡牌图片")]
     [SerializeField] private Sprite[] _cardSprites;
 
+    [Header("伤害投射物")]
+    [SerializeField] private Sprite _actionSkillProjectileSprite;
+    [SerializeField] private Sprite _spellProjectileSprite;
+
+    private static Sprite _softCircleSprite;
+
     [Header("弃牌堆")]
     [SerializeField] private Button _thButton;
     [SerializeField] private Button _opthButton;
@@ -235,7 +241,10 @@ public class GameController : MonoBehaviour
     private bool _canRespond;
     private List<int> _respondableHandIndices;
     private bool _playRequestPending;
+    private bool _turnStartAnimating;
+    private bool _pendingPlayCardRequest;
     private bool _lastResolveAttackerIsMe;
+    private bool _opponentCardPlayed;
     private int _pendingPlayHandIndex = -1;
 
     private bool _theWorldActive;
@@ -263,18 +272,25 @@ public class GameController : MonoBehaviour
     private bool _handCardsInitialized;
     private bool _initialDrawAnimating;
     private Coroutine _initialDrawCoroutine;
+    private Coroutine _drawAutoFitCoroutine;
     private List<int> _discardSelectedIndices = new List<int>();
     private int _pendingDiscardCount;
     private Coroutine _discardUIUpdateCoroutine;
     private bool _isChaosPlaying;
+    private bool _isResolving;
+    private bool _responseScenarioActive;
+    private Queue<ResolveSnapshot> _pendingResolveQueue = new Queue<ResolveSnapshot>();
+    private ClientGameState _deferredStateUpdate;
     private Coroutine _showTurnBannerCoroutine;
     private Coroutine _showPhaseBannerCoroutine;
     private Coroutine _shakeScreenCoroutine;
     private Coroutine _opponentDrawAnimCoroutine;
+    private Coroutine _opponentDiscardAnimCoroutine;
     private Coroutine _flyOpponentCardCoroutine;
     private Coroutine _playDiscardAnimCoroutine;
     private Coroutine _myScoreAnimCoroutine;
     private Coroutine _opponentScoreAnimCoroutine;
+    private Coroutine _hideChoiceModalCoroutine;
     private Vector3 _myScoreOriginalScale = Vector3.one;
     private Vector3 _opponentScoreOriginalScale = Vector3.one;
 
@@ -382,6 +398,8 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationChange += HandleSituationChange;
             _client.OnGameSituationDraw += HandleSituationDraw;
             _client.OnGameSituationSelectConfirm += HandleSituationSelectConfirm;
+            _client.OnGameEffectStep += HandleEffectStep;
+            _client.OnGameTurnBanner += HandleTurnBanner;
             _client.OnPlayerLeft += HandlePlayerLeft;
             _client.OnPlayerJoined += HandlePlayerJoinedInGame;
             _client.OnInitialSelectConfirm += HandleInitialSelectConfirm;
@@ -427,8 +445,21 @@ public class GameController : MonoBehaviour
         if (_gamePanelFadeCoroutine != null) { StopCoroutine(_gamePanelFadeCoroutine); _gamePanelFadeCoroutine = null; }
         if (_drawAnimCoroutine != null) { StopCoroutine(_drawAnimCoroutine); _drawAnimCoroutine = null; }
         if (_initialDrawCoroutine != null) { StopCoroutine(_initialDrawCoroutine); _initialDrawCoroutine = null; }
+        if (_drawAutoFitCoroutine != null) { StopCoroutine(_drawAutoFitCoroutine); _drawAutoFitCoroutine = null; }
+        if (_opponentDiscardAnimCoroutine != null) { StopCoroutine(_opponentDiscardAnimCoroutine); _opponentDiscardAnimCoroutine = null; }
         if (_discardUIUpdateCoroutine != null) { StopCoroutine(_discardUIUpdateCoroutine); _discardUIUpdateCoroutine = null; }
         if (_theWorldOverlayCoroutine != null) { StopCoroutine(_theWorldOverlayCoroutine); _theWorldOverlayCoroutine = null; }
+        if (_showTurnBannerCoroutine != null) { StopCoroutine(_showTurnBannerCoroutine); _showTurnBannerCoroutine = null; }
+        if (_showPhaseBannerCoroutine != null) { StopCoroutine(_showPhaseBannerCoroutine); _showPhaseBannerCoroutine = null; }
+        if (_shakeScreenCoroutine != null) { StopCoroutine(_shakeScreenCoroutine); _shakeScreenCoroutine = null; }
+        if (_opponentDrawAnimCoroutine != null) { StopCoroutine(_opponentDrawAnimCoroutine); _opponentDrawAnimCoroutine = null; }
+        if (_flyOpponentCardCoroutine != null) { StopCoroutine(_flyOpponentCardCoroutine); _flyOpponentCardCoroutine = null; }
+        if (_playDiscardAnimCoroutine != null) { StopCoroutine(_playDiscardAnimCoroutine); _playDiscardAnimCoroutine = null; }
+        if (_myScoreAnimCoroutine != null) { StopCoroutine(_myScoreAnimCoroutine); _myScoreAnimCoroutine = null; }
+        if (_opponentScoreAnimCoroutine != null) { StopCoroutine(_opponentScoreAnimCoroutine); _opponentScoreAnimCoroutine = null; }
+        if (_revealedCardsPreviewCoroutine != null) { StopCoroutine(_revealedCardsPreviewCoroutine); _revealedCardsPreviewCoroutine = null; }
+        if (_errorTipCoroutine != null) { StopCoroutine(_errorTipCoroutine); _errorTipCoroutine = null; }
+        if (_centerAnnounceCoroutine != null) { StopCoroutine(_centerAnnounceCoroutine); _centerAnnounceCoroutine = null; }
         if (_theWorldOverlayGo != null) { Destroy(_theWorldOverlayGo); _theWorldOverlayGo = null; _theWorldOverlayCanvas = null; _theWorldOverlayMat = null; }
         _theWorldActive = false;
         if (_client != null)
@@ -450,6 +481,8 @@ public class GameController : MonoBehaviour
             _client.OnGameSituationChange -= HandleSituationChange;
             _client.OnGameSituationDraw -= HandleSituationDraw;
             _client.OnGameSituationSelectConfirm -= HandleSituationSelectConfirm;
+            _client.OnGameEffectStep -= HandleEffectStep;
+            _client.OnGameTurnBanner -= HandleTurnBanner;
             _client.OnPlayerLeft -= HandlePlayerLeft;
             _client.OnPlayerJoined -= HandlePlayerJoinedInGame;
             _client.OnInitialSelectConfirm -= HandleInitialSelectConfirm;
@@ -461,6 +494,9 @@ public class GameController : MonoBehaviour
         HoverableCard.OnPreviewShow -= OnCardPreviewShow;
         HoverableCard.OnPreviewHide -= OnCardPreviewHide;
         _playRequestPending = false;
+        _isResolving = false;
+        _responseScenarioActive = false;
+        _pendingResolveQueue?.Clear();
         _isAnimationLocked = false;
         _myDisplayCache = null;
         _opponentDisplayCache = null;
@@ -685,6 +721,48 @@ public class GameController : MonoBehaviour
         HandleInitialDraw(info);
     }
 
+    public Coroutine PrepareTutorialGamePanel(TutorialReadyDTO info)
+    {
+        if (_client != null)
+            _myPlayerId = _client.PlayerId;
+
+        if (_myNameText != null) _myNameText.text = info.myPlayerName ?? "我";
+        if (_myScoreText != null)
+        {
+            _myScoreText.text = (info.initialHp > 0 ? info.initialHp : 40).ToString();
+            var rt = _myScoreText.GetComponent<RectTransform>();
+            if (rt != null) _myScoreOriginalScale = rt.localScale;
+        }
+        if (_opponentNameText != null) _opponentNameText.text = info.opponentPlayerName ?? "对手";
+        if (_opponentScoreText != null)
+        {
+            _opponentScoreText.text = (info.initialHp > 0 ? info.initialHp : 40).ToString();
+            var rt = _opponentScoreText.GetComponent<RectTransform>();
+            if (rt != null) _opponentScoreOriginalScale = rt.localScale;
+        }
+        if (_opponentCardCountText != null) _opponentCardCountText.text = "0";
+
+        if (_myPortraitImage != null && !string.IsNullOrEmpty(info.myCharacterId))
+            ApplyPortraitImage(_myPortraitImage, info.myCharacterId);
+        if (_opponentPortraitImage != null && !string.IsNullOrEmpty(info.opponentCharacterId))
+            ApplyPortraitImage(_opponentPortraitImage, info.opponentCharacterId);
+
+        return StartCoroutine(PrepareTutorialGamePanelRoutine());
+    }
+
+    private IEnumerator PrepareTutorialGamePanelRoutine()
+    {
+        if (_gamePanel != null)
+        {
+            EnsureRootVisible();
+            _gamePanel.SetActive(true);
+            if (_gamePanelFadeCoroutine != null) StopCoroutine(_gamePanelFadeCoroutine);
+            yield return UIAnimationHelper.FadeInPanel(_gamePanel);
+        }
+
+        yield return StartCoroutine(SlideInfoBoxesIn());
+    }
+
     private void ShowPlayerInfoDuringDeckSelection(InitialDrawInfo info)
     {
         if (_myNameText != null)
@@ -725,7 +803,9 @@ public class GameController : MonoBehaviour
 
     private void HandleGameInitialDraw(InitialDrawInfo info)
     {
+        var savedState = _currentState;
         ResetAllGameState();
+        _currentState = savedState;
         ReceiveInitialDraw(info);
     }
 
@@ -742,11 +822,9 @@ public class GameController : MonoBehaviour
 
     private void HandleInitialSelectOpponentDone(int opponentHandCount)
     {
-        // Update opponent hand count
         if (_opponentCardCountText != null)
             _opponentCardCountText.text = opponentHandCount.ToString();
 
-        // Show opponent done hint on the draw panel
         if (_drawHintText != null)
             _drawHintText.text = "对手已选完";
     }
@@ -768,6 +846,11 @@ public class GameController : MonoBehaviour
         if (_gamePanel != null)
         {
             _gamePanel.SetActive(true);
+            if (_currentState != null)
+            {
+                UpdateFieldCardImage(_currentState.fieldCardId);
+                UpdateStanceImages();
+            }
             yield return UIAnimationHelper.FadeInPanel(_gamePanel);
         }
 
@@ -878,35 +961,8 @@ public class GameController : MonoBehaviour
 
             Canvas.ForceUpdateCanvases();
 
-            var drawLayout = _drawCardContainer.GetComponent<HorizontalLayoutGroup>();
-            if (drawLayout != null && _drawCardContainer.childCount > 0)
-            {
-                float totalWidth = 0f;
-                for (int i = 0; i < _drawCardContainer.childCount; i++)
-                {
-                    var rt = _drawCardContainer.GetChild(i) as RectTransform;
-                    if (rt != null)
-                        totalWidth += rt.rect.width;
-                }
-                totalWidth += (_drawCardContainer.childCount - 1) * drawLayout.spacing;
-
-                var containerRt = _drawCardContainer as RectTransform;
-                var containerParent = containerRt.parent as RectTransform;
-                float availableWidth = containerParent != null ? containerParent.rect.width : Screen.width;
-
-                if (totalWidth > availableWidth && _drawCardContainer.childCount > 0)
-                {
-                    float safeScale = Mathf.Max(0.55f, availableWidth / Mathf.Max(totalWidth, 1f));
-                    for (int i = 0; i < _drawCardContainer.childCount; i++)
-                    {
-                        var rt = _drawCardContainer.GetChild(i) as RectTransform;
-                        if (rt != null)
-                            rt.localScale = Vector3.one * safeScale;
-                    }
-                }
-
-                LayoutRebuilder.ForceRebuildLayoutImmediate(_drawCardContainer as RectTransform);
-            }
+            if (_drawAutoFitCoroutine != null) StopCoroutine(_drawAutoFitCoroutine);
+            _drawAutoFitCoroutine = StartCoroutine(AutoFitDrawCards());
         }
 
         if (_drawHintText != null)
@@ -919,6 +975,55 @@ public class GameController : MonoBehaviour
         }
 
         UpdateDrawConfirmButton();
+    }
+
+    private IEnumerator AutoFitDrawCards()
+    {
+        yield return null;
+
+        if (_drawCardContainer == null || _drawCardContainer.childCount == 0)
+        {
+            _drawAutoFitCoroutine = null;
+            yield break;
+        }
+
+        var drawLayout = _drawCardContainer.GetComponent<HorizontalLayoutGroup>();
+        if (drawLayout == null)
+        {
+            _drawAutoFitCoroutine = null;
+            yield break;
+        }
+
+        float totalWidth = 0f;
+        for (int i = 0; i < _drawCardContainer.childCount; i++)
+        {
+            var rt = _drawCardContainer.GetChild(i) as RectTransform;
+            if (rt != null) totalWidth += rt.rect.width;
+        }
+        totalWidth += (_drawCardContainer.childCount - 1) * drawLayout.spacing;
+
+        var containerRt = _drawCardContainer as RectTransform;
+        var containerParent = containerRt.parent as RectTransform;
+        float availableWidth = containerParent != null ? containerParent.rect.width : 0f;
+
+        if (availableWidth <= 0f)
+        {
+            var rootCanvas = _rootCanvas != null ? _rootCanvas : GetComponentInParent<Canvas>();
+            availableWidth = rootCanvas != null ? (rootCanvas.transform as RectTransform).rect.width : Screen.width;
+        }
+
+        if (totalWidth > availableWidth && _drawCardContainer.childCount > 0)
+        {
+            float safeScale = Mathf.Max(0.55f, availableWidth / Mathf.Max(totalWidth, 1f));
+            for (int i = 0; i < _drawCardContainer.childCount; i++)
+            {
+                var rt = _drawCardContainer.GetChild(i) as RectTransform;
+                if (rt != null) rt.localScale = Vector3.one * safeScale;
+            }
+        }
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(_drawCardContainer as RectTransform);
+        _drawAutoFitCoroutine = null;
     }
 
     private void EnsureDrawCardClickable(GameObject go, int index)
@@ -1198,7 +1303,8 @@ public class GameController : MonoBehaviour
         _pendingChoiceIndex = index;
         if (_choicePanel != null)
         {
-            StartCoroutine(HideChoiceModal());
+            if (_hideChoiceModalCoroutine != null) StopCoroutine(_hideChoiceModalCoroutine);
+            _hideChoiceModalCoroutine = StartCoroutine(HideChoiceModal());
         }
         else
         {
@@ -1209,8 +1315,10 @@ public class GameController : MonoBehaviour
 
     private IEnumerator HideChoiceModal()
     {
+        if (_choicePanel == null) { _hideChoiceModalCoroutine = null; yield break; }
         yield return UIAnimationHelper.ScalePopOut((RectTransform)_choicePanel.transform, 0.2f);
         _choicePanel.SetActive(false);
+        _hideChoiceModalCoroutine = null;
 
         if (_pendingChoiceIndex >= 0)
         {
@@ -1252,8 +1360,35 @@ public class GameController : MonoBehaviour
         }
     }
 
+    private void HandleTurnBanner(int turnPlayerId)
+    {
+        StartCoroutine(HandleTurnBannerRoutine(turnPlayerId));
+    }
+
+    private IEnumerator HandleTurnBannerRoutine(int turnPlayerId)
+    {
+        ShowGamePanel();
+        RefreshTurnIndicator();
+        AudioManager.PlayTurnStart();
+
+        try
+        {
+            if (_turnStartBanner != null)
+            {
+                if (_showTurnBannerCoroutine != null) StopCoroutine(_showTurnBannerCoroutine);
+                _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(_turnStartBanner));
+                yield return _showTurnBannerCoroutine;
+            }
+        }
+        finally
+        {
+            _client.SendBannerAck();
+        }
+    }
+
     private void HandleTurnStart(TurnStartInfo info)
     {
+        HideWaitingOpponentText();
         try
         {
             _currentState = JsonUtility.FromJson<ClientGameState>(info.stateJson);
@@ -1263,66 +1398,68 @@ public class GameController : MonoBehaviour
             Debug.LogError($"[GameController] HandleTurnStart JSON parse failed: {ex.Message}");
         }
 
-        _playRequestPending = false;
-        ShowGamePanel();
-        RefreshTurnIndicator();
+        _deferredStateUpdate = null;
+        _opponentCardPlayed = false;
+        StartCoroutine(HandleTurnStartRoutine(info));
+    }
 
-        AudioManager.PlayTurnStart();
+    private IEnumerator HandleTurnStartRoutine(TurnStartInfo info)
+    {
+        _playRequestPending = true;
+        _turnStartAnimating = true;
 
-        if (_currentState != null)
+        try
         {
-            var me = _currentState.GetMe(_myPlayerId);
-            var opp = _currentState.GetOpponent(_myPlayerId);
-            bool isMyTurn = info.turnPlayerId == _myPlayerId;
-            var turnPlayer = isMyTurn ? me : opp;
-            var nonTurnPlayer = isMyTurn ? opp : me;
-            var turnPlayerImage = isMyTurn ? _myStanceImage : _opponentStanceImage;
-            var nonTurnPlayerImage = isMyTurn ? _opponentStanceImage : _myStanceImage;
+            if (_drawPanel != null) _drawPanel.SetActive(false);
 
-            if (turnPlayer != null && (turnPlayer.stanceCardId == 98 || turnPlayer.stanceCardId == 146 || turnPlayer.stanceCardId == 142))
-                PlayStanceTriggerEffect(turnPlayerImage);
-            if (nonTurnPlayer != null && (nonTurnPlayer.stanceCardId == 87 || nonTurnPlayer.stanceCardId == 96 || nonTurnPlayer.stanceCardId == 110 || nonTurnPlayer.stanceCardId == 125))
-                PlayStanceTriggerEffect(nonTurnPlayerImage);
-        }
+            ShowGamePanel();
+            RefreshTurnIndicator();
 
-        if (_theWorldActive)
-            StartTheWorldRestore();
+            if (_theWorldActive)
+                StartTheWorldRestore();
 
-        if (_currentState != null && _currentState.GetMe(_myPlayerId) != null)
-        {
-            StartCoroutine(TryAutoPlayChaos());
-        }
-
-        if (_currentState != null && _currentState.IsMyTurn(_myPlayerId))
-        {
-            if (_turnStartBanner != null)
+            if (_currentState != null && _currentState.GetMe(_myPlayerId) != null)
             {
-                if (_showTurnBannerCoroutine != null) StopCoroutine(_showTurnBannerCoroutine);
-                _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(_turnStartBanner));
+                StartCoroutine(TryAutoPlayChaos());
+            }
+
+            string turnPlayerName = "?";
+            if (_currentState != null)
+            {
+                if (_currentState.playerA != null && _currentState.playerA.playerId == info.turnPlayerId)
+                    turnPlayerName = _currentState.playerA.playerName;
+                else if (_currentState.playerB != null && _currentState.playerB.playerId == info.turnPlayerId)
+                    turnPlayerName = _currentState.playerB.playerName;
+            }
+            if (_roundCounter == 0 && _currentState != null)
+                _roundCounter = _currentState.turnNumber > 0 ? _currentState.turnNumber : 1;
+            AddHistoryEntry("turn", turnPlayerName, $"轮到 {turnPlayerName} 的回合");
+
+            UpdateRevealedCardsButton();
+            ReconcileHandWithServer();
+            if (_initialDrawCoroutine != null)
+                yield return _initialDrawCoroutine;
+            if (_drawAnimCoroutine != null)
+                yield return _drawAnimCoroutine;
+            if (_handCardArranger != null)
+            {
+                _handCardArranger.ArrangeCards();
+                var ac = _handCardArranger.ArrangeCoroutine;
+                if (ac != null) yield return ac;
+            }
+            var me2 = _currentState?.GetMe(_myPlayerId);
+            if (me2 != null)
+                yield return StartCoroutine(UpdateEnPanelRoutine(me2));
+        }
+        finally
+        {
+            _turnStartAnimating = false;
+            if (_pendingPlayCardRequest)
+            {
+                _pendingPlayCardRequest = false;
+                HandlePlayCardRequest();
             }
         }
-        UpdateDropAllowed();
-
-        string turnPlayerName = "?";
-        if (_currentState != null)
-        {
-            if (_currentState.playerA != null && _currentState.playerA.playerId == info.turnPlayerId)
-                turnPlayerName = _currentState.playerA.playerName;
-            else if (_currentState.playerB != null && _currentState.playerB.playerId == info.turnPlayerId)
-                turnPlayerName = _currentState.playerB.playerName;
-        }
-        if (_roundCounter == 0 && _currentState != null)
-            _roundCounter = _currentState.turnNumber > 0 ? _currentState.turnNumber : 1;
-        AddHistoryEntry("turn", turnPlayerName, $"轮到 {turnPlayerName} 的回合");
-
-        if (!string.IsNullOrEmpty(_currentState.startlingDanceNotification))
-            StartCoroutine(ShowDanceNotification(_currentState.startlingDanceNotification));
-        UpdateRevealedCardsButton();
-
-        if (_currentState.stanceDiscardCardId > 0)
-            StartCoroutine(PlayStanceDiscardAnimation(_currentState.stanceDiscardCardId, _currentState.stanceDiscardPlayerId));
-
-        ReconcileHandWithServer();
     }
 
     private bool HasChaosBuff()
@@ -1387,21 +1524,182 @@ public class GameController : MonoBehaviour
         return UnityEngine.Random.Range(0, me.handCardIds.Count);
     }
 
-    private void HandleStateUpdate(ClientGameState state)
+    private void HandleEffectStep(EffectStepInfo step)
     {
-        _currentState = state;
-        _playRequestPending = false;
-        ShowGamePanel();
-        ReconcileHandWithServer();
-        RefreshTurnIndicator();
-        CheckAndHideWaitingText();
+        if (!string.IsNullOrEmpty(step.stateJson))
+        {
+            try
+            {
+                _currentState = JsonUtility.FromJson<ClientGameState>(step.stateJson);
+            }
+            catch { }
+        }
+        _playRequestPending = true;
+        StartCoroutine(PlayEffectStepAnimation(step));
     }
 
-    private void CheckAndHideWaitingText()
+    private IEnumerator PlayEffectStepAnimation(EffectStepInfo step)
     {
-        if (_currentState == null) return;
-        if (_currentState.IsMyTurn(_myPlayerId))
-            HideWaitingOpponentText();
+        try
+        {
+            if (_currentState != null)
+            {
+                var me = _currentState.GetMe(_myPlayerId);
+                var opp = _currentState.GetOpponent(_myPlayerId);
+                ReconcileHandWithServer();
+                if (_initialDrawCoroutine != null)
+                    yield return _initialDrawCoroutine;
+                if (_drawAnimCoroutine != null)
+                    yield return _drawAnimCoroutine;
+                UpdatePlayerHP(me, opp);
+                if (_opponentCardCountText != null && opp != null)
+                    _opponentCardCountText.text = opp.handCardCount.ToString();
+            }
+
+            bool isStanceEffect = step.effectType != null && step.effectType.StartsWith("stance_");
+            if (isStanceEffect && _currentState != null)
+            {
+                bool isMe = step.sourcePlayerId == _myPlayerId;
+                var stanceImage = isMe ? _myStanceImage : _opponentStanceImage;
+                if (stanceImage != null) PlayStanceTriggerEffect(stanceImage);
+            }
+
+            if (step.effectType == "stance_87" && step.cardId > 0)
+            {
+                yield return StartCoroutine(PlayStanceDiscardAnimation(step.cardId, step.sourcePlayerId));
+            }
+
+            if (step.effectType == "buff_startling_dance" && _currentState != null)
+            {
+                string danceText = _currentState.startlingDanceNotification;
+                if (!string.IsNullOrEmpty(danceText))
+                    yield return StartCoroutine(ShowDanceNotification(danceText));
+            }
+
+            if (step.effectType == "buff_poison_tick")
+            {
+                bool isTargetMe = step.targetPlayerId == _myPlayerId;
+                var scoreText = isTargetMe ? _myScoreText : _opponentScoreText;
+                if (scoreText != null)
+                    yield return StartCoroutine(ShakeHPText(scoreText));
+            }
+
+            if (step.damage > 0 && step.effectType != "buff_poison_tick")
+            {
+                bool isTargetMe = step.targetPlayerId == _myPlayerId;
+                var scoreText = isTargetMe ? _myScoreText : _opponentScoreText;
+                if (scoreText != null)
+                    yield return StartCoroutine(ShakeHPText(scoreText));
+            }
+
+            if (step.heal > 0)
+            {
+                bool isTargetMe = step.targetPlayerId == _myPlayerId;
+                var scoreText = isTargetMe ? _myScoreText : _opponentScoreText;
+                if (scoreText != null)
+                    yield return StartCoroutine(FlashHPGreen(scoreText));
+            }
+
+            if (step.drawCount > 0 || step.effectType == "field_156_add_card"
+                || step.effectType == "stance_142_start" || step.effectType == "stance_157_start"
+                || step.effectType == "passive_1b" || step.effectType == "passive_su_1a"
+                || step.effectType == "passive_su_1c" || step.effectType == "buff_riot_suppression"
+                || step.effectType == "buff_nether_lamp")
+            {
+                if (_handCardArranger != null)
+                {
+                    _handCardArranger.ArrangeCards();
+                    var ac = _handCardArranger.ArrangeCoroutine;
+                    if (ac != null) yield return ac;
+                }
+            }
+        }
+        finally
+        {
+            _client.SendEffectComplete();
+        }
+    }
+
+    private IEnumerator ShakeHPText(TMPro.TMP_Text hpText)
+    {
+        if (hpText == null) yield break;
+        var rt = hpText.GetComponent<RectTransform>();
+        if (rt == null) yield break;
+        Vector2 original = rt.anchoredPosition;
+        float elapsed = 0f;
+        float duration = 0.3f;
+        while (elapsed < duration)
+        {
+            if (this == null || gameObject == null) yield break;
+            elapsed += Time.deltaTime;
+            float offsetX = Mathf.Sin(elapsed * 40f) * 4f * (1f - elapsed / duration);
+            rt.anchoredPosition = original + new Vector2(offsetX, 0f);
+            yield return null;
+        }
+        rt.anchoredPosition = original;
+    }
+
+    private IEnumerator FlashHPGreen(TMPro.TMP_Text hpText)
+    {
+        if (hpText == null) yield break;
+        Color original = hpText.color;
+        hpText.color = new Color(0.2f, 1f, 0.2f);
+        float elapsed = 0f;
+        while (elapsed < 0.4f)
+        {
+            if (this == null || gameObject == null) yield break;
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        hpText.color = original;
+    }
+
+    private void HandleStateUpdate(ClientGameState state)
+    {
+        if (_isResolving)
+        {
+            _deferredStateUpdate = state;
+            return;
+        }
+        HideWaitingOpponentText();
+        _currentState = state;
+        StartCoroutine(HandleStateUpdateRoutine());
+    }
+
+    private IEnumerator HandleStateUpdateRoutine()
+    {
+        _playRequestPending = true;
+        _turnStartAnimating = true;
+        ShowGamePanel();
+        RefreshTurnIndicator();
+
+        UpdateRevealedCardsButton();
+
+        ReconcileHandWithServer();
+        if (_initialDrawCoroutine != null)
+            yield return _initialDrawCoroutine;
+        if (_drawAnimCoroutine != null)
+            yield return _drawAnimCoroutine;
+        if (_handCardArranger != null)
+        {
+            _handCardArranger.ArrangeCards();
+            var ac = _handCardArranger.ArrangeCoroutine;
+            if (ac != null) yield return ac;
+        }
+        var me = _currentState?.GetMe(_myPlayerId);
+        if (me != null)
+            yield return StartCoroutine(UpdateEnPanelRoutine(me));
+        _turnStartAnimating = false;
+        if (_pendingPlayCardRequest)
+        {
+            _pendingPlayCardRequest = false;
+            HandlePlayCardRequest();
+        }
+        else
+        {
+            _playRequestPending = false;
+            UpdateDropAllowed();
+        }
     }
 
     private void ShowGamePanel()
@@ -1434,19 +1732,9 @@ public class GameController : MonoBehaviour
             _opponentNameText.text = opponent.playerName;
         if (_opponentPortraitImage != null && opponent != null)
             ApplyPortraitImage(_opponentPortraitImage, opponent.characterId);
-        if (_opponentScoreText != null && opponent != null)
-        {
-            int oldOppHp;
-            if (int.TryParse(_opponentScoreText.text, out oldOppHp) && oldOppHp != opponent.hp)
-            {
-                if (_opponentScoreAnimCoroutine != null) StopCoroutine(_opponentScoreAnimCoroutine);
-                var oppRt = _opponentScoreText.GetComponent<RectTransform>();
-                if (oppRt != null) oppRt.localScale = _opponentScoreOriginalScale;
-                _opponentScoreAnimCoroutine = StartCoroutine(AnimateScoreChange(_opponentScoreText, oldOppHp, opponent.hp, false));
-            }
-            else
-                _opponentScoreText.text = opponent.hp.ToString();
-        }
+
+        UpdatePlayerHP(me, opponent);
+
         if (_opponentCardCountText != null && opponent != null)
             _opponentCardCountText.text = opponent.handCardCount.ToString();
         if (_opponentDiscardCountText != null && opponent != null)
@@ -1455,7 +1743,6 @@ public class GameController : MonoBehaviour
             _opponentPlayCountText.text = opponent.playCount.ToString();
 
         UpdateCardCountTexts(me, opponent);
-        UpdateEnPanel(me);
 
         if (_myDamageTakenText != null && me != null)
             _myDamageTakenText.text = me.damageTakenLastTurn > 0 ? me.damageTakenLastTurn.ToString() : "-";
@@ -1466,19 +1753,7 @@ public class GameController : MonoBehaviour
             _myNameText.text = me.playerName;
         if (_myPortraitImage != null && me != null)
             ApplyPortraitImage(_myPortraitImage, me.characterId);
-        if (_myScoreText != null && me != null)
-        {
-            int oldMyHp;
-            if (int.TryParse(_myScoreText.text, out oldMyHp) && oldMyHp != me.hp)
-            {
-                if (_myScoreAnimCoroutine != null) StopCoroutine(_myScoreAnimCoroutine);
-                var myRt = _myScoreText.GetComponent<RectTransform>();
-                if (myRt != null) myRt.localScale = _myScoreOriginalScale;
-                _myScoreAnimCoroutine = StartCoroutine(AnimateScoreChange(_myScoreText, oldMyHp, me.hp, true));
-            }
-            else
-                _myScoreText.text = me.hp.ToString();
-        }
+
         if (_myPlayCountText != null && me != null)
             _myPlayCountText.text = me.playCount.ToString();
         if (_myDiscardCountText != null && me != null)
@@ -1510,21 +1785,73 @@ public class GameController : MonoBehaviour
 
         RefreshTurnIndicator();
 
+        UpdateOpponentHandAnimation(opponent);
+
+        UpdateRevealedCardsButton();
+    }
+
+    private void UpdatePlayerHP(ClientPlayerState me, ClientPlayerState opponent)
+    {
+        if (_opponentScoreText != null && opponent != null)
+        {
+            int oldOppHp;
+            if (int.TryParse(_opponentScoreText.text, out oldOppHp) && oldOppHp != opponent.hp)
+            {
+                if (_opponentScoreAnimCoroutine != null) StopCoroutine(_opponentScoreAnimCoroutine);
+                var oppRt = _opponentScoreText.GetComponent<RectTransform>();
+                if (oppRt != null) oppRt.localScale = _opponentScoreOriginalScale;
+                _opponentScoreAnimCoroutine = StartCoroutine(AnimateScoreChange(_opponentScoreText, oldOppHp, opponent.hp, false));
+            }
+            else
+                _opponentScoreText.text = opponent.hp.ToString();
+        }
+
+        if (_myScoreText != null && me != null)
+        {
+            int oldMyHp;
+            if (int.TryParse(_myScoreText.text, out oldMyHp) && oldMyHp != me.hp)
+            {
+                if (_myScoreAnimCoroutine != null) StopCoroutine(_myScoreAnimCoroutine);
+                var myRt = _myScoreText.GetComponent<RectTransform>();
+                if (myRt != null) myRt.localScale = _myScoreOriginalScale;
+                _myScoreAnimCoroutine = StartCoroutine(AnimateScoreChange(_myScoreText, oldMyHp, me.hp, true));
+            }
+            else
+                _myScoreText.text = me.hp.ToString();
+        }
+    }
+
+    private void UpdateOpponentHandAnimation(ClientPlayerState opponent)
+    {
         if (opponent != null && _lastOpponentHandCount >= 0 && opponent.handCardCount > _lastOpponentHandCount)
         {
             int drawCount = opponent.handCardCount - _lastOpponentHandCount;
             if (_opponentDrawAnimCoroutine != null) StopCoroutine(_opponentDrawAnimCoroutine);
             _opponentDrawAnimCoroutine = StartCoroutine(AnimateOpponentDrawBatch(drawCount));
         }
+        else if (opponent != null && _lastOpponentHandCount >= 0 && opponent.handCardCount < _lastOpponentHandCount)
+        {
+            if (_opponentCardPlayed)
+            {
+                _opponentCardPlayed = false;
+                RefreshOpponentHand();
+            }
+            else
+            {
+                int discardCount = _lastOpponentHandCount - opponent.handCardCount;
+                if (_opponentDiscardAnimCoroutine != null) StopCoroutine(_opponentDiscardAnimCoroutine);
+                _opponentDiscardAnimCoroutine = StartCoroutine(AnimateOpponentDiscardBatch(discardCount));
+            }
+        }
         else
         {
-            RefreshOpponentHand();
+            _opponentCardPlayed = false;
+            if (_opponentDrawAnimCoroutine == null)
+                RefreshOpponentHand();
         }
 
         if (opponent != null)
             _lastOpponentHandCount = opponent.handCardCount;
-
-        UpdateRevealedCardsButton();
     }
 
     private void RefreshOpponentHand()
@@ -1684,32 +2011,35 @@ public class GameController : MonoBehaviour
                 var gameCard = CardLibrary.GetCardById(me.handCardIds[idx]);
                 if (gameCard != null && !IsCardDisabledByCurrentField(gameCard))
                 {
-                    bool isCancel = gameCard.keyword.HasFlag(CardKeyword.Cancel)
-                        && EvaluateCancelConditionClient(me, gameCard);
-                    bool isEnhance = me.enhanceActiveCardIds != null
-                        && me.enhanceActiveCardIds.Contains(me.handCardIds[idx]);
-                    bool isInstant = gameCard.keyword.HasFlag(CardKeyword.Instant)
-                        || (me.instantActiveCardIds != null
-                            && me.instantActiveCardIds.Contains(me.handCardIds[idx]));
-                    if (isCancel)
+                    bool isPlayable = !_playRequestPending && CardCanBeDragged(idx);
+                    if (isPlayable)
                     {
-                        showPlayableGlow = true;
-                        glowColor = new Color(0.2f, 0.9f, 0.35f, 1f);
-                    }
-                    else if (isEnhance)
-                    {
-                        showPlayableGlow = true;
-                        glowColor = new Color(1f, 0.5f, 0.1f, 1f);
-                    }
-                    else if (isInstant)
-                    {
-                        showPlayableGlow = true;
-                        glowColor = DraggableCard.InstantPlayableGlowColor;
-                    }
-                    else if (!_playRequestPending && me.playCount > 0
-                        && IsCardLevelPlayableClient(gameCard))
-                    {
-                        showPlayableGlow = true;
+                        bool isInstant = gameCard.keyword.HasFlag(CardKeyword.Instant)
+                            || (me.instantActiveCardIds != null
+                                && me.instantActiveCardIds.Contains(me.handCardIds[idx]));
+                        bool isEnhance = me.enhanceActiveCardIds != null
+                            && me.enhanceActiveCardIds.Contains(me.handCardIds[idx]);
+                        bool isCancel = gameCard.keyword.HasFlag(CardKeyword.Cancel)
+                            && EvaluateCancelConditionClient(me, gameCard);
+                        if (isInstant)
+                        {
+                            showPlayableGlow = true;
+                            glowColor = DraggableCard.InstantPlayableGlowColor;
+                        }
+                        else if (isEnhance)
+                        {
+                            showPlayableGlow = true;
+                            glowColor = new Color(1f, 0.5f, 0.1f, 1f);
+                        }
+                        else if (isCancel)
+                        {
+                            showPlayableGlow = true;
+                            glowColor = new Color(0.2f, 0.9f, 0.35f, 1f);
+                        }
+                        else
+                        {
+                            showPlayableGlow = true;
+                        }
                     }
                 }
             }
@@ -2014,7 +2344,9 @@ public class GameController : MonoBehaviour
             {
                 if (card != null && card.keyword.HasFlag(CardKeyword.Cancel))
                     return EvaluateCancelConditionClient(me, card);
-                if (card != null && card.keyword.HasFlag(CardKeyword.Instant))
+                bool isInstant = card != null && (card.keyword.HasFlag(CardKeyword.Instant)
+                    || (me.instantActiveCardIds != null && me.instantActiveCardIds.Contains(cardId)));
+                if (isInstant)
                     return true;
                 return false;
             }
@@ -2093,6 +2425,9 @@ public class GameController : MonoBehaviour
             "hand_count_gte_5" => me.handCardIds != null && me.handCardIds.Count >= 5,
             "action_played_this_turn" => me.actionCardsPlayedThisTurn > 0,
             "played_ora_this_turn" => me.playedOraThisTurn,
+            "prev_was_spell" => me.lastPlayedWasSpell,
+            "has_shield" => me.buffs != null && me.buffs.Exists(b => b.shieldStacks > 0),
+            "phase2_first_own_turn" => _currentState != null && _currentState.currentSituation == 1 && me.ownTurnsCompleted == 0,
             _ => false
         };
     }
@@ -2153,6 +2488,7 @@ public class GameController : MonoBehaviour
             }
             else
             {
+                _opponentCardPlayed = true;
                 PlayOpponentCardAnimation(info.card.cardId);
             }
         }
@@ -2160,6 +2496,7 @@ public class GameController : MonoBehaviour
         if (isMyPlay)
         {
             if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
+            ShowWaitingOpponentText("等待对手响应中……");
             _client?.ConfirmPlay();
             return;
         }
@@ -2190,6 +2527,19 @@ public class GameController : MonoBehaviour
         }
     }
 
+    private struct ResolveSnapshot
+    {
+        public ResolveDTO info;
+        public List<GameObject> centerCards;
+        public int myOldStanceId;
+        public int oppOldStanceId;
+        public int oldFieldCardId;
+        public int attackerOldHandCount;
+        public int defenderOldPoison;
+        public int myOldHp;
+        public int oppOldHp;
+    }
+
     private void HandleResolve(ResolveDTO info)
     {
         _canRespond = false;
@@ -2217,7 +2567,22 @@ public class GameController : MonoBehaviour
                 foreach (var b in defender.buffs) defenderOldPoison += b.poisonStacks;
         }
 
-        var centerCards = GrabAllDisplayCards();
+        List<GameObject> centerCards;
+        if (info.isResponseResolve)
+        {
+            _responseScenarioActive = true;
+            Transform responseArea = _lastResolveAttackerIsMe ? _opponentDisplayArea : _myDisplayArea;
+            centerCards = GrabDisplayCardsFromArea(responseArea);
+        }
+        else if (_responseScenarioActive)
+        {
+            Transform originalArea = _lastResolveAttackerIsMe ? _myDisplayArea : _opponentDisplayArea;
+            centerCards = GrabDisplayCardsFromArea(originalArea);
+        }
+        else
+        {
+            centerCards = GrabAllDisplayCards();
+        }
 
         if (info.projectionDisplayCardId > 0)
         {
@@ -2229,18 +2594,276 @@ public class GameController : MonoBehaviour
 
         if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
 
+        if (_isResolving)
+        {
+            _pendingResolveQueue.Enqueue(new ResolveSnapshot
+            {
+                info = info,
+                centerCards = centerCards,
+                myOldStanceId = myOldStanceId,
+                oppOldStanceId = oppOldStanceId,
+                oldFieldCardId = oldFieldCardId,
+                attackerOldHandCount = attackerOldHandCount,
+                defenderOldPoison = defenderOldPoison,
+                myOldHp = myOldHp,
+                oppOldHp = oppOldHp
+            });
+        }
+        else
+        {
+            try
+            {
+                _currentState = JsonUtility.FromJson<ClientGameState>(info.stateJson);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[GameController] HandleResolve JSON parse failed: {ex.Message}");
+            }
+            _isResolving = true;
+            StartCoroutine(HandleResolveSequence(info, centerCards, myOldStanceId, oppOldStanceId, oldFieldCardId, attackerOldHandCount, defenderOldPoison, myOldHp, oppOldHp));
+        }
+    }
+
+    private IEnumerator AnimateResolveGlow(System.Collections.Generic.List<GameObject> cards)
+    {
+        if (cards == null || cards.Count == 0) yield break;
+
+        var glowObjects = new List<GameObject>();
+        var glowImages = new List<Image>();
+        var glowCgs = new List<CanvasGroup>();
+
+        float extend = 40f;
+        foreach (var card in cards)
+        {
+            if (card == null) continue;
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            Vector2 cardSize = cardRt != null ? cardRt.sizeDelta : new Vector2(180f, 180f);
+
+            var glowGo = new GameObject("ResolveGlow", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var glowRt = glowGo.GetComponent<RectTransform>();
+            var glowImg = glowGo.GetComponent<Image>();
+            var glowCg = glowGo.GetComponent<CanvasGroup>();
+            glowImg.sprite = BuildResolveGlowSprite(cardSize.x, cardSize.y, extend);
+            glowImg.color = new Color(0f, 1f, 1f, 0f);
+            glowImg.raycastTarget = false;
+            glowCg.alpha = 0f;
+            glowRt.SetParent(card.transform, false);
+            glowRt.SetAsFirstSibling();
+            glowRt.sizeDelta = new Vector2(cardSize.x + extend * 2f, cardSize.y + extend * 2f);
+            glowRt.anchoredPosition = Vector2.zero;
+            glowObjects.Add(glowGo);
+            glowImages.Add(glowImg);
+            glowCgs.Add(glowCg);
+        }
+
+        if (glowObjects.Count == 0) yield break;
+
+        float fadeInDuration = 0.3f;
+        float holdDuration = 0.2f;
+        float fadeOutDuration = 0.25f;
+
+        float elapsed = 0f;
+        while (elapsed < fadeInDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / fadeInDuration);
+            float a = UIAnimationHelper.EaseOutCubic(t);
+            for (int i = 0; i < glowObjects.Count; i++)
+            {
+                if (glowImages[i] != null)
+                {
+                    var c = glowImages[i].color;
+                    c.a = a * 0.7f;
+                    glowImages[i].color = c;
+                }
+                if (glowCgs[i] != null) glowCgs[i].alpha = a;
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < glowObjects.Count; i++)
+        {
+            if (glowImages[i] != null)
+            {
+                var c = glowImages[i].color;
+                c.a = 0.7f;
+                glowImages[i].color = c;
+            }
+            if (glowCgs[i] != null) glowCgs[i].alpha = 1f;
+        }
+
+        yield return new WaitForSeconds(holdDuration);
+
+        elapsed = 0f;
+        while (elapsed < fadeOutDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / fadeOutDuration);
+            float a = 1f - UIAnimationHelper.EaseInCubic(t);
+            for (int i = 0; i < glowObjects.Count; i++)
+            {
+                if (glowImages[i] != null)
+                {
+                    var c = glowImages[i].color;
+                    c.a = a * 0.7f;
+                    glowImages[i].color = c;
+                }
+                if (glowCgs[i] != null) glowCgs[i].alpha = a;
+            }
+            yield return null;
+        }
+
+        foreach (var go in glowObjects)
+            Destroy(go);
+    }
+
+    private static Sprite BuildResolveGlowSprite(float cardW, float cardH, float extend)
+    {
+        float glowW = cardW + extend * 2f;
+        float glowH = cardH + extend * 2f;
+        float ratioW = cardW / glowW * 0.5f;
+        float ratioH = cardH / glowH * 0.5f;
+
+        int size = 256;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+
+        float inFadeTex = 18f;
+        float outGlowTex = 25f;
+
+        Color[] pixels = new Color[size * size];
+        float hs = (size - 1) * 0.5f;
+        float hW = size * ratioW;
+        float hH = size * ratioH;
+
+        for (int py = 0; py < size; py++)
+        {
+            for (int px = 0; px < size; px++)
+            {
+                float fx = px - hs;
+                float fy = py - hs;
+                float ax = fx < 0f ? -fx : fx;
+                float ay = fy < 0f ? -fy : fy;
+                float dx = ax - hW;
+                float dy = ay - hH;
+                float edgeDist = dx > dy ? dx : dy;
+
+                if (edgeDist < -inFadeTex || edgeDist > outGlowTex) { pixels[py * size + px] = Color.clear; continue; }
+
+                float a;
+                if (edgeDist <= 0f)
+                {
+                    float distIn = -edgeDist;
+                    float t = Mathf.Clamp01(distIn / inFadeTex);
+                    a = Mathf.Pow(1f - t, 2.2f);
+                }
+                else
+                {
+                    float t = Mathf.Clamp01(edgeDist / outGlowTex);
+                    a = Mathf.Pow(1f - t, 3f) * 0.9f;
+                }
+
+                pixels[py * size + px] = new Color(0f, 1f, 1f, a);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
+    private void OnResolveFinished()
+    {
+        _client?.SendResolveComplete();
+
+        if (_pendingResolveQueue.Count > 0)
+        {
+            var next = _pendingResolveQueue.Dequeue();
+            if (next.info != null && !next.info.isResponseResolve)
+                _responseScenarioActive = false;
+            StartCoroutine(HandleResolveSequence(next.info, next.centerCards, next.myOldStanceId, next.oppOldStanceId, next.oldFieldCardId, next.attackerOldHandCount, next.defenderOldPoison, next.myOldHp, next.oppOldHp));
+        }
+        else
+        {
+            _isResolving = false;
+            _responseScenarioActive = false;
+
+            if (_deferredStateUpdate != null)
+            {
+                var deferred = _deferredStateUpdate;
+                _deferredStateUpdate = null;
+                HandleStateUpdate(deferred);
+            }
+        }
+    }
+
+    private IEnumerator HandleResolveSequence(ResolveDTO info, System.Collections.Generic.List<GameObject> centerCards, int myOldStanceId = 0, int oppOldStanceId = 0, int oldFieldCardId = 0, int attackerOldHandCount = 0, int defenderOldPoison = 0, int myOldHp = -1, int oppOldHp = -1)
+    {
         try
         {
             _currentState = JsonUtility.FromJson<ClientGameState>(info.stateJson);
         }
         catch (System.Exception ex)
         {
-            Debug.LogError($"[GameController] HandleResolve JSON parse failed: {ex.Message}");
+            Debug.LogError($"[GameController] HandleResolveSequence JSON parse failed: {ex.Message}");
         }
 
         _pendingDiscardCount = info.pendingDiscardCount > 0 ? info.pendingDiscardCount : 0;
-
         UpdateRevealedCardsButton();
+
+        var card = CardLibrary.GetCardById(info.cardId);
+        string cardName = card != null ? card.cardName : $"卡牌#{info.cardId}";
+
+        if (info.cardId == 36 && _theWorldSound != null)
+            AudioManager.PlaySFX(_theWorldSound);
+        if (info.cardId == 36)
+            StartTheWorldEffect();
+        if (info.cardId == 72)
+            AudioManager.PlayUBWMusic();
+        if (info.shieldBlocked > 0)
+            AudioManager.PlayShieldBlockSFX();
+
+        var resolveEffects = new List<string>();
+        if (info.physicalDamage != 0) resolveEffects.Add($"物伤{info.physicalDamage}");
+        if (info.magicDamage != 0) resolveEffects.Add($"法伤{info.magicDamage}");
+        if (info.trueDamage != 0) resolveEffects.Add($"真伤{info.trueDamage}");
+        if (info.poison != 0) resolveEffects.Add($"淬毒{info.poison}");
+        if (info.shield != 0) resolveEffects.Add($"护盾{info.shield}");
+        if (info.heal != 0) resolveEffects.Add($"回复{info.heal}");
+        if (info.hpLoss != 0) resolveEffects.Add($"HP损失{info.hpLoss}");
+        string resolveEffectStr = resolveEffects.Count > 0 ? $" | {string.Join(" ", resolveEffects)}" : "";
+        string sourceName = _lastConfirmPlayerName ?? "?";
+        AddHistoryEntry("resolve", sourceName, $"{cardName}{resolveEffectStr}");
+
+        if (info.revealedCardId > 0)
+        {
+            var revealedCard = CardLibrary.GetCardById(info.revealedCardId);
+            string revealedName = revealedCard != null ? revealedCard.cardName : $"卡牌#{info.revealedCardId}";
+            AddHistoryEntry("reveal", "", $"公开对手手牌: {revealedName}");
+        }
+        else if (info.revealedCardId == -1)
+        {
+            var meState = _currentState?.GetMe(_myPlayerId);
+            var oppState = _currentState?.GetOpponent(_myPlayerId);
+            if (oppState != null && oppState.revealedCardIds != null)
+            {
+                var names = new List<string>();
+                foreach (int cid in oppState.revealedCardIds)
+                {
+                    if (oppState.handCardIds != null && oppState.handCardIds.Contains(cid))
+                    {
+                        var rc = CardLibrary.GetCardById(cid);
+                        names.Add(rc != null ? rc.cardName : $"#{cid}");
+                    }
+                }
+                if (names.Count > 0)
+                    AddHistoryEntry("reveal", "", $"公开全部手牌({names.Count}张): {string.Join(", ", names)}");
+            }
+        }
+
+        if (centerCards != null && centerCards.Count > 0)
+            yield return StartCoroutine(AnimateResolveGlow(centerCards));
 
         if (_currentState != null)
         {
@@ -2258,102 +2881,40 @@ public class GameController : MonoBehaviour
             if (stanceTriggered)
             {
                 Image attackerImage = _lastResolveAttackerIsMe ? _myStanceImage : _opponentStanceImage;
-                PlayStanceTriggerEffect(attackerImage);
+                var cr = PlayStanceTriggerEffect(attackerImage);
+                if (cr != null) yield return cr;
             }
         }
 
-        StartCoroutine(HandleResolveSequence(info, centerCards, myOldStanceId, oppOldStanceId, oldFieldCardId));
-
-        var card = CardLibrary.GetCardById(info.cardId);
-        string cardName = card != null ? card.cardName : $"卡牌#{info.cardId}";
-
-        if (info.cardId == 36 && _theWorldSound != null)
-            AudioManager.PlaySFX(_theWorldSound);
-
-        if (info.cardId == 36)
-            StartTheWorldEffect();
-
-        if (info.cardId == 72)
-            AudioManager.PlayUBWMusic();
-
-        if (info.shieldBlocked > 0)
-            AudioManager.PlayShieldBlockSFX();
-
-        var effects = new List<string>();
-        if (info.physicalDamage != 0) effects.Add($"物伤{info.physicalDamage}");
-        if (info.magicDamage != 0) effects.Add($"法伤{info.magicDamage}");
-        if (info.trueDamage != 0) effects.Add($"真伤{info.trueDamage}");
-        if (info.poison != 0) effects.Add($"淬毒{info.poison}");
-        if (info.shield != 0) effects.Add($"护盾{info.shield}");
-        if (info.heal != 0) effects.Add($"回复{info.heal}");
-        if (info.hpLoss != 0) effects.Add($"HP损失{info.hpLoss}");
-        string effectStr = effects.Count > 0 ? $" | {string.Join(" ", effects)}" : "";
-        string sourceName = _lastConfirmPlayerName ?? "?";
-        AddHistoryEntry("resolve", sourceName, $"{cardName}{effectStr}");
-
-        if (info.revealedCardId > 0)
+        if (info.autoDiscardedCardIds != null && info.autoDiscardedCardIds.Count > 0)
         {
-            var revealedCard = CardLibrary.GetCardById(info.revealedCardId);
-            string revealedName = revealedCard != null ? revealedCard.cardName : $"卡牌#{info.revealedCardId}";
-            AddHistoryEntry("reveal", "", $"公开对手手牌: {revealedName}");
-        }
-        else if (info.revealedCardId == -1)
-        {
-            var me = _currentState?.GetMe(_myPlayerId);
-            var opp = _currentState?.GetOpponent(_myPlayerId);
-            if (opp != null && opp.revealedCardIds != null)
+            int discardN = info.autoDiscardedCardIds.Count;
+            if (_lastResolveAttackerIsMe)
             {
-                var names = new List<string>();
-                foreach (int cid in opp.revealedCardIds)
-                {
-                    if (opp.handCardIds != null && opp.handCardIds.Contains(cid))
-                    {
-                        var rc = CardLibrary.GetCardById(cid);
-                        names.Add(rc != null ? rc.cardName : $"#{cid}");
-                    }
-                }
-                if (names.Count > 0)
-                    AddHistoryEntry("reveal", "", $"公开全部手牌({names.Count}张): {string.Join(", ", names)}");
+                int handCount = _handCardContainer?.childCount ?? 0;
+                if (discardN >= handCount && handCount > 0)
+                    yield return StartCoroutine(AnimateAutoDiscardAll(discardN));
+                else
+                    yield return StartCoroutine(AnimateAutoDiscardN(discardN));
+            }
+            else
+            {
+                int oppHandCount = _opponentHandContainer?.childCount ?? 0;
+                if (discardN >= oppHandCount && oppHandCount > 0)
+                    yield return StartCoroutine(AnimateOpponentAutoDiscardAll(discardN));
+                else
+                    yield return StartCoroutine(AnimateOpponentAutoDiscardN(discardN));
             }
         }
 
-        if (myOldHp >= 0 && _currentState != null)
-        {
-            var me = _currentState.GetMe(_myPlayerId);
-            var opp = _currentState.GetOpponent(_myPlayerId);
-            int myDamage = (me != null) ? myOldHp - me.hp : 0;
-            int oppDamage = (opp != null) ? oppOldHp - opp.hp : 0;
-            int maxDamage = Mathf.Max(myDamage, oppDamage);
-            Vector2 hitDir = myDamage >= oppDamage ? Vector2.down : Vector2.up;
-
-            if (myDamage > 0)
-                StartCoroutine(AnimateDamageNumber(myDamage, _myDamageNumberText, _myScoreText));
-            if (oppDamage > 0)
-                StartCoroutine(AnimateDamageNumber(oppDamage, _opponentDamageNumberText, _opponentScoreText));
-
-            if (maxDamage >= 5)
-            {
-                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
-                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.6f, 28f, hitDir));
-                StartCoroutine(FlashScreenRed());
-                AudioManager.PlayHitSFX(1.0f);
-            }
-            else if (maxDamage >= 2)
-            {
-                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
-                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.35f, 15f, hitDir));
-                AudioManager.PlayHitSFX(0.5f);
-            }
-        }
-    }
-
-    private IEnumerator HandleResolveSequence(ResolveDTO info, System.Collections.Generic.List<GameObject> centerCards, int myOldStanceId = 0, int oppOldStanceId = 0, int oldFieldCardId = 0)
-    {
         yield return StartCoroutine(ReconcileHandCoroutine());
-        ShowGamePanel();
 
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
+
+        if (_fieldCardImage != null)
+            UpdateFieldCardImage(_currentState.fieldCardId);
+        UpdateStanceImages();
 
         bool hasCenterCards = centerCards != null && centerCards.Count > 0;
 
@@ -2454,10 +3015,8 @@ public class GameController : MonoBehaviour
                 || info.pendingOpponentHandSelect;
             if (!hasPendingInteraction)
             {
-                _playRequestPending = false;
-                UpdateDropAllowed();
                 HideWaitingOpponentText();
-                _client?.SendResolveComplete();
+                OnResolveFinished();
                 yield break;
             }
         }
@@ -2515,9 +3074,7 @@ public class GameController : MonoBehaviour
                 yield return new WaitForSeconds(0.25f);
             }
             yield return StartCoroutine(AnimateAllCenterCards(centerCards));
-            _playRequestPending = false;
-            UpdateDropAllowed();
-            _client?.SendResolveComplete();
+            OnResolveFinished();
             yield break;
         }
 
@@ -2535,9 +3092,7 @@ public class GameController : MonoBehaviour
             {
                 ShowWaitingOpponentText("等待对手占卜中……");
                 yield return new WaitForSeconds(0.3f);
-                _playRequestPending = false;
-                UpdateDropAllowed();
-                _client?.SendResolveComplete();
+                OnResolveFinished();
             }
             yield break;
         }
@@ -2555,9 +3110,7 @@ public class GameController : MonoBehaviour
             {
                 ShowWaitingOpponentText("等待对手检索中……");
                 yield return new WaitForSeconds(0.3f);
-                _playRequestPending = false;
-                UpdateDropAllowed();
-                _client?.SendResolveComplete();
+                OnResolveFinished();
             }
             yield break;
         }
@@ -2575,9 +3128,7 @@ public class GameController : MonoBehaviour
             {
                 ShowWaitingOpponentText("等待对手选择中……");
                 yield return new WaitForSeconds(0.3f);
-                _playRequestPending = false;
-                UpdateDropAllowed();
-                _client?.SendResolveComplete();
+                OnResolveFinished();
             }
             yield break;
         }
@@ -2593,9 +3144,9 @@ public class GameController : MonoBehaviour
                 yield break;
             }
             ShowWaitingOpponentText("等待对手选择中……");
-            _playRequestPending = false;
-            _client?.SendResolveComplete();
-            yield break;
+                yield return new WaitForSeconds(0.3f);
+                OnResolveFinished();
+                yield break;
         }
 
         if (info.pendingDiscardCount > 0)
@@ -2609,10 +3160,61 @@ public class GameController : MonoBehaviour
                 yield break;
             }
             ShowWaitingOpponentText("等待对手弃牌中……");
-            _playRequestPending = false;
-            _client?.SendResolveComplete();
+            yield return new WaitForSeconds(0.3f);
+            OnResolveFinished();
             yield break;
         }
+
+        if (myOldHp >= 0 && _currentState != null)
+        {
+            var me = _currentState.GetMe(_myPlayerId);
+            var opp = _currentState.GetOpponent(_myPlayerId);
+            int myDamage = (me != null) ? myOldHp - me.hp : 0;
+            int oppDamage = (opp != null) ? oppOldHp - opp.hp : 0;
+            int maxDamage = Mathf.Max(myDamage, oppDamage);
+            Vector2 hitDir = myDamage >= oppDamage ? Vector2.down : Vector2.up;
+
+            if (myDamage > 0 || oppDamage > 0)
+            {
+                Image targetPortrait = myDamage >= oppDamage ? _myPortraitImage : _opponentPortraitImage;
+                Transform sourceArea;
+                if (info.isResponseResolve)
+                    sourceArea = _lastResolveAttackerIsMe ? _opponentDisplayArea : _myDisplayArea;
+                else if (_responseScenarioActive)
+                    sourceArea = _lastResolveAttackerIsMe ? _myDisplayArea : _opponentDisplayArea;
+                else
+                    sourceArea = _lastResolveAttackerIsMe ? _myDisplayArea : _opponentDisplayArea;
+                yield return StartCoroutine(AnimateDamageProjectile(info.cardId, targetPortrait, sourceArea, centerCards));
+            }
+
+            var effects = new List<Coroutine>();
+
+            if (myDamage > 0)
+                effects.Add(StartCoroutine(AnimateDamageNumber(myDamage, _myDamageNumberText, _myScoreText)));
+            if (oppDamage > 0)
+                effects.Add(StartCoroutine(AnimateDamageNumber(oppDamage, _opponentDamageNumberText, _opponentScoreText)));
+
+            if (maxDamage >= 5)
+            {
+                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
+                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.6f, 28f, hitDir));
+                effects.Add(_shakeScreenCoroutine);
+                effects.Add(StartCoroutine(FlashScreenRed()));
+                AudioManager.PlayHitSFX(1.0f);
+            }
+            else if (maxDamage >= 2)
+            {
+                if (_shakeScreenCoroutine != null) StopCoroutine(_shakeScreenCoroutine);
+                _shakeScreenCoroutine = StartCoroutine(ShakeScreen(0.35f, 15f, hitDir));
+                effects.Add(_shakeScreenCoroutine);
+                AudioManager.PlayHitSFX(0.5f);
+            }
+
+            foreach (var cr in effects)
+                yield return cr;
+        }
+
+        ShowGamePanel();
 
         if (hasCenterCards)
         {
@@ -2623,12 +3225,10 @@ public class GameController : MonoBehaviour
             yield return new WaitForSeconds(0.3f);
         }
 
-        _playRequestPending = false;
-        UpdateDropAllowed();
         HideWaitingOpponentText();
         StartCoroutine(TryAutoPlayChaos());
 
-        _client?.SendResolveComplete();
+        OnResolveFinished();
     }
 
     private IEnumerator ReconcileHandCoroutine()
@@ -2984,6 +3584,11 @@ public class GameController : MonoBehaviour
         }
     }
 
+    public void ResetForTutorial()
+    {
+        ResetAllGameState();
+    }
+
     private void ResetAllGameState()
     {
         if (_centerFadeCoroutine != null) { StopCoroutine(_centerFadeCoroutine); _centerFadeCoroutine = null; }
@@ -2995,6 +3600,7 @@ public class GameController : MonoBehaviour
         if (_opponentScoreAnimCoroutine != null) { StopCoroutine(_opponentScoreAnimCoroutine); _opponentScoreAnimCoroutine = null; }
         if (_revealedCardsPreviewCoroutine != null) { StopCoroutine(_revealedCardsPreviewCoroutine); _revealedCardsPreviewCoroutine = null; }
         if (_errorTipCoroutine != null) { StopCoroutine(_errorTipCoroutine); _errorTipCoroutine = null; }
+        if (_hideChoiceModalCoroutine != null) { StopCoroutine(_hideChoiceModalCoroutine); _hideChoiceModalCoroutine = null; }
         CloseDiscardPanel();
         CloseExitConfirm();
         if (_myConnectionText != null) _myConnectionText.gameObject.SetActive(false);
@@ -3011,6 +3617,9 @@ public class GameController : MonoBehaviour
         _canRespond = false;
         _respondableHandIndices = null;
         _playRequestPending = false;
+        _isResolving = false;
+        _responseScenarioActive = false;
+        _pendingResolveQueue.Clear();
         _pendingPlayHandIndex = -1;
         _pendingChoiceIndex = -1;
         _isSituationDraw = false;
@@ -3323,6 +3932,48 @@ public class GameController : MonoBehaviour
             _enPanel.gameObject.SetActive(true);
     }
 
+    private IEnumerator UpdateEnPanelRoutine(ClientPlayerState me)
+    {
+        if (_enPanel == null || _enPointPrefab == null) yield break;
+
+        int count = me != null ? me.playCount : 0;
+        if (count < 0) count = 0;
+
+        var runningCoroutines = new System.Collections.Generic.List<Coroutine>();
+
+        while (_enPointObjects.Count > count)
+        {
+            int last = _enPointObjects.Count - 1;
+            var go = _enPointObjects[last];
+            _enPointObjects.RemoveAt(last);
+            if (go != null)
+            {
+                bool isLastPoint = _enPointObjects.Count == 0;
+                runningCoroutines.Add(StartCoroutine(AnimateEnPointConsume(go, isLastPoint)));
+            }
+        }
+
+        int gainCount = count - _enPointObjects.Count;
+        for (int i = 0; i < gainCount; i++)
+        {
+            var go = Instantiate(_enPointPrefab, _enPanel);
+            var rt = go.GetComponent<RectTransform>();
+            if (rt == null) rt = go.AddComponent<RectTransform>();
+            var cg = go.GetComponent<CanvasGroup>();
+            if (cg == null) cg = go.AddComponent<CanvasGroup>();
+            cg.alpha = 0f;
+            rt.localRotation = Quaternion.Euler(0f, 0f, -20f);
+            _enPointObjects.Add(go);
+            runningCoroutines.Add(StartCoroutine(AnimateEnPointGain(rt, cg, i * 0.15f)));
+        }
+
+        if (count > 0)
+            _enPanel.gameObject.SetActive(true);
+
+        foreach (var cr in runningCoroutines)
+            yield return cr;
+    }
+
     private IEnumerator AnimateEnPointGain(RectTransform rt, CanvasGroup cg, float delay)
     {
         if (delay > 0f)
@@ -3332,6 +3983,7 @@ public class GameController : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < duration)
         {
+            if (rt == null || cg == null) yield break;
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
             float easedT = UIAnimationHelper.EaseOutCubic(t);
@@ -3340,8 +3992,8 @@ public class GameController : MonoBehaviour
             rt.localRotation = Quaternion.Euler(0f, 0f, angle);
             yield return null;
         }
-        cg.alpha = 1f;
-        rt.localRotation = Quaternion.identity;
+        if (cg != null) cg.alpha = 1f;
+        if (rt != null) rt.localRotation = Quaternion.identity;
     }
 
     private IEnumerator AnimateEnPointConsume(GameObject go, bool isLastPoint)
@@ -3355,6 +4007,7 @@ public class GameController : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < duration)
         {
+            if (go == null) yield break;
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseInQuad(Mathf.Clamp01(elapsed / duration));
             cg.alpha = Mathf.Lerp(startAlpha, 0f, t);
@@ -3395,6 +4048,8 @@ public class GameController : MonoBehaviour
             _fieldCardImage.preserveAspect = true;
             _fieldCardImage.color = Color.white;
             _fieldCardImage.gameObject.SetActive(true);
+            var hover = _fieldCardImage.GetComponent<HoverableCard>();
+            if (hover != null) hover.CardId = fieldCardId;
         }
         else
         {
@@ -3493,6 +4148,8 @@ public class GameController : MonoBehaviour
             image.preserveAspect = true;
             image.color = Color.white;
             image.gameObject.SetActive(true);
+            var hover = image.GetComponent<HoverableCard>();
+            if (hover != null) hover.CardId = stanceCardId;
         }
         else
         {
@@ -3500,14 +4157,14 @@ public class GameController : MonoBehaviour
         }
     }
 
-    private void PlayStanceTriggerEffect(Image stanceImage)
+    private Coroutine PlayStanceTriggerEffect(Image stanceImage)
     {
-        if (stanceImage == null || !stanceImage.gameObject.activeSelf) return;
+        if (stanceImage == null || !stanceImage.gameObject.activeSelf) return null;
 
         if (_stanceTriggerSound != null)
             AudioManager.PlaySFX(_stanceTriggerSound);
 
-        StartCoroutine(PlayStanceTriggerAnimCoroutine(stanceImage));
+        return StartCoroutine(PlayStanceTriggerAnimCoroutine(stanceImage));
     }
 
     private IEnumerator PlayStanceTriggerAnimCoroutine(Image stanceImage)
@@ -4096,6 +4753,17 @@ public class GameController : MonoBehaviour
         return result;
     }
 
+    private List<GameObject> GrabDisplayCardsFromArea(Transform area)
+    {
+        var result = new List<GameObject>();
+        if (area == null) return result;
+        _myDisplayCache = null;
+        _opponentDisplayCache = null;
+        _centerCardCache = null;
+        GrabCardsFromArea(area, result);
+        return result;
+    }
+
     private void GrabCardsFromArea(Transform displayArea, System.Collections.Generic.List<GameObject> result)
     {
         if (displayArea == null || _gamePanel == null) return;
@@ -4479,6 +5147,7 @@ public class GameController : MonoBehaviour
         RefreshTurnIndicator();
         _client?.ConfirmPlay();
         if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
+        if (_drawPanel != null) _drawPanel.SetActive(false);
     }
 
     private void ClearAllRespondFlames()
@@ -4603,7 +5272,6 @@ public class GameController : MonoBehaviour
                     }
                     _client?.PlayRespond(handIndex);
                     _playRequestPending = true;
-                    _lastResolveAttackerIsMe = true;
                     UpdateDropAllowed();
                     RefreshTurnIndicator();
                 }
@@ -4616,13 +5284,6 @@ public class GameController : MonoBehaviour
         StyleGamePanel(_drawPanel);
         StyleGamePanel(_resolvePanel);
         StyleGamePanel(_endPanel);
-
-        UIHelper.ApplyButtonFeedback(_endTurnButton);
-        UIHelper.ApplyButtonFeedback(_historyButton);
-        UIHelper.ApplyButtonFeedback(_confirmButton);
-        UIHelper.ApplyButtonFeedback(_endReturnButton);
-        UIHelper.ApplyButtonFeedback(_endPlayAgainButton);
-        UIHelper.ApplyButtonFeedback(_closeHistoryButton);
 
         EnsureBuffTooltip();
     }
@@ -4845,6 +5506,7 @@ public class GameController : MonoBehaviour
 
     private void HandleResponseInfo(int pendingCardId, int respondCardId)
     {
+        HideWaitingOpponentText();
         _canRespond = false;
         _respondableHandIndices = null;
         if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
@@ -4869,6 +5531,7 @@ public class GameController : MonoBehaviour
 
     private void HandleNoResponse()
     {
+        HideWaitingOpponentText();
         _client?.SendResponseAck();
     }
 
@@ -4950,6 +5613,7 @@ public class GameController : MonoBehaviour
     {
         if (_discardSelectedIndices.Count != _pendingDiscardCount || _pendingDiscardCount <= 0) return;
         if (_handCardContainer == null) return;
+        _isResolving = false;
 
         if (_discardUIUpdateCoroutine != null)
         {
@@ -5012,15 +5676,6 @@ public class GameController : MonoBehaviour
         Vector3 fromPos = rt.position;
         Vector3 toPos = targetArea.position;
 
-        RectTransform targetRt = targetArea as RectTransform;
-        float targetScale = 0.55f;
-        if (targetRt != null)
-        {
-            float targetSize = Mathf.Min(targetRt.rect.width, targetRt.rect.height);
-            if (targetSize > 0f)
-                targetScale = targetSize / 120f;
-        }
-
         float duration = 0.25f;
         float elapsed = 0f;
         while (elapsed < duration)
@@ -5028,8 +5683,222 @@ public class GameController : MonoBehaviour
             elapsed += Time.deltaTime;
             float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / duration));
             rt.position = Vector3.Lerp(fromPos, toPos, t);
-            float scale = Mathf.Lerp(1.5f, targetScale, t);
-            rt.localScale = Vector3.one * scale;
+            yield return null;
+        }
+
+        Destroy(cardGo);
+    }
+
+    private IEnumerator AnimateAutoDiscardAll(int totalCount)
+    {
+        if (_handCardContainer == null || _handCardContainer.childCount == 0) yield break;
+
+        EnterAnimationLock();
+
+        var handCards = new List<GameObject>();
+        for (int i = 0; i < _handCardContainer.childCount; i++)
+        {
+            handCards.Add(_handCardContainer.GetChild(i).gameObject);
+        }
+
+        for (int i = handCards.Count - 1; i >= 0; i--)
+        {
+            if (handCards[i] != null)
+            {
+                yield return StartCoroutine(AnimateAutoDiscardCard(handCards[i]));
+                if (i > 0) yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        ExitAnimationLock();
+    }
+
+    private IEnumerator AnimateOpponentAutoDiscardAll(int totalCount)
+    {
+        if (_opponentHandContainer == null || _opponentHandContainer.childCount == 0) yield break;
+
+        Transform oppTarget = _opponentDiscardCountText != null ? _opponentDiscardCountText.transform : _discardPileArea;
+        EnterAnimationLock();
+
+        var cardBacks = new List<GameObject>();
+        for (int i = 0; i < _opponentHandContainer.childCount; i++)
+        {
+            cardBacks.Add(_opponentHandContainer.GetChild(i).gameObject);
+        }
+
+        for (int i = cardBacks.Count - 1; i >= 0; i--)
+        {
+            if (cardBacks[i] != null)
+            {
+                yield return StartCoroutine(AnimateAutoDiscardCard(cardBacks[i], oppTarget));
+                if (i > 0) yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        ExitAnimationLock();
+    }
+
+    private IEnumerator AnimateAutoDiscardN(int discardCount)
+    {
+        if (_handCardContainer == null || _handCardContainer.childCount == 0) yield break;
+        if (discardCount <= 0) yield break;
+
+        int childCount = _handCardContainer.childCount;
+        int startIdx = Mathf.Max(0, childCount - discardCount);
+
+        EnterAnimationLock();
+
+        var cards = new List<GameObject>();
+        for (int i = startIdx; i < childCount; i++)
+            cards.Add(_handCardContainer.GetChild(i).gameObject);
+
+        for (int i = cards.Count - 1; i >= 0; i--)
+        {
+            if (cards[i] != null)
+            {
+                yield return StartCoroutine(AnimateAutoDiscardCard(cards[i]));
+                if (i > 0) yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        ExitAnimationLock();
+    }
+
+    private IEnumerator AnimateOpponentAutoDiscardN(int discardCount)
+    {
+        if (_opponentHandContainer == null || _opponentHandContainer.childCount == 0) yield break;
+        if (discardCount <= 0) yield break;
+
+        int childCount = _opponentHandContainer.childCount;
+        int startIdx = Mathf.Max(0, childCount - discardCount);
+
+        Transform oppTarget = _opponentDiscardCountText != null ? _opponentDiscardCountText.transform : _discardPileArea;
+        EnterAnimationLock();
+
+        var cards = new List<GameObject>();
+        for (int i = startIdx; i < childCount; i++)
+            cards.Add(_opponentHandContainer.GetChild(i).gameObject);
+
+        for (int i = cards.Count - 1; i >= 0; i--)
+        {
+            if (cards[i] != null)
+            {
+                yield return StartCoroutine(AnimateAutoDiscardCard(cards[i], oppTarget));
+                if (i > 0) yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        ExitAnimationLock();
+    }
+
+    private IEnumerator AnimateOpponentDiscardBatch(int discardCount)
+    {
+        if (_opponentHandContainer == null || _opponentHandContainer.childCount == 0)
+        {
+            RefreshOpponentHand();
+            _opponentDiscardAnimCoroutine = null;
+            yield break;
+        }
+
+        EnterAnimationLock();
+
+        for (int i = 0; i < discardCount; i++)
+        {
+            if (_opponentHandContainer.childCount == 0) break;
+
+            var cardGo = _opponentHandContainer.GetChild(_opponentHandContainer.childCount - 1).gameObject;
+            yield return StartCoroutine(AnimateOpponentDiscard(cardGo));
+
+            if (i < discardCount - 1)
+                yield return new WaitForSeconds(0.1f);
+        }
+
+        RefreshOpponentHand();
+        ExitAnimationLock();
+        _opponentDiscardAnimCoroutine = null;
+    }
+
+    private IEnumerator AnimateOpponentDiscard(GameObject cardGo)
+    {
+        if (cardGo == null) yield break;
+
+        Transform targetArea = _opponentDiscardCountText != null ? _opponentDiscardCountText.transform : (_discardPileArea != null ? _discardPileArea : _drawPileArea);
+        if (targetArea == null) { Destroy(cardGo); yield break; }
+
+        RectTransform rt = cardGo.GetComponent<RectTransform>();
+        if (rt == null) { Destroy(cardGo); yield break; }
+
+        var floating = cardGo.GetComponent<FloatingCard>();
+        if (floating != null) floating.Paused = true;
+        var hoverable = cardGo.GetComponent<HoverableCard>();
+        if (hoverable != null) hoverable.HoverPaused = true;
+
+        Canvas rootCanvas = _rootCanvas?.rootCanvas ?? _opponentHandContainer?.GetComponentInParent<Canvas>()?.rootCanvas;
+        Transform canvasTr = rootCanvas != null ? rootCanvas.transform : (_opponentHandContainer != null ? _opponentHandContainer.parent : cardGo.transform.parent);
+        rt.SetParent(canvasTr, true);
+
+        Vector3 fromPos = rt.position;
+        Vector3 toPos = targetArea.position;
+
+        float moveDuration = 0.3f;
+        float elapsed = 0f;
+        while (elapsed < moveDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / moveDuration));
+            rt.position = Vector3.Lerp(fromPos, toPos, t);
+            yield return null;
+        }
+
+        var cg = cardGo.GetComponent<CanvasGroup>();
+        if (cg == null) cg = cardGo.AddComponent<CanvasGroup>();
+        float fadeDuration = 0.15f;
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / fadeDuration);
+            cg.alpha = 1f - t;
+            yield return null;
+        }
+
+        Destroy(cardGo);
+    }
+
+    private IEnumerator AnimateAutoDiscardCard(GameObject cardGo, Transform overrideTarget = null)
+    {
+        Transform targetArea = overrideTarget != null ? overrideTarget : (_discardPileArea != null ? _discardPileArea : _drawPileArea);
+        if (targetArea == null) { Destroy(cardGo); yield break; }
+
+        RectTransform rt = cardGo.GetComponent<RectTransform>();
+        if (rt == null) { Destroy(cardGo); yield break; }
+
+        Canvas rootCanvas = _rootCanvas?.rootCanvas ?? _handCardContainer?.GetComponentInParent<Canvas>()?.rootCanvas;
+        Transform canvasTr = rootCanvas != null ? rootCanvas.transform : (_handCardContainer != null ? _handCardContainer.parent : cardGo.transform.parent);
+        rt.SetParent(canvasTr, true);
+
+        Vector3 fromPos = rt.position;
+        Vector3 toPos = targetArea.position;
+
+        float moveDuration = 0.25f;
+        float elapsed = 0f;
+        while (elapsed < moveDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseOutCubic(Mathf.Clamp01(elapsed / moveDuration));
+            rt.position = Vector3.Lerp(fromPos, toPos, t);
+            yield return null;
+        }
+
+        var cg = cardGo.GetComponent<CanvasGroup>();
+        if (cg == null) cg = cardGo.AddComponent<CanvasGroup>();
+        float fadeDuration = 0.2f;
+        elapsed = 0f;
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / fadeDuration);
+            cg.alpha = 1f - t;
             yield return null;
         }
 
@@ -5068,7 +5937,6 @@ public class GameController : MonoBehaviour
         if (rt != null)
         {
             rt.position = startPos;
-            rt.localScale = Vector3.one * 0.8f;
         }
 
         Vector3 targetPos = targetArea.position;
@@ -5081,7 +5949,6 @@ public class GameController : MonoBehaviour
             if (rt != null)
             {
                 rt.position = Vector3.Lerp(startPos, targetPos, t);
-                rt.localScale = Vector3.Lerp(Vector3.one * 0.8f, Vector3.one * 0.4f, t);
             }
             yield return null;
         }
@@ -5144,6 +6011,7 @@ public class GameController : MonoBehaviour
             var gc = CardLibrary.GetCardById(cid);
             if (gc != null && gc.cardType == CardType.Special) continue;
             if (gc != null && gc.HasEffect("projection_magic")) continue;
+            if (cid == 139 || cid == 143) continue;
             if (gc != null && gc.level - 1 > _currentState.currentSituation) continue;
 
             var cardGo = _activeCardSelectPanel.AddCard(_handCardPrefab);
@@ -5189,6 +6057,7 @@ public class GameController : MonoBehaviour
     {
         if (!_projectionSelectActive) return;
         _projectionSelectActive = false;
+        _isResolving = false;
         _playRequestPending = true;
         _lastResolveAttackerIsMe = true;
         RefreshTurnIndicator();
@@ -5325,6 +6194,7 @@ public class GameController : MonoBehaviour
     {
         if (!_divinationSelectActive) return;
         _divinationSelectActive = false;
+        _isResolving = false;
 
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
@@ -5453,6 +6323,7 @@ public class GameController : MonoBehaviour
         if (!_deckSelectActive) return;
         if (_deckSelectSelectedIndex < 0) return;
         _deckSelectActive = false;
+        _isResolving = false;
 
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
@@ -5569,6 +6440,7 @@ public class GameController : MonoBehaviour
         if (!_opponentHandSelectActive) return;
         if (_opponentHandSelectChosen < 0) return;
         _opponentHandSelectActive = false;
+        _isResolving = false;
 
         if (_choicePanel != null)
             _choicePanel.SetActive(false);
@@ -5608,10 +6480,14 @@ public class GameController : MonoBehaviour
 
     private void HandlePlayCardRequest()
     {
+        if (_turnStartAnimating)
+        {
+            _pendingPlayCardRequest = true;
+            return;
+        }
         _playRequestPending = false;
         _canRespond = false;
         _respondableHandIndices = null;
-        DraggableCard.DropAllowed = true;
         UpdateDropAllowed();
         RefreshTurnIndicator();
 
@@ -6569,6 +7445,516 @@ public class GameController : MonoBehaviour
         }
         rt.localScale = originalScale;
         scoreText.color = originalColor;
+    }
+
+    private static Sprite GetSoftCircleSprite()
+    {
+        if (_softCircleSprite != null) return _softCircleSprite;
+        int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        float center = size * 0.5f;
+        float radius = center - 1f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - center;
+                float dy = y - center;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy) / radius;
+                float alpha = 1f - Mathf.Pow(Mathf.Clamp01(dist), 1.5f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+            }
+        }
+        tex.Apply();
+        _softCircleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        return _softCircleSprite;
+    }
+
+    private IEnumerator AnimateDamageProjectile(int cardId, Image targetPortrait, Transform displayArea, System.Collections.Generic.List<GameObject> centerCards)
+    {
+        var card = CardLibrary.GetCardById(cardId);
+        if (card == null) yield break;
+
+        Sprite projSprite = card.cardType == CardType.Spell ? _spellProjectileSprite : _actionSkillProjectileSprite;
+        if (projSprite == null) yield break;
+
+        Transform parent = _centerCardArea != null ? _centerCardArea : (_gamePanel != null ? _gamePanel.transform : null);
+        if (parent == null) yield break;
+
+        Color projectileColor = card.cardType == CardType.Spell
+            ? new Color(0.3f, 0.5f, 1f, 1f)
+            : new Color(1f, 0.7f, 0.2f, 1f);
+
+        Vector2 startPos = Vector2.zero;
+        if (displayArea != null)
+            startPos = parent.InverseTransformPoint(displayArea.position);
+
+        Vector2 targetPos = startPos;
+        if (targetPortrait != null)
+        {
+            var portraitRt = targetPortrait.GetComponent<RectTransform>();
+            if (portraitRt != null)
+                targetPos = parent.InverseTransformPoint(portraitRt.position);
+        }
+
+        Vector2 rawTargetPos = targetPos;
+        Vector2 dir = targetPos - startPos;
+        float baseAngle = 0f;
+        if (dir.sqrMagnitude > 0.001f)
+            baseAngle = -Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+
+        Vector2 travelDir = dir.normalized;
+        float tipOffset = 65f * 2.5f;
+        targetPos -= travelDir * tipOffset;
+        Vector2 travelPerp = new Vector2(-travelDir.y, travelDir.x);
+
+        var allObjects = new List<GameObject>();
+
+        var go = new GameObject("DamageProjectile", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+        var rt = go.GetComponent<RectTransform>();
+        var img = go.GetComponent<Image>();
+        var cg = go.GetComponent<CanvasGroup>();
+        img.sprite = projSprite;
+        img.preserveAspect = true;
+        img.raycastTarget = false;
+        cg.alpha = 0f;
+        rt.SetParent(parent, false);
+        rt.anchoredPosition = startPos;
+        rt.sizeDelta = new Vector2(130f, 130f);
+        rt.localScale = new Vector3(0.1f, 0.1f, 1f);
+        rt.localRotation = Quaternion.Euler(0f, 0f, baseAngle);
+        allObjects.Add(go);
+
+        int ghostCount = 5;
+        var ghostRts = new List<RectTransform>();
+        var ghostCgs = new List<CanvasGroup>();
+        var ghostAges = new List<float>();
+        for (int i = 0; i < ghostCount; i++)
+        {
+            var tgo = new GameObject("DamageProjectileTrail", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var trt = tgo.GetComponent<RectTransform>();
+            var timg = tgo.GetComponent<Image>();
+            var tcg = tgo.GetComponent<CanvasGroup>();
+            timg.sprite = projSprite;
+            timg.preserveAspect = true;
+            timg.raycastTarget = false;
+            tcg.alpha = 0f;
+            trt.SetParent(parent, false);
+            trt.anchoredPosition = startPos;
+            trt.sizeDelta = new Vector2(130f, 130f);
+            trt.localScale = new Vector3(0.1f, 0.1f, 1f);
+            trt.localRotation = Quaternion.Euler(0f, 0f, baseAngle);
+            ghostRts.Add(trt);
+            ghostCgs.Add(tcg);
+            ghostAges.Add(0f);
+            allObjects.Add(tgo);
+        }
+
+        int lineDotCount = 30;
+        var lineDots = new List<RectTransform>();
+        var lineDotImages = new List<Image>();
+        var lineDotAges = new List<float>();
+        for (int i = 0; i < lineDotCount; i++)
+        {
+            var dot = new GameObject("TrailLineDot", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var drt = dot.GetComponent<RectTransform>();
+            var dimg = dot.GetComponent<Image>();
+            var dcg = dot.GetComponent<CanvasGroup>();
+            dimg.color = projectileColor;
+            dimg.sprite = GetSoftCircleSprite();
+            dimg.raycastTarget = false;
+            dcg.alpha = 0f;
+            drt.SetParent(parent, false);
+            drt.anchoredPosition = Vector2.zero;
+            drt.sizeDelta = new Vector2(6f, 6f);
+            lineDots.Add(drt);
+            lineDotImages.Add(dimg);
+            lineDotAges.Add(0f);
+            allObjects.Add(dot);
+        }
+
+        var particles = new System.Collections.Generic.List<(RectTransform rt, CanvasGroup cg, Vector2 vel, float life, float maxLife)>();
+        float particleSpawnTimer = 0f;
+        float particleSpawnInterval = 0.02f;
+
+        float duration = 0.25f;
+        float scaleBurstEnd = 0.14f;
+        float elapsed = 0f;
+        Vector3 maxScale = new Vector3(2.5f, 2.5f, 1f);
+        Vector3 minScale = new Vector3(0.1f, 0.1f, 1f);
+
+        int historyCapacity = 60;
+        var positionHistory = new Vector2[historyCapacity];
+        var scaleHistory = new Vector3[historyCapacity];
+        int historyWriteIndex = 0;
+        int historyCount = 0;
+        float recordInterval = 0.008f;
+        float nextRecordTime = 0f;
+
+        Vector2 previousPos = startPos;
+
+        while (elapsed < duration)
+        {
+            if (go == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = UIAnimationHelper.EaseInCubic(Mathf.Clamp01(elapsed / duration));
+            rt.anchoredPosition = Vector2.Lerp(startPos, targetPos, t);
+            float st = UIAnimationHelper.EaseOutBack(Mathf.Clamp01(elapsed / scaleBurstEnd));
+            rt.localScale = Vector3.LerpUnclamped(minScale, maxScale, st);
+
+            float fadeDuration = 0.08f;
+            cg.alpha = Mathf.Clamp01(elapsed / fadeDuration);
+
+            Vector2 movedDir = rt.anchoredPosition - previousPos;
+            if (movedDir.sqrMagnitude > 0.001f)
+            {
+                float moveAngle = -Mathf.Atan2(movedDir.x, movedDir.y) * Mathf.Rad2Deg;
+                rt.localRotation = Quaternion.Euler(0f, 0f, moveAngle);
+            }
+            previousPos = rt.anchoredPosition;
+
+            if (elapsed >= nextRecordTime)
+            {
+                positionHistory[historyWriteIndex] = rt.anchoredPosition;
+                scaleHistory[historyWriteIndex] = rt.localScale;
+                historyWriteIndex = (historyWriteIndex + 1) % historyCapacity;
+                if (historyCount < historyCapacity) historyCount++;
+                nextRecordTime += recordInterval;
+            }
+
+            for (int g = ghostCount - 1; g > 0; g--)
+            {
+                ghostRts[g].anchoredPosition = ghostRts[g - 1].anchoredPosition;
+                ghostRts[g].localScale = ghostRts[g - 1].localScale;
+                ghostRts[g].localRotation = ghostRts[g - 1].localRotation;
+                ghostAges[g] = ghostAges[g - 1];
+            }
+            ghostRts[0].anchoredPosition = rt.anchoredPosition;
+            ghostRts[0].localScale = rt.localScale;
+            ghostRts[0].localRotation = rt.localRotation;
+            ghostAges[0] = duration * 0.6f;
+
+            for (int g = 0; g < ghostCount; g++)
+            {
+                if (ghostAges[g] > 0f)
+                {
+                    float ratio = Mathf.Clamp01(ghostAges[g] / (duration * 0.6f));
+                    ghostCgs[g].alpha = 0.75f - g * 0.13f - ratio * 0.35f;
+                }
+                ghostAges[g] -= Time.deltaTime;
+                if (ghostAges[g] < 0f) ghostAges[g] = 0f;
+            }
+
+            int activeLineCount = 0;
+            float totalDist = 0f;
+            for (int i = 0; i < historyCount - 1 && activeLineCount < lineDotCount; i++)
+            {
+                int idxA = (historyWriteIndex - 1 - i + historyCapacity) % historyCapacity;
+                int idxB = (historyWriteIndex - 2 - i + historyCapacity) % historyCapacity;
+                Vector2 seg = positionHistory[idxA] - positionHistory[idxB];
+                float segLen = seg.magnitude;
+                if (segLen < 0.5f) continue;
+
+                int dotsInSeg = 1;
+                for (int d = 0; d < dotsInSeg && activeLineCount < lineDotCount; d++)
+                {
+                    int dotIdx = lineDotCount - 1 - activeLineCount;
+                    float frac = (float)d / dotsInSeg;
+                    lineDots[dotIdx].anchoredPosition = Vector2.Lerp(positionHistory[idxB], positionHistory[idxA], frac);
+                    lineDotAges[dotIdx] = totalDist + frac * segLen;
+                    activeLineCount++;
+                }
+                totalDist += segLen;
+                if (totalDist > 400f) break;
+            }
+
+            for (int i = 0; i < lineDotCount; i++)
+            {
+                if (lineDotAges[i] > 0f)
+                {
+                    float dotAlpha = Mathf.Clamp01(1f - lineDotAges[i] / 400f) * 0.70f;
+                    lineDots[i].GetComponent<CanvasGroup>().alpha = dotAlpha;
+                    float dotSize = 6f + dotAlpha * 14f;
+                    lineDots[i].sizeDelta = new Vector2(dotSize, dotSize);
+                    lineDotImages[i].color = Color.Lerp(projectileColor, Color.white, 1f - dotAlpha * 2.5f);
+                    lineDotAges[i] = 0f;
+                }
+                else
+                {
+                    lineDots[i].GetComponent<CanvasGroup>().alpha = 0f;
+                }
+            }
+
+            particleSpawnTimer += Time.deltaTime;
+            if (particleSpawnTimer >= particleSpawnInterval)
+            {
+                particleSpawnTimer -= particleSpawnInterval;
+                int spawnBurst = UnityEngine.Random.Range(2, 4);
+                for (int s = 0; s < spawnBurst; s++)
+                {
+                    var pgo = new GameObject("ProjParticle", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+                    var prt = pgo.GetComponent<RectTransform>();
+                    var pimg = pgo.GetComponent<Image>();
+                    var pcg = pgo.GetComponent<CanvasGroup>();
+                    pimg.color = projectileColor;
+                    pimg.sprite = GetSoftCircleSprite();
+                    pimg.raycastTarget = false;
+                    pcg.alpha = 1f;
+                    prt.SetParent(parent, false);
+                    prt.anchoredPosition = rt.anchoredPosition + UnityEngine.Random.insideUnitCircle * 10f;
+                    prt.sizeDelta = new Vector2(8f, 8f);
+                    prt.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+                    float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                    float speed = UnityEngine.Random.Range(60f, 180f);
+                    Vector2 vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed
+                        + travelPerp * UnityEngine.Random.Range(-60f, 60f);
+                    float life = UnityEngine.Random.Range(0.2f, 0.45f);
+                    particles.Add((prt, pcg, vel, life, life));
+                    allObjects.Add(pgo);
+                }
+            }
+
+            for (int p = particles.Count - 1; p >= 0; p--)
+            {
+                var pdata = particles[p];
+                if (pdata.rt == null) { particles.RemoveAt(p); continue; }
+                pdata.life -= Time.deltaTime;
+                if (pdata.life <= 0f || pdata.maxLife <= 0f)
+                {
+                    Destroy(pdata.rt.gameObject);
+                    particles.RemoveAt(p);
+                    continue;
+                }
+                float pT = 1f - pdata.life / pdata.maxLife;
+                pdata.rt.anchoredPosition += pdata.vel * Time.deltaTime;
+                pdata.vel *= 0.94f;
+                float pScale = Mathf.Lerp(0.2f, 3.5f, 1f - Mathf.Abs(pT - 0.15f) * 4f);
+                if (pT > 0.25f) pScale = Mathf.Lerp(3.5f, 0.1f, (pT - 0.25f) / 0.75f);
+                pdata.rt.sizeDelta = new Vector2(12f * pScale, 12f * pScale);
+                pdata.cg.alpha = Mathf.Lerp(1f, 0f, Mathf.Pow(pT, 1.5f));
+                pdata.rt.GetComponent<Image>().color = Color.Lerp(Color.white, projectileColor, Mathf.Pow(pT, 0.6f));
+                particles[p] = pdata;
+            }
+
+            yield return null;
+        }
+
+        StartCoroutine(FadeOutProjectile(go, cg, ghostRts, ghostCgs, lineDots));
+
+        foreach (var pdata in particles)
+        {
+            if (pdata.rt != null)
+                StartCoroutine(FadeOutFlightParticle(pdata.rt, pdata.cg));
+        }
+
+        var burstParticles = new List<GameObject>();
+
+        var shockwave = new GameObject("ShockwaveRing", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+        var swRt = shockwave.GetComponent<RectTransform>();
+        var swImg = shockwave.GetComponent<Image>();
+        var swCg = shockwave.GetComponent<CanvasGroup>();
+        swImg.color = Color.white;
+        swImg.sprite = GetSoftCircleSprite();
+        swImg.raycastTarget = false;
+        swCg.alpha = 0.8f;
+        swRt.SetParent(parent, false);
+        swRt.anchoredPosition = rawTargetPos;
+        swRt.sizeDelta = new Vector2(20f, 20f);
+        burstParticles.Add(shockwave);
+        StartCoroutine(AnimateShockwave(shockwave, swRt, swCg, projectileColor));
+
+        int burstCount = 44;
+        for (int i = 0; i < burstCount; i++)
+        {
+            var bp = new GameObject("BurstParticle", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var brt = bp.GetComponent<RectTransform>();
+            var bimg = bp.GetComponent<Image>();
+            var bcg = bp.GetComponent<CanvasGroup>();
+            bimg.raycastTarget = false;
+            bimg.sprite = GetSoftCircleSprite();
+            bcg.alpha = 1f;
+            brt.SetParent(parent, false);
+            brt.anchoredPosition = rawTargetPos;
+            float bAngle = (float)i / burstCount * Mathf.PI * 2f + UnityEngine.Random.Range(-0.10f, 0.10f);
+            float bSpeed = UnityEngine.Random.Range(400f, 800f);
+
+            bool isInner = i < 8;
+            if (isInner)
+            {
+                bimg.color = Color.white;
+                brt.sizeDelta = new Vector2(12f, 12f);
+                bSpeed *= 0.55f;
+            }
+            else
+            {
+                bimg.color = projectileColor;
+                brt.sizeDelta = new Vector2(32f, 32f);
+            }
+
+            var bVel = new Vector2(Mathf.Cos(bAngle), Mathf.Sin(bAngle)) * bSpeed;
+            burstParticles.Add(bp);
+            StartCoroutine(AnimateBurstParticle(bp, brt, bimg, bcg, bVel, projectileColor, isInner));
+        }
+
+        for (int i = 0; i < 14; i++)
+        {
+            var spark = new GameObject("SparkFlash", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            var sr = spark.GetComponent<RectTransform>();
+            var si = spark.GetComponent<Image>();
+            var sc = spark.GetComponent<CanvasGroup>();
+            si.color = Color.white;
+            si.sprite = GetSoftCircleSprite();
+            si.raycastTarget = false;
+            sc.alpha = 1f;
+            sr.SetParent(parent, false);
+            sr.anchoredPosition = rawTargetPos + UnityEngine.Random.insideUnitCircle * 40f;
+            sr.sizeDelta = new Vector2(24f, 24f);
+            burstParticles.Add(spark);
+            StartCoroutine(AnimateSparkFlash(spark, sr, sc));
+        }
+
+        if (targetPortrait != null)
+        {
+            var portraitRt = targetPortrait.GetComponent<RectTransform>();
+            if (portraitRt != null)
+                StartCoroutine(AnimatePortraitHit(portraitRt));
+        }
+
+    }
+
+    private IEnumerator FadeOutProjectile(GameObject go, CanvasGroup mainCg, List<RectTransform> ghostRts, List<CanvasGroup> ghostCgs, List<RectTransform> lineDots)
+    {
+        float fadeDuration = 0.15f;
+        float elapsed = 0f;
+        float startAlpha = mainCg != null ? mainCg.alpha : 1f;
+        var ghostStartAlphas = new List<float>();
+        foreach (var gc in ghostCgs)
+            ghostStartAlphas.Add(gc.alpha);
+
+        while (elapsed < fadeDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / fadeDuration);
+            if (mainCg != null) mainCg.alpha = Mathf.Lerp(startAlpha, 0f, t);
+            for (int i = 0; i < ghostCgs.Count; i++)
+                ghostCgs[i].alpha = Mathf.Lerp(ghostStartAlphas[i], 0f, t);
+            foreach (var dot in lineDots)
+            {
+                if (dot == null) continue;
+                var dcg = dot.GetComponent<CanvasGroup>();
+                if (dcg != null) dcg.alpha = Mathf.Lerp(dcg.alpha, 0f, t);
+            }
+            yield return null;
+        }
+        if (go != null) Destroy(go);
+        for (int i = 0; i < ghostRts.Count; i++)
+            if (ghostRts[i] != null) Destroy(ghostRts[i].gameObject);
+        foreach (var dot in lineDots)
+            if (dot != null) Destroy(dot.gameObject);
+    }
+
+    private IEnumerator FadeOutFlightParticle(RectTransform rt, CanvasGroup cg)
+    {
+        float fadeDuration = UnityEngine.Random.Range(0.10f, 0.25f);
+        float elapsed = 0f;
+        float startAlpha = cg != null ? cg.alpha : 0f;
+        Vector3 startScale = rt.localScale;
+        while (elapsed < fadeDuration)
+        {
+            if (rt == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = elapsed / fadeDuration;
+            if (cg != null) cg.alpha = Mathf.Lerp(startAlpha, 0f, t);
+            rt.sizeDelta *= 0.98f;
+            rt.anchoredPosition += UnityEngine.Random.insideUnitCircle * 2f;
+            yield return null;
+        }
+        if (rt != null) Destroy(rt.gameObject);
+    }
+
+    private IEnumerator AnimateShockwave(GameObject sw, RectTransform rt, CanvasGroup cg, Color baseColor)
+    {
+        float life = 0.35f;
+        float elapsed = 0f;
+        float baseSize = 20f;
+        while (elapsed < life)
+        {
+            if (sw == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = elapsed / life;
+            float size = Mathf.Lerp(baseSize, 350f, t);
+            rt.sizeDelta = new Vector2(size, size);
+            cg.alpha = Mathf.Lerp(0.8f, 0f, Mathf.Pow(t, 2.5f));
+            var img = sw.GetComponent<Image>();
+            if (img != null)
+                img.color = Color.Lerp(Color.white, baseColor, Mathf.Pow(t, 0.7f));
+            yield return null;
+        }
+        Destroy(sw);
+    }
+
+    private IEnumerator AnimateBurstParticle(GameObject bp, RectTransform rt, Image img, CanvasGroup cg, Vector2 vel, Color baseColor, bool isInner)
+    {
+        float life = isInner ? UnityEngine.Random.Range(0.10f, 0.18f) : UnityEngine.Random.Range(0.15f, 0.35f);
+        float elapsed = 0f;
+        float startSize = isInner ? 12f : 32f;
+        while (elapsed < life)
+        {
+            if (bp == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = elapsed / life;
+            rt.anchoredPosition += vel * Time.deltaTime;
+            vel *= isInner ? 0.88f : 0.94f;
+            float s;
+            if (isInner)
+                s = Mathf.Lerp(1f, 0.1f, t * t);
+            else
+                s = Mathf.Lerp(1f, 0.15f, t);
+            rt.sizeDelta = new Vector2(startSize * s, startSize * s);
+            cg.alpha = isInner
+                ? Mathf.Lerp(1f, 0f, Mathf.Pow(t, 2f))
+                : Mathf.Lerp(1f, 0f, t);
+            if (!isInner)
+                img.color = Color.Lerp(Color.white, baseColor, Mathf.Pow(t, 0.4f));
+            yield return null;
+        }
+        Destroy(bp);
+    }
+
+    private IEnumerator AnimateSparkFlash(GameObject spark, RectTransform rt, CanvasGroup cg)
+    {
+        float life = 0.10f;
+        float elapsed = 0f;
+        while (elapsed < life)
+        {
+            if (spark == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = elapsed / life;
+            float s = Mathf.Lerp(1f, 0.3f, t * t);
+            rt.sizeDelta = new Vector2(24f * s, 24f * s);
+            cg.alpha = Mathf.Lerp(1f, 0f, t);
+            yield return null;
+        }
+        Destroy(spark);
+    }
+
+    private IEnumerator AnimatePortraitHit(RectTransform portraitRt)
+    {
+        if (portraitRt == null) yield break;
+        Vector3 original = portraitRt.localScale;
+        float hitDuration = 0.10f;
+        float elapsed = 0f;
+        while (elapsed < hitDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed / hitDuration;
+            float s = Mathf.Lerp(1f, 0.85f, Mathf.Sin(t * Mathf.PI));
+            portraitRt.localScale = original * s;
+            yield return null;
+        }
+        portraitRt.localScale = original;
     }
 
     private IEnumerator AnimateDamageNumber(int damage, TMP_Text damageText, TMP_Text hpText)

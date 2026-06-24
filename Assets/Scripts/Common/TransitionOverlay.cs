@@ -565,6 +565,7 @@ public class TransitionOverlay : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (_transitionRoutine != null) StopCoroutine(_transitionRoutine);
+        if (_transitionRoutine != null) { StopCoroutine(_transitionRoutine); _transitionRoutine = null; }
+        if (_progressSmoothRoutine != null) { StopCoroutine(_progressSmoothRoutine); _progressSmoothRoutine = null; }
     }
 }

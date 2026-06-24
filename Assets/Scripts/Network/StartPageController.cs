@@ -28,9 +28,6 @@ public class StartPageController : MonoBehaviour
     [SerializeField] private Button _exitConfirmYesButton;
     [SerializeField] private Button _exitConfirmNoButton;
 
-    private float _panelDefaultHeight;
-    private bool _settingsOpen;
-    private Coroutine _settingsCoroutine;
     private float _lastAppliedValue;
     private float _dragStartMouseX;
     private float _dragStartVolume;
@@ -118,6 +115,7 @@ public class StartPageController : MonoBehaviour
 
     private void Awake()
     {
+        Application.targetFrameRate = 120;
         _loginController = GetComponent<LoginController>();
         _autoUpdater = gameObject.AddComponent<AutoUpdater>();
     }
@@ -126,8 +124,6 @@ public class StartPageController : MonoBehaviour
     {
         ShowStartPage();
         ActivateAllCanvases();
-        ApplyStyles();
-
         BindSettingsButton();
         BindMoreOptionsButton();
         BindNetworkPopup();
@@ -136,9 +132,7 @@ public class StartPageController : MonoBehaviour
         BindUpdatePopup();
         BindBackgroundClick();
 
-        _panelDefaultHeight = _settingsPanel.sizeDelta.y;
         _settingsPanel.gameObject.SetActive(false);
-        _settingsPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 0f);
 
         if (_moreOptionsPanel != null)
         {
@@ -174,6 +168,8 @@ public class StartPageController : MonoBehaviour
         {
             StartCoroutine(AutoLoginRoutine());
         }
+
+        _loginController.OnKickedIdle += HandleKickedIdle;
 
         StartCoroutine(CheckUpdateRoutine());
     }
@@ -374,37 +370,16 @@ public class StartPageController : MonoBehaviour
 
     private void ToggleSettings()
     {
-        _settingsOpen = !_settingsOpen;
-
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
-
-        if (_settingsOpen)
-        {
-            _settingsPanel.gameObject.SetActive(true);
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, 0f, _panelDefaultHeight, _expandDuration));
-        }
+        if (_activePopup == _settingsPanel.gameObject)
+            HidePopup(_settingsPanel.gameObject);
         else
-        {
-            _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-            {
-                _settingsPanel.gameObject.SetActive(false);
-            }));
-        }
+            ShowPopup(_settingsPanel.gameObject);
     }
 
     private void CloseSettings()
     {
-        if (!_settingsOpen) return;
-        _settingsOpen = false;
-
-        if (_settingsCoroutine != null)
-            StopCoroutine(_settingsCoroutine);
-
-        _settingsCoroutine = StartCoroutine(UIAnimationHelper.ExpandPanel(_settingsPanel, _panelDefaultHeight, 0f, _expandDuration, () =>
-        {
-            _settingsPanel.gameObject.SetActive(false);
-        }));
+        if (_activePopup != _settingsPanel.gameObject) return;
+        HidePopup(_settingsPanel.gameObject);
     }
 
     private void BindMoreOptionsButton()
@@ -1004,12 +979,12 @@ public class StartPageController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (_settingsCoroutine != null) { StopCoroutine(_settingsCoroutine); _settingsCoroutine = null; }
         if (_moreOptionsCoroutine != null) { StopCoroutine(_moreOptionsCoroutine); _moreOptionsCoroutine = null; }
         if (_loginController != null)
         {
             _loginController.OnRegisterResult -= HandleRegisterResult;
             _loginController.OnAuthResult -= HandleAuthResult;
+            _loginController.OnKickedIdle -= HandleKickedIdle;
         }
         if (_autoUpdater != null)
         {
@@ -1129,18 +1104,22 @@ public class StartPageController : MonoBehaviour
         _downloadedFilePath = filePath;
 
         if (_updateStatusText != null)
-        {
-            if (AutoUpdater.IsMobile())
-                _updateStatusText.text = "下载完成! 点击安装";
-            else
-                _updateStatusText.text = "下载完成! 点击安装更新";
-        }
+            _updateStatusText.text = "下载完成，正在安装...";
 
         if (_updateDownloadButton != null)
             _updateDownloadButton.gameObject.SetActive(false);
 
         if (_updateInstallButton != null)
             _updateInstallButton.gameObject.SetActive(true);
+
+        StartCoroutine(AutoInstallRoutine(filePath));
+    }
+
+    private IEnumerator AutoInstallRoutine(string filePath)
+    {
+        yield return new WaitForSeconds(0.5f);
+        if (string.IsNullOrEmpty(filePath)) yield break;
+        AutoUpdater.RunInstaller(filePath);
     }
 
     private void OnUpdateInstallClick()
@@ -1161,27 +1140,6 @@ public class StartPageController : MonoBehaviour
         FinishUpdateCheck();
     }
 
-    private void ApplyStyles()
-    {
-        UIHelper.ApplyButtonFeedback(_settingsButton);
-        UIHelper.ApplyButtonFeedback(_settingsCloseButton);
-        UIHelper.ApplyButtonFeedback(_exitButton);
-        UIHelper.ApplyButtonFeedback(_networkButton);
-        UIHelper.ApplyButtonFeedback(_networkSaveButton);
-        UIHelper.ApplyButtonFeedback(_networkCloseButton);
-        UIHelper.ApplyButtonFeedback(_registerButton);
-        UIHelper.ApplyButtonFeedback(_registerSaveButton);
-        UIHelper.ApplyButtonFeedback(_registerCloseButton);
-        UIHelper.ApplyButtonFeedback(_loginButton);
-        UIHelper.ApplyButtonFeedback(_loginSaveButton);
-        UIHelper.ApplyButtonFeedback(_loginCloseButton);
-        UIHelper.ApplyButtonFeedback(_loginToRegisterButton);
-        UIHelper.ApplyButtonFeedback(_updateDownloadButton);
-        UIHelper.ApplyButtonFeedback(_updateInstallButton);
-        UIHelper.ApplyButtonFeedback(_updateSkipButton);
-
-    }
-
     private IEnumerator ShowPopupAnimated(GameObject popup)
     {
         if (popup == null) yield break;
@@ -1200,5 +1158,45 @@ public class StartPageController : MonoBehaviour
             yield return UIAnimationHelper.ScalePopOut(rt, 0.2f);
         else
             yield return UIAnimationHelper.FadeOutPanel(popup);
+    }
+
+    private void HandleKickedIdle(string reason)
+    {
+        ForceReturnToStart(reason);
+    }
+
+    public void ForceReturnToStart(string statusMessage = null)
+    {
+        var mainPage = FindObjectOfType<MainPageController>(true);
+        if (mainPage != null)
+            mainPage.gameObject.SetActive(false);
+
+        var lobbyPage = FindObjectOfType<LobbyController>(true);
+        if (lobbyPage != null)
+            lobbyPage.gameObject.SetActive(false);
+
+        var gamePage = FindObjectOfType<GameController>(true);
+        if (gamePage != null)
+            gamePage.gameObject.SetActive(false);
+
+        var ironPage = FindObjectOfType<IronPageController>(true);
+        if (ironPage != null)
+            ironPage.gameObject.SetActive(false);
+
+        var canvas = GetComponentInChildren<Canvas>(true);
+        if (canvas != null) canvas.gameObject.SetActive(true);
+
+        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
+        cg.alpha = 0f;
+        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
+
+        if (!string.IsNullOrEmpty(statusMessage))
+        {
+            _authFailed = true;
+            ShowLoginStatus(statusMessage);
+            if (_hintText != null) _hintText.text = statusMessage;
+        }
+
+        AudioManager.PlayLoginMusic();
     }
 }

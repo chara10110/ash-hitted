@@ -30,6 +30,11 @@ public class StatusIconDisplay : MonoBehaviour
         _shieldCg = EnsureCanvasGroup(_shieldRoot);
     }
 
+    private void OnDisable()
+    {
+        ResetAll();
+    }
+
     public void UpdatePoison(int stacks)
     {
         if (_poisonRoot == null) return;

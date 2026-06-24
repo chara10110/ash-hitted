@@ -68,6 +68,7 @@ public class IronPageController : MonoBehaviour
     private static readonly Color SelectedTint = new Color(1f, 0.85f, 0.3f, 1f);
     private static readonly Color UnselectedColor = new Color(0.55f, 0.55f, 0.6f, 1f);
     private static readonly Vector2 CardEntrySize = new Vector2(120, 160);
+    private static readonly Vector2 CandidateCardSize = new Vector2(210, 280);
 
     private Client _client;
     private IronConfig _currentConfig;
@@ -452,7 +453,7 @@ public class IronPageController : MonoBehaviour
             Destroy(entry);
         _cardEntries.Clear();
 
-        EnsureLayoutGroup(_cardPoolContent, layoutSpacing: 12f);
+        EnsureLayoutGroup(_cardPoolContent, layoutSpacing: 16f);
 
         for (int i = 0; i < def.cardPoolCardIds.Count; i++)
         {
@@ -472,7 +473,12 @@ public class IronPageController : MonoBehaviour
             }
 
             var rt = go.GetComponent<RectTransform>();
-            if (rt != null) rt.sizeDelta = CardEntrySize;
+            if (rt != null) rt.sizeDelta = CandidateCardSize;
+
+            var le = go.GetComponent<LayoutElement>();
+            if (le == null) le = go.AddComponent<LayoutElement>();
+            le.preferredWidth = CandidateCardSize.x;
+            le.preferredHeight = CandidateCardSize.y;
 
             var label = go.GetComponentInChildren<TMP_Text>();
             if (label != null)
@@ -486,7 +492,6 @@ public class IronPageController : MonoBehaviour
             if (hover == null) hover = go.AddComponent<HoverableCard>();
             hover.previewOnly = true;
 
-            UIHelper.ApplyButtonFeedback(btn);
             _cardEntries.Add(go);
         }
 
@@ -613,7 +618,7 @@ public class IronPageController : MonoBehaviour
     private Vector3 GetSelectedCardTargetPosBySlot(int slotIndex)
     {
         var areaRt = _selectedCardsArea.GetComponent<RectTransform>();
-        float spacing = CardEntrySize.x + 10f;
+        float spacing = CardEntrySize.x + 20f;
         float startX = -areaRt.rect.width * areaRt.pivot.x + CardEntrySize.x / 2f;
 
         float x = startX + slotIndex * spacing;
@@ -646,7 +651,7 @@ public class IronPageController : MonoBehaviour
             bool selected = _selectedCardIndices.Contains(i);
 
             if (img != null)
-                img.color = selected ? UnselectedColor : UnselectedColor;
+                img.color = selected ? Color.white : UnselectedColor;
 
             var border = entry.transform.Find("SelectionBorder");
             if (border != null)
@@ -686,7 +691,7 @@ public class IronPageController : MonoBehaviour
         _cardPreviewImage.color = Color.white;
 
         var rt = _cardPreviewImage.rectTransform;
-        rt.sizeDelta = new Vector2(300, 420);
+        rt.sizeDelta = new Vector2(360, 504);
         rt.anchorMin = new Vector2(0f, 0.5f);
         rt.anchorMax = new Vector2(0f, 0.5f);
         rt.pivot = new Vector2(0f, 0.5f);
@@ -714,7 +719,7 @@ public class IronPageController : MonoBehaviour
             Destroy(obj);
         _passiveSlotObjects.Clear();
 
-        EnsureLayoutGroup(_passiveSlotsContent, layoutSpacing: 16f);
+        EnsureLayoutGroup(_passiveSlotsContent, layoutSpacing: 25f);
 
         var savedIndices = _selectedPassiveIndices != null
             ? new List<int>(_selectedPassiveIndices)
@@ -755,7 +760,6 @@ public class IronPageController : MonoBehaviour
                     int capturedSlotIdx = slotIdx;
                     int capturedOptionIdx = optionIdx;
                     btn.onClick.AddListener(() => SelectPassive(capturedSlotIdx, capturedOptionIdx, go));
-                    UIHelper.ApplyButtonFeedback(btn);
                 }
             }
 
@@ -998,10 +1002,9 @@ public class IronPageController : MonoBehaviour
     {
         if (_mainPageController != null)
         {
+            _mainPageController.gameObject.SetActive(true);
             var cg = UIHelper.GetOrAddCanvasGroup(_mainPageController.gameObject);
             cg.alpha = 0f;
-            var canvas = _mainPageController.GetComponentInChildren<Canvas>(true);
-            if (canvas != null) canvas.gameObject.SetActive(true);
             _mainPageController.StartCoroutine(UIAnimationHelper.FadePageIn(_mainPageController.gameObject));
         }
         gameObject.SetActive(false);

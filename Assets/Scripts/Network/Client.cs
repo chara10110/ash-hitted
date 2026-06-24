@@ -36,6 +36,7 @@ public class Client : MainThreadDispatcher
     public event Action<InitialDrawInfo> OnGameInitialDraw;
     public event Action<ClientGameState> OnGameStart;
     public event Action<TurnStartInfo> OnGameTurnStart;
+    public event Action<int> OnGameTurnBanner;
     public event Action<ConfirmRequestDTO> OnGameConfirmRequest;
     public event Action<int> OnRejoinDetected;
     public event Action<bool, string> OnNameChangeResult;
@@ -45,6 +46,8 @@ public class Client : MainThreadDispatcher
     public event Action<ResolveDTO> OnGameResolve;
     public event Action<ClientGameState> OnGameStateUpdate;
     public event Action<GameEndInfo> OnGameEnd;
+    public event Action OnPlayCardSent;
+    public event Action OnResolveAnimComplete;
     public event Action<ChoiceRequestInfo> OnChoiceRequest;
     public event Action<string> OnGameError;
     public event Action<int, int> OnGameResponseInfo;
@@ -54,7 +57,10 @@ public class Client : MainThreadDispatcher
     public event Action<int> OnGameSituationChange;
     public event Action<SituationDrawInfo> OnGameSituationDraw;
     public event Action OnGameSituationSelectConfirm;
+    public event Action<EffectStepInfo> OnGameEffectStep;
     public event Action<Dictionary<string, bool>> OnReadyStatusUpdate;
+    public event Action<string> OnKickedIdle;
+    public event Action<TutorialReadyDTO> OnTutorialReady;
 
     public bool IsConnected { get; private set; }
     public bool IsLoggedIn { get; private set; }
@@ -62,6 +68,7 @@ public class Client : MainThreadDispatcher
     public string PlayerName { get; private set; }
     public List<IronConfig> IronConfigs { get; private set; }
     public int LastSelectedConfigIndex { get; private set; }
+    public bool HasCompletedTutorial { get; private set; }
 
     private Dictionary<string, Action<NetworkMessage>> _messageHandlers;
 
@@ -128,6 +135,8 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_GAME_SITUATION_CHANGE, HandleGameSituationChange },
                 { NetworkMessage.TYPE_GAME_SITUATION_DRAW, HandleGameSituationDraw },
                 { NetworkMessage.TYPE_GAME_SITUATION_SELECT, HandleGameSituationSelect },
+                { NetworkMessage.TYPE_GAME_EFFECT_STEP, HandleGameEffectStep },
+                { NetworkMessage.TYPE_GAME_TURN_BANNER, HandleGameTurnBanner },
                 { NetworkMessage.TYPE_PING, HandlePing },
                 { NetworkMessage.TYPE_ACK, HandleAck },
                 { NetworkMessage.TYPE_CHANGE_NAME_RESULT, HandleChangeNameResult },
@@ -135,6 +144,8 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_INITIAL_SELECT_OPPONENT_DONE, HandleInitialSelectOpponentDone },
                 { NetworkMessage.TYPE_IRON_CONFIGS_DATA, HandleIronConfigsData },
                 { NetworkMessage.TYPE_READY_STATUS, HandleReadyStatus },
+                { NetworkMessage.TYPE_KICK_IDLE, HandleKickIdle },
+                { NetworkMessage.TYPE_TUTORIAL_READY, HandleTutorialReady },
             };
 
             _receiveThread = new Thread(ReceiveLoop)
@@ -259,6 +270,37 @@ public class Client : MainThreadDispatcher
         SendJson(msg);
     }
 
+    public void SendAIGameStart()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_AI_GAME_START };
+        SendJson(msg);
+    }
+
+    public void SendTutorialStart(int step = 1)
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage
+        {
+            type = NetworkMessage.TYPE_TUTORIAL_START,
+            handIndex = step
+        };
+        SendTracked(msg);
+    }
+
+    public void SendTutorialProceed()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        SendTracked(new NetworkMessage { type = NetworkMessage.TYPE_TUTORIAL_PROCEED });
+    }
+
+    public void SendTutorialComplete()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        HasCompletedTutorial = true;
+        SendJson(new NetworkMessage { type = NetworkMessage.TYPE_TUTORIAL_COMPLETE });
+    }
+
     public void SendReady()
     {
         if (!IsConnected || !IsLoggedIn) return;
@@ -316,6 +358,7 @@ public class Client : MainThreadDispatcher
             choiceIndex = choiceIndex
         };
         SendTracked(msg);
+        OnPlayCardSent?.Invoke();
     }
 
     public void ConfirmPlay()
@@ -341,8 +384,16 @@ public class Client : MainThreadDispatcher
 
     public void SendResolveComplete()
     {
+        OnResolveAnimComplete?.Invoke();
         if (!IsConnected || !IsLoggedIn) return;
         var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_RESOLVE_COMPLETE };
+        SendTracked(msg);
+    }
+
+    public void SendEffectComplete()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_EFFECT_COMPLETE };
         SendTracked(msg);
     }
 
@@ -439,6 +490,7 @@ public class Client : MainThreadDispatcher
             while (IronConfigs.Count < 4)
                 IronConfigs.Add(null);
             LastSelectedConfigIndex = message.lastSelectedConfigIndex;
+            HasCompletedTutorial = message.hasCompletedTutorial;
         }
         EnqueueAction(() => OnLoginResult?.Invoke(message.success, message.playerId, message.playerName, message.msg));
     }
@@ -609,6 +661,19 @@ public class Client : MainThreadDispatcher
         ParseTurnStart(message);
     }
 
+    private void HandleGameTurnBanner(NetworkMessage message)
+    {
+        int turnPlayerId = message.turnPlayerId;
+        EnqueueAction(() => OnGameTurnBanner?.Invoke(turnPlayerId));
+    }
+
+    public void SendBannerAck()
+    {
+        if (!IsConnected || !IsLoggedIn) return;
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_TURN_BANNER_ACK };
+        SendTracked(msg);
+    }
+
     private void HandleGameConfirmRequest(NetworkMessage message)
     {
         ParseConfirmRequest(message);
@@ -694,10 +759,41 @@ public class Client : MainThreadDispatcher
         EnqueueAction(() => OnGameSituationSelectConfirm?.Invoke());
     }
 
+    private void HandleGameEffectStep(NetworkMessage message)
+    {
+        try
+        {
+            var info = JsonUtility.FromJson<EffectStepInfo>(message.data);
+            EnqueueAction(() => OnGameEffectStep?.Invoke(info ?? new EffectStepInfo()));
+        }
+        catch { }
+    }
+
     private void HandlePing(NetworkMessage message)
     {
         var pong = new NetworkMessage { type = NetworkMessage.TYPE_PONG };
         Send(JsonUtility.ToJson(pong));
+    }
+
+    private void HandleKickIdle(NetworkMessage message)
+    {
+        string reason = string.IsNullOrEmpty(message.msg) ? "因长时间未操作,已断开连接" : message.msg;
+        EnqueueAction(() => OnKickedIdle?.Invoke(reason));
+    }
+
+    private void HandleTutorialReady(NetworkMessage message)
+    {
+        if (string.IsNullOrEmpty(message.data)) return;
+        try
+        {
+            var dto = JsonUtility.FromJson<TutorialReadyDTO>(message.data);
+            if (dto != null)
+                EnqueueAction(() => OnTutorialReady?.Invoke(dto));
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[Client] HandleTutorialReady parse error: {ex.Message}");
+        }
     }
 
     private void HandleAck(NetworkMessage message)

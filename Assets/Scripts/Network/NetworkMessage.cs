@@ -58,6 +58,10 @@ public class NetworkMessage
     public const string TYPE_GAME_OPPONENT_HAND_SELECT = "game_opponent_hand_select";
     public const string TYPE_GAME_DECK_SELECT = "game_deck_select";
     public const string TYPE_GAME_FORFEIT = "game_forfeit";
+    public const string TYPE_GAME_EFFECT_STEP = "game_effect_step";
+    public const string TYPE_GAME_EFFECT_COMPLETE = "game_effect_complete";
+    public const string TYPE_GAME_TURN_BANNER = "game_turn_banner";
+    public const string TYPE_GAME_TURN_BANNER_ACK = "game_turn_banner_ack";
     public const string TYPE_CHANGE_NAME = "change_name";
     public const string TYPE_CHANGE_NAME_RESULT = "change_name_result";
     public const string TYPE_INITIAL_SELECT_CONFIRM = "initial_select_confirm";
@@ -69,6 +73,12 @@ public class NetworkMessage
     public const string TYPE_UNREADY = "unready";
     public const string TYPE_READY_STATUS = "ready_status";
     public const string TYPE_CONFIG_INDEX_SELECT = "config_index_select";
+    public const string TYPE_KICK_IDLE = "kick_idle";
+    public const string TYPE_AI_GAME_START = "ai_game_start";
+    public const string TYPE_TUTORIAL_START = "tutorial_start";
+    public const string TYPE_TUTORIAL_COMPLETE = "tutorial_complete";
+    public const string TYPE_TUTORIAL_READY = "tutorial_ready";
+    public const string TYPE_TUTORIAL_PROCEED = "tutorial_proceed";
 
     public string type;
     public string account;
@@ -92,6 +102,7 @@ public class NetworkMessage
     public int opponentHandCount;
     public string ironConfigsData;
     public int lastSelectedConfigIndex;
+    public bool hasCompletedTutorial;
 
     public int gameId;
     public int cardId;

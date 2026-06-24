@@ -166,6 +166,9 @@ public partial class Server : MainThreadDispatcher
         var connection = GetConnectionById(connectionId);
         if (connection == null) return;
 
+        if (message.type != NetworkMessage.TYPE_PONG)
+            connection.UpdateUserActivity();
+
         try
         {
             switch (message.type)
@@ -197,6 +200,9 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_PONG:
                     break;
                 case NetworkMessage.TYPE_GAME_START_REQUEST:
+                case NetworkMessage.TYPE_AI_GAME_START:
+                case NetworkMessage.TYPE_TUTORIAL_START:
+                case NetworkMessage.TYPE_TUTORIAL_PROCEED:
                 case NetworkMessage.TYPE_GAME_INITIAL_SELECT:
                 case NetworkMessage.TYPE_GAME_PLAY_CARD:
                 case NetworkMessage.TYPE_GAME_CONFIRM_PLAY:
@@ -212,6 +218,8 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_GAME_OPPONENT_HAND_SELECT:
                 case NetworkMessage.TYPE_GAME_DECK_SELECT:
                 case NetworkMessage.TYPE_GAME_FORFEIT:
+                case NetworkMessage.TYPE_GAME_EFFECT_COMPLETE:
+                case NetworkMessage.TYPE_GAME_TURN_BANNER_ACK:
                 case NetworkMessage.TYPE_IRON_CONFIG:
                 case NetworkMessage.TYPE_IRON_CONFIG_LOAD:
                 case NetworkMessage.TYPE_CONFIG_INDEX_SELECT:
@@ -219,6 +227,9 @@ public partial class Server : MainThreadDispatcher
                 break;
                 case NetworkMessage.TYPE_CHANGE_NAME:
                 HandleChangeName(connection, message);
+                break;
+                case NetworkMessage.TYPE_TUTORIAL_COMPLETE:
+                HandleTutorialComplete(connection);
                 break;
                 case NetworkMessage.TYPE_READY:
                 HandleReady(connection, true);
@@ -268,7 +279,8 @@ public partial class Server : MainThreadDispatcher
                 playerId = playerAccount.playerId,
                 playerName = playerAccount.playerName,
                 ironConfigsData = JsonUtility.ToJson(configsData),
-                lastSelectedConfigIndex = playerAccount.lastSelectedConfigIndex
+                lastSelectedConfigIndex = playerAccount.lastSelectedConfigIndex,
+                hasCompletedTutorial = playerAccount.hasCompletedTutorial
             };
             connection.Send(JsonUtility.ToJson(reply));
 
@@ -311,6 +323,12 @@ public partial class Server : MainThreadDispatcher
             msg = success ? "昵称修改成功" : error
         };
         connection.Send(JsonUtility.ToJson(result));
+    }
+
+    private void HandleTutorialComplete(ClientConnection connection)
+    {
+        if (!connection.IsLoggedIn) return;
+        _accountManager.MarkTutorialComplete(connection.AccountName);
     }
 
     private void HandleReady(ClientConnection connection, bool ready)
@@ -803,6 +821,7 @@ public partial class Server : MainThreadDispatcher
     private IEnumerator HeartbeatLoop()
     {
         var pingMsg = JsonUtility.ToJson(new NetworkMessage { type = NetworkMessage.TYPE_PING });
+        var kickIdleMsg = JsonUtility.ToJson(new NetworkMessage { type = NetworkMessage.TYPE_KICK_IDLE, msg = "因长时间未操作,已断开连接" });
 
         while (IsRunning)
         {
@@ -810,7 +829,8 @@ public partial class Server : MainThreadDispatcher
 
             if (!IsRunning) yield break;
 
-            List<ClientConnection> toDisconnect = null;
+            List<ClientConnection> heartbeatDead = null;
+            List<ClientConnection> idleKick = null;
 
             lock (_lock)
             {
@@ -822,9 +842,15 @@ public partial class Server : MainThreadDispatcher
 
                     if ((now - client.LastActivityTime).TotalSeconds > 15)
                     {
-                        if (toDisconnect == null)
-                            toDisconnect = new List<ClientConnection>();
-                        toDisconnect.Add(client);
+                        if (heartbeatDead == null)
+                            heartbeatDead = new List<ClientConnection>();
+                        heartbeatDead.Add(client);
+                    }
+                    else if ((now - client.LastUserActivityTime).TotalSeconds > 600)
+                    {
+                        if (idleKick == null)
+                            idleKick = new List<ClientConnection>();
+                        idleKick.Add(client);
                     }
                     else
                     {
@@ -833,11 +859,21 @@ public partial class Server : MainThreadDispatcher
                 }
             }
 
-            if (toDisconnect != null)
+            if (heartbeatDead != null)
             {
-                foreach (var client in toDisconnect)
+                foreach (var client in heartbeatDead)
                 {
                     Debug.Log($"[Server] Client {client.Id} heartbeat timeout, disconnecting");
+                    client.Disconnect();
+                }
+            }
+
+            if (idleKick != null)
+            {
+                foreach (var client in idleKick)
+                {
+                    Debug.Log($"[Server] Client {client.Id} idle timeout, disconnecting");
+                    client.Send(kickIdleMsg);
                     client.Disconnect();
                 }
             }

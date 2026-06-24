@@ -20,7 +20,9 @@ public class NetworkStreamReader
             {
                 var message = _receiveBuffer.Substring(0, newlineIndex).TrimEnd('\r');
                 _receiveBuffer = _receiveBuffer.Substring(newlineIndex + 1);
-                return string.IsNullOrEmpty(message) ? null : message;
+                if (string.IsNullOrEmpty(message))
+                    continue;
+                return message;
             }
 
             var buffer = new byte[65536];

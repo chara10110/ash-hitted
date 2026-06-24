@@ -53,6 +53,9 @@ public class PlayerBuff
     public bool omniscientBuff;
     public bool premeditationBuff;
     public bool engraveBuff;
+    public bool obsessionBuff;
+    public bool livingBuff;
+    public bool mappingBuff;
 }
 
 public static class BuffDefs
@@ -436,6 +439,33 @@ public static class BuffDefs
         };
     }
 
+    public static PlayerBuff CreateObsession()
+    {
+        return new PlayerBuff
+        {
+            buffName = "执念",
+            obsessionBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateLiving()
+    {
+        return new PlayerBuff
+        {
+            buffName = "生者",
+            livingBuff = true
+        };
+    }
+
+    public static PlayerBuff CreateMapping()
+    {
+        return new PlayerBuff
+        {
+            buffName = "映射",
+            fireGod = true
+        };
+    }
+
     public static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>
     {
         { "盾", "护盾层数,每层能抵消一点物理和法术伤害,不会受到溢出的伤害" },
@@ -477,6 +507,9 @@ public static class BuffDefs
         { "破碎", "受到的物理伤害-2" },
         { "无所遁形", "始终公示对方所有手牌" },
         { "预谋", "可响应被公示的牌并使其无效化" },
+        { "执念", "通过自身出牌/架势/场地扣除生命值时抽1张牌并获得1点行动点数" },
+        { "生者", "打出的残烛生效时获得2点行动点数" },
+        { "映射", "伤害转为真伤,对有盾的目标伤害+1" },
     };
 }
 
@@ -702,7 +735,10 @@ public static class BuffSystem
             && !b.riotSuppressionBuff
             && !b.shatteredBuff
             && b.shatteredTurnsRemaining <= 0
-            && !b.engraveBuff);
+            && !b.engraveBuff
+            && !b.obsessionBuff
+            && !b.livingBuff
+            && !b.mappingBuff);
     }
 
     public static void ResolvePlayerPoison(GamePlayerState player)

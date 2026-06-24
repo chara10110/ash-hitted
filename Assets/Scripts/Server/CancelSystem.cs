@@ -15,6 +15,7 @@ public static class CancelSystem
             "played_ora_this_turn" => CheckPlayedOraThisTurn(player),
             "has_shield" => CheckHasShield(player),
             "phase2_first_own_turn" => CheckPhase2FirstOwnTurn(state, player),
+            "prev_was_spell" => player != null && player.lastPlayedWasSpell,
             _ => false
         };
     }
