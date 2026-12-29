@@ -1,0 +1,6 @@
+- [x] UIBackgroundLighting 有 Paused 属性，Breathe 协程在 Paused=true 时跳过颜色更新
+- [x] TransitionOverlay 在 FadeOut 前设 Paused=true，FadeOut 后设 Paused=false
+- [x] 首次进入 MainPage 淡出过程中流场动画不卡顿（Breathe 暂停 → 无 Canvas rebuild → 无帧超时）
+- [x] 淡出完成后背景光照呼吸效果正常恢复（暂停仅 0.4s，呼吸周期 7-19s，相位跳变不可感知）
+- [x] 后续进入 MainPage 过渡正常（同样的暂停/恢复逻辑，每次过场都执行）
+- [x] 无 UIBackgroundLighting 的过渡（Lobby→Game 等）不受影响（FindObjectOfType 返回 null，null check 跳过）

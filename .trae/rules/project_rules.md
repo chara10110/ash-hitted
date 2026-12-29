@@ -315,6 +315,155 @@ bool CanEndTurn() => phase == Playing && isMyTurn && (playCount <= 0 || handCoun
 
 ---
 
+## 十一、回合转换时序（EndTurnSequence）
+
+> 详细参见 [game-flow-timeline spec](.trae/specs/game-flow-timeline/spec.md)
+
+### 🔴 EndTurnSequence 的 6 个 Phase 顺序不可变更
+```
+Phase 1: 结束回合效果 (ExecuteEndTurnSequence)
+Phase 2: SwitchTurnBasic (切换回合 + 局势推进检查)
+Phase 3: 局势选牌 (SituationDraw，仅当局势变化时) ← 选牌在回合之间
+Phase 4: TurnBanner + BannerAck                   ← 横幅属于回合开始
+Phase 5: 回合开始效果 (ExecuteTurnStartSequence)
+Phase 6: PostEndTurnCoroutine → SendTurnStart + SendActionRequest
+```
+- **SituationDraw 必须在 TurnBanner 之前**：选牌发生在回合之间，不属于任何一方的回合
+- **TurnBanner 属于回合开始部分**：提示"轮到 XXX 的回合"，应在选牌之后
+- **AI 路径 `AIEndTurnSequence` 必须保持相同 Phase 顺序**
+- **反例**：SituationDraw 放在 PostEndTurnCoroutine 中（在回合开始效果之后），导致选牌发生在新回合已开始之后
+
+### 🔴 PostEndTurnCoroutine 只负责收尾，不处理游戏逻辑
+- `SendTurnStart` + `SendActionRequestToTurnPlayer` + 清理临时状态
+- **禁止**在 PostEndTurnCoroutine 中处理 SituationDraw 或其他游戏阶段逻辑
+
+### 🟡 服务端协程必须用 SafeRun 包装
+```csharp
+private void HandleEndTurn(int connectionId, ...)
+{
+    ...
+    StartCoroutine(SafeRun(EndTurnSequence(...), OnEndTurnSequenceError));
+}
+```
+- `SafeRun` 捕获协程异常后通过回调上报，避免整个游戏流程卡死
+- **反例**：直接 `StartCoroutine(EndTurnSequence(...))`，异常导致协程静默终止，游戏永久卡住
+
+### 🟡 WaitUntilWithTimeout 替代裸 WaitUntil
+```csharp
+yield return WaitUntilWithTimeout(() => condition, 15f, "label");
+```
+- 超时后打印错误日志并继续执行，防止永久挂起
+- **反例**：`yield return new WaitUntil(() => condition)`，条件永远不满足时游戏永久卡住
+
+---
+
+## 十二、EffectStep 同步机制（回合中间效果）
+
+### 🔴 服务端 EffectStep 循环模式
+```csharp
+foreach (var step in GameLogic.ExecuteXxxSequence(state, playerId))
+{
+    if (step.isDivination) { SendDivinationRequest(...); yield return WaitUntilWithTimeout(...); }
+    else { SendEffectStep(state, step); yield return WaitUntilWithTimeout(...); }
+    if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended) break;
+}
+```
+- 每个 step 单独广播给双方，等待双方 EffectComplete 后再发下一个
+- `SendEffectStep` 内部重置 `effectStepCompleteFromPlayerA/B = false`
+- AI 玩家通过 `AIPlayer.OnEffectStep` → `AIEffectComplete` 立即确认
+
+### 🔴 客户端 EffectStep 动画必须用 try/finally 保证发送 EffectComplete
+```csharp
+private IEnumerator PlayEffectStepAnimation(EffectStepInfo step)
+{
+    try { /* 播放动画 */ }
+    finally { _client.SendEffectComplete(); }
+}
+```
+- **反例**：动画中途异常 → 永不发送 EffectComplete → 服务端 15s 超时 → 整个回合卡顿
+
+### 🔴 客户端 EffectStep 动画必须等待抽牌动画完成
+```csharp
+ReconcileHandWithServer();
+if (_initialDrawCoroutine != null) yield return _initialDrawCoroutine;
+if (_drawAnimCoroutine != null) yield return _drawAnimCoroutine;
+```
+- `ReconcileHandWithServer` 启动的抽牌动画是 fire-and-forget，不等待会与 ArrangeCards 冲突
+- **反例**：不等待 → 抽牌动画未完成时 ArrangeCards 被调用 → 手牌位置错乱
+
+### 🔴 回合横幅动画必须用 try/finally 保证发送 BannerAck
+```csharp
+private IEnumerator HandleTurnBannerRoutine(int turnPlayerId)
+{
+    try { /* 播放横幅动画 */ }
+    finally { _client.SendBannerAck(); }
+}
+```
+- **反例**：横幅动画异常 → 永不发送 BannerAck → 服务端 15s 超时
+
+---
+
+## 十三、客户端状态标志与延迟处理
+
+### 🔴 `_deferredStateUpdate` 防止结算期间状态覆盖
+- `HandleStateUpdate` 检测到 `_isResolving` 时缓存状态，不立即处理
+- `OnResolveFinished` 队列清空时检查并处理缓存
+- `HandleTurnStart` 入口清除缓存（TurnStart 已携带最新状态）
+- **反例**：结算动画播放中收到 StateUpdate → 立即覆盖 `_currentState` → 结算动画读到错误数据
+
+### 🔴 `_turnStartAnimating` 防止出牌请求干扰动画
+- `HandleTurnStartRoutine` 入口设 true，finally 设 false
+- `HandlePlayCardRequest` 检测到动画中时设 `_pendingPlayCardRequest = true` 并 return
+- `HandleTurnStartRoutine` finally 中检查 `_pendingPlayCardRequest` 并处理
+- **反例**：回合开始动画未完成时处理 PlayCardRequest → 解锁拖拽 → 手牌位置混乱
+
+### 🔴 响应卡双结算：HandleResponseAck 发两次 Resolve
+```
+服务端:
+  1. ResolveRespondCard → SendResolveResult(isResponseResolve=true)   — 响应卡结算
+  2. ResolveCard → SendResolveResult(isResponseResolve=false)         — 原卡结算
+客户端:
+  HandleResolve(响应卡): _isResolving=false → 更新 _currentState → 启动协程
+  HandleResolve(原卡):   _isResolving=true  → 入队 _pendingResolveQueue
+  响应卡协程完成 → OnResolveFinished → 出队原卡 → 启动原卡协程
+```
+- **两次 Resolve 的旧值来源不同**：响应卡从初始状态采集，原卡从中间状态采集
+- **响应方按钮始终显示"确认"文字**，不区分"无法反制"和"可以反制但选择不反制"
+
+### 🟡 MainThreadDispatcher 必须 try/catch 隔离每个 action
+```csharp
+while (_mainThreadActions.TryDequeue(out var action))
+{
+    try { action?.Invoke(); }
+    catch (Exception ex) { Debug.LogException(ex); }
+}
+```
+- 一个 handler 的异常不能阻断后续消息处理
+- **反例**：无 try/catch → 一个异常导致队列中所有后续消息（包括 EffectComplete、BannerAck）永不处理 → 服务端超时
+
+---
+
+## 十四、页面过场（TransitionOverlay）
+
+### 🔴 禁止手动强制 GPU 渲染或预热 Canvas
+- **原因**：手动调用 `Camera.Render()`、`Canvas.enabled = false/true`、`TMP_Text.ForceMeshUpdate()` 等"预热"操作会干扰 Unity 渲染管线的自然流程，触发 shader 变体编译、RT 内存分配、GPU pipeline flush 等昂贵操作，反而造成卡顿
+- **正确做法**：遮罩盖着时，让 Unity 自然处理渲染：`setupAction` → `yield null`（Unity 自动 Canvas 重建）→ `Canvas.ForceUpdateCanvases()`（确保 CPU 布局完成）→ `WaitForEndOfFrame` × 2（等 GPU 自然完成渲染）→ 淡出
+- **反例**：`ForceRenderToRT()`（`UICamera.Render()`）+ `ForceDirtyCanvases()`（`canvas.enabled = false/true`）+ `PrewarmTmpText()`（`ForceMeshUpdate()`）→ 强制同步 GPU 渲染 → 卡顿
+- **关键原理**：`yield return null` 已包含 Unity 完整的 Canvas 重建流程（Layout → Graphic rebuild → 提交渲染命令）；`WaitForEndOfFrame` 已等待 GPU 完成。手动干预只会重复触发或干扰这些流程
+- **相关文件**：`Assets/Scripts/Common/TransitionOverlay.cs`
+
+### 🔴 过场期间不要做多余操作
+- **正确做法**：FadeIn → 切页面 → 等渲染完成 → FadeOut。步骤越少越好
+- **反例**：在 FadeIn 和 FadeOut 之间插入 PrewarmTmpText、ForceDirtyCanvases、ForceRenderToRT、stayDuration 等多余步骤
+- **相关文件**：`Assets/Scripts/Common/TransitionOverlay.cs`
+
+### 🟡 `System.GC.Collect()` 绝对不能在过渡动画中调用
+- **原因**：强制全量垃圾回收导致 ~400ms 冻结
+- **正确做法**：让 Unity 增量 GC 自动处理
+- **反例**：在 TransitionRoutine 中调用 `GC.Collect()` + `GC.WaitForPendingFinalizers()`
+
+---
+
 ## 通用编码陷阱速查表
 
 | 陷阱 | ❌ 错误做法 | ✅ 正确做法 |
@@ -332,6 +481,17 @@ bool CanEndTurn() => phase == Playing && isMyTurn && (playCount <= 0 || handCoun
 | 用 effects shield 而非 grantBuffs | `effects: [{key:"shield"}]` 仅设 stats.shield 无人消费 | `grantBuffs: [CreateShield(N)]` 走 ProcessGrantBuffs |
 | 写新卡牌不参考已有实现 | 自行选择实现方式，与其他卡不一致 | 先搜索同类卡牌用 `Grep` 确认现有模式，保持一致 |
 | effects key 消费路径混淆 | 以为所有 effects key 都自动生效，实则不是 | shield 是唯一例外，其余 key 消费路径见章节八的速查表 |
+| SituationDraw 位置错误 | 放在 PostEndTurnCoroutine（回合开始效果之后） | 放在 EndTurnSequence Phase 3（TurnBanner 之前） |
+| EffectStep 动画无 try/finally | 动画异常 → 永不发 EffectComplete → 服务端超时 | try { 动画 } finally { SendEffectComplete() } |
+| Banner 动画无 try/finally | 动画异常 → 永不发 BannerAck → 服务端超时 | try { 动画 } finally { SendBannerAck() } |
+| 裸 WaitUntil 无超时 | 条件不满足 → 游戏永久卡住 | WaitUntilWithTimeout(condition, 15f, "label") |
+| 服务端协程无 SafeRun | 异常静默终止 → 游戏永久卡住 | StartCoroutine(SafeRun(...)) |
+| 结算期间立即处理 StateUpdate | _currentState 被覆盖 → 结算动画读到错误数据 | _isResolving 时缓存到 _deferredStateUpdate |
+| 出牌请求干扰回合开始动画 | 解锁拖拽 → 手牌位置混乱 | _turnStartAnimating 守卫 + _pendingPlayCardRequest 缓存 |
+| MainThreadDispatcher 无 try/catch | 一个异常阻断整个消息队列 | 每个 action 独立 try/catch |
+| EffectStep 不等抽牌动画 | ArrangeCards 与抽牌动画冲突 → 位置错乱 | yield return _initialDrawCoroutine + _drawAnimCoroutine |
+| 过场强制 GPU 预热 | `Camera.Render()` + `canvas.enabled=false/true` + `ForceMeshUpdate()` | yield null + ForceUpdateCanvases + WaitForEndOfFrame × 2 |
+| 过场调用 GC.Collect | ~400ms 冻结 | 让 Unity 增量 GC 自动处理 |
 
 ---
 
