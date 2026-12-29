@@ -703,13 +703,11 @@ public class StartPageController : MonoBehaviour
         if (_transitionOverlay != null)
         {
             var mainPageCtrl = _nextPage != null ? _nextPage.GetComponent<MainPageController>() : null;
+            var mainPageCg = _nextPage != null ? UIHelper.GetOrAddCanvasGroup(_nextPage) : null;
             _transitionOverlay.ShowTransition(
                 onComplete: () =>
                 {
-                    var canvas = GetComponentInChildren<Canvas>();
-                    if (canvas != null) canvas.gameObject.SetActive(false);
                 },
-                waitUntilReady: () => mainPageCtrl != null && mainPageCtrl.IsReady,
                 setupAction: () =>
                 {
                     if (_nextPage != null)
@@ -717,6 +715,13 @@ public class StartPageController : MonoBehaviour
                         MainPageController.SetSharedClient(_loginController != null ? _loginController.Client : null);
                         _nextPage.SetActive(true);
                     }
+                    var canvas = GetComponentInChildren<Canvas>();
+                    if (canvas != null) canvas.gameObject.SetActive(false);
+                },
+                targetPage: mainPageCg,
+                renderTasks: new System.Collections.Generic.List<TransitionOverlay.RenderTask>
+                {
+                    new TransitionOverlay.RenderTask { Name = "主页面就绪", IsComplete = () => mainPageCtrl != null && mainPageCtrl.IsReady }
                 });
         }
         else

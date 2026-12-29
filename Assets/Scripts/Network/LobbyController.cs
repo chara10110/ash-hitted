@@ -143,9 +143,6 @@ public class LobbyController : MonoBehaviour
 
     private void OnEnable()
     {
-        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
-        cg.alpha = 0f;
-
         var canvases = GetComponentsInChildren<Canvas>(true);
         if (canvases == null || canvases.Length == 0)
         {
@@ -233,7 +230,6 @@ public class LobbyController : MonoBehaviour
         }
 
         StartCoroutine(RequestRoomListRoutine());
-        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
     }
 
     private void ApplyLobbyStyles()
@@ -618,7 +614,20 @@ public class LobbyController : MonoBehaviour
 
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoLeaveLobby);
+            var mainPage = _mainPageController;
+            if (mainPage == null)
+                mainPage = FindObjectOfType<MainPageController>(true);
+            var mainPageCg = mainPage != null ? UIHelper.GetOrAddCanvasGroup(mainPage.gameObject) : null;
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: DoLeaveLobby,
+                targetPage: mainPageCg,
+                renderTasks: new System.Collections.Generic.List<TransitionOverlay.RenderTask>
+                {
+                    new TransitionOverlay.RenderTask { Name = "主页面就绪", IsComplete = () => mainPage != null && mainPage.IsReady }
+                });
         }
         else
         {
@@ -635,9 +644,6 @@ public class LobbyController : MonoBehaviour
         if (mainPage != null)
         {
             mainPage.gameObject.SetActive(true);
-            var cg = UIHelper.GetOrAddCanvasGroup(mainPage.gameObject);
-            cg.alpha = 0f;
-            mainPage.StartCoroutine(UIAnimationHelper.FadePageIn(mainPage.gameObject));
         }
         gameObject.SetActive(false);
     }
@@ -1007,7 +1013,20 @@ public class LobbyController : MonoBehaviour
 
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(() => DoGameInitialDraw(info));
+            var gc = _gamePage != null ? _gamePage.GetComponentInChildren<GameController>(true) : null;
+            if (gc == null) gc = FindObjectOfType<GameController>(true);
+            var gameCg = _gamePage != null ? UIHelper.GetOrAddCanvasGroup(_gamePage) : null;
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: () =>
+                {
+                    if (gc != null) gc.gameObject.SetActive(true);
+                    if (gc != null) gc.ReceiveInitialDraw(info);
+                    gameObject.SetActive(false);
+                },
+                targetPage: gameCg);
         }
         else
         {

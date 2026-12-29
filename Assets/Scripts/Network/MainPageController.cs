@@ -90,9 +90,6 @@ public class MainPageController : MonoBehaviour
 
     private void OnEnable()
     {
-        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
-        cg.alpha = 0f;
-
         var canvases = GetComponentsInChildren<Canvas>(true);
         if (canvases == null || canvases.Length == 0)
         {
@@ -134,7 +131,6 @@ public class MainPageController : MonoBehaviour
         ApplyStyles();
 
         StartCoroutine(PreWarmButtonGlowsCoroutine());
-        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
 
         CheckNewUserTutorial();
     }
@@ -301,7 +297,19 @@ public class MainPageController : MonoBehaviour
 
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoEnterLobby);
+            var lobbyCg = _lobbyPage != null ? UIHelper.GetOrAddCanvasGroup(_lobbyPage) : null;
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: () =>
+                {
+                    AudioManager.PlayLobbyEnterSFX();
+                    LobbyController.SetSharedClient(_client);
+                    if (_lobbyPage != null) _lobbyPage.SetActive(true);
+                    gameObject.SetActive(false);
+                },
+                targetPage: lobbyCg);
         }
         else
         {
@@ -328,7 +336,31 @@ public class MainPageController : MonoBehaviour
     {
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoEnterIron);
+            var ironCg = _ironPage != null ? UIHelper.GetOrAddCanvasGroup(_ironPage) : null;
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: () =>
+                {
+                    if (_ironPage == null) return;
+                    var ironCtrl = _ironPage.GetComponentInChildren<IronPageController>(true);
+                    if (ironCtrl != null)
+                    {
+                        var mainPageField = ironCtrl.GetType().GetField("_mainPageController",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        if (mainPageField != null)
+                            mainPageField.SetValue(ironCtrl, this);
+
+                        var clientField = ironCtrl.GetType().GetField("_client",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                        if (clientField != null)
+                            clientField.SetValue(ironCtrl, _client);
+                    }
+                    _ironPage.SetActive(true);
+                    gameObject.SetActive(false);
+                },
+                targetPage: ironCg);
         }
         else
         {
@@ -482,7 +514,11 @@ public class MainPageController : MonoBehaviour
 
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoBack);
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: DoBack);
         }
         else
         {
@@ -498,11 +534,8 @@ public class MainPageController : MonoBehaviour
 
         if (startPage != null)
         {
-            var cg = UIHelper.GetOrAddCanvasGroup(startPage.gameObject);
-            cg.alpha = 0f;
             var canvas = startPage.GetComponentInChildren<Canvas>(true);
             if (canvas != null) canvas.gameObject.SetActive(true);
-            startPage.StartCoroutine(UIAnimationHelper.FadePageIn(startPage.gameObject));
         }
         gameObject.SetActive(false);
     }
@@ -511,7 +544,7 @@ public class MainPageController : MonoBehaviour
     {
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(null, null, DoOpenCodex);
+            _transitionOverlay.ShowTransition(onComplete: null, setupAction: DoOpenCodex);
         }
         else
         {

@@ -117,8 +117,6 @@ public class IronPageController : MonoBehaviour
         HoverableCard.OnPreviewShow += OnCardPreviewShow;
         HoverableCard.OnPreviewHide += OnCardPreviewHide;
         LoadConfigsFromClient();
-
-        StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
     }
 
     private void OnDisable()
@@ -990,7 +988,11 @@ public class IronPageController : MonoBehaviour
     {
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoBack);
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: DoBack);
         }
         else
         {
@@ -1003,9 +1005,6 @@ public class IronPageController : MonoBehaviour
         if (_mainPageController != null)
         {
             _mainPageController.gameObject.SetActive(true);
-            var cg = UIHelper.GetOrAddCanvasGroup(_mainPageController.gameObject);
-            cg.alpha = 0f;
-            _mainPageController.StartCoroutine(UIAnimationHelper.FadePageIn(_mainPageController.gameObject));
         }
         gameObject.SetActive(false);
     }

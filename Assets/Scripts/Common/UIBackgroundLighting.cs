@@ -68,6 +68,8 @@ public class UIBackgroundLighting : MonoBehaviour
 
     public bool TexturesReady { get; private set; }
 
+    public bool Paused { get; set; }
+
     private Coroutine _buildCoroutine;
     private Coroutine _keyBreathCoroutine;
     private Coroutine _fillBreathCoroutine;
@@ -476,14 +478,16 @@ public class UIBackgroundLighting : MonoBehaviour
     private IEnumerator Breathe(Image layer, float minAlpha, float maxAlpha, float period, float phaseOffset)
     {
         if (layer == null) yield break;
-
         while (layer != null && layer.gameObject != null)
         {
-            float t = (Mathf.Sin(Time.time * 2f * Mathf.PI / period + phaseOffset) + 1f) * 0.5f;
-            float alpha = Mathf.Lerp(minAlpha, maxAlpha, t);
-            Color c = layer.color;
-            c.a = alpha;
-            layer.color = c;
+            if (!Paused)
+            {
+                float t = (Mathf.Sin(Time.time * 2f * Mathf.PI / period + phaseOffset) + 1f) * 0.5f;
+                float alpha = Mathf.Lerp(minAlpha, maxAlpha, t);
+                Color c = layer.color;
+                c.a = alpha;
+                layer.color = c;
+            }
             yield return null;
         }
     }

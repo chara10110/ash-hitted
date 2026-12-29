@@ -375,9 +375,6 @@ public class GameController : MonoBehaviour
 
     private void OnEnable()
     {
-        var cg = UIHelper.GetOrAddCanvasGroup(gameObject);
-        cg.alpha = 0f;
-
         _client = _loginController != null ? _loginController.Client : FindObjectOfType<Client>();
         _myPlayerId = _client != null ? _client.PlayerId : 0;
 
@@ -415,7 +412,6 @@ public class GameController : MonoBehaviour
         HideAllPanels();
         EnsureCanvasScaler();
         ApplyGameStyles();
-        _pageFadeCoroutine = StartCoroutine(UIAnimationHelper.FadePageIn(gameObject));
 
         _historyEntries.Clear();
         _roundCounter = 0;
@@ -912,9 +908,6 @@ public class GameController : MonoBehaviour
         if (drawCg == null) drawCg = _drawPanel.AddComponent<CanvasGroup>();
         drawCg.alpha = 0f;
         StartCoroutine(UIAnimationHelper.FadeInPanel(_drawPanel));
-
-        var drawImg = _drawPanel.GetComponent<Image>();
-        if (drawImg != null) drawImg.color = new Color(0f, 0f, 0f, 0f);
 
         if (_drawCardContainer != null)
         {
@@ -3596,7 +3589,11 @@ public class GameController : MonoBehaviour
 
         if (_transitionOverlay != null)
         {
-            _transitionOverlay.ShowTransition(DoReturnToLobby);
+            _transitionOverlay.ShowTransition(
+                onComplete: () =>
+                {
+                },
+                setupAction: DoReturnToLobby);
         }
         else
         {
