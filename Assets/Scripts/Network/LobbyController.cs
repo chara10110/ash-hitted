@@ -187,6 +187,7 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerJoined += OnPlayerJoined;
             _client.OnPlayerLeft += OnPlayerLeft;
             _client.OnGameError += OnGameError;
+            _client.OnReconnecting += ShowReconnect;
             _client.OnNameChangeResult += OnNameChangeResult;
             _client.OnIronConfigsData += OnIronConfigsDataReceived;
             _client.OnReadyStatusUpdate += OnReadyStatusUpdate;
@@ -358,6 +359,7 @@ public class LobbyController : MonoBehaviour
             _client.OnPlayerJoined -= OnPlayerJoined;
             _client.OnPlayerLeft -= OnPlayerLeft;
             _client.OnGameError -= OnGameError;
+            _client.OnReconnecting -= ShowReconnect;
             _client.OnNameChangeResult -= OnNameChangeResult;
             _client.OnIronConfigsData -= OnIronConfigsDataReceived;
             _client.OnReadyStatusUpdate -= OnReadyStatusUpdate;
@@ -879,6 +881,7 @@ public class LobbyController : MonoBehaviour
 
     private void OnRoomListReceived(List<RoomInfo> rooms)
     {
+        int selected = _selectedRoomId;
         ResetSelection();
         ClearRoomEntries();
         DestroyStaleChildren();
@@ -890,6 +893,7 @@ public class LobbyController : MonoBehaviour
         for (int i = 0; i < rooms.Count; i++)
         {
             CreateRoomTableRow(i, rooms[i]);
+            if (rooms[i].roomId == selected) OnRoomEntryClicked(i);
         }
     }
 
@@ -897,8 +901,10 @@ public class LobbyController : MonoBehaviour
     {
         if (info.roomId == _currentRoomId && info.playerNames != null)
         {
+            _isHost = info.hostName == _client?.AccountName;
             PopulateRoomPlayers(info.playerNames);
             UpdateStartButtonState();
+            UpdateInRoomDisplay();
         }
 
         for (int i = 0; i < _roomEntries.Count; i++)
@@ -925,8 +931,10 @@ public class LobbyController : MonoBehaviour
             ResetSelection();
             _currentRoomId = info.roomId;
             _isHost = true;
+            _isHost = info.hostName == _client?.AccountName;
             PopulateRoomPlayers(info.playerNames);
             UpdateStartButtonState();
+            UpdateInRoomDisplay();
             SwitchToRoomView();
             _client?.RequestRoomList();
         }
@@ -952,7 +960,7 @@ public class LobbyController : MonoBehaviour
             if (info != null)
             {
                 _currentRoomId = info.roomId;
-                string myName = _loginController != null ? _loginController.PlayerName : "";
+                string myName = _client?.AccountName ?? "";
                 _isHost = info.hostName == myName;
             }
 
@@ -1001,6 +1009,8 @@ public class LobbyController : MonoBehaviour
     {
         _client?.RequestGameStart();
     }
+
+    private void ShowReconnect(bool waiting) => ShowLobbyStatus(waiting ? "连接中断，正在重连…" : "已恢复连接");
 
     private void OnGameError(string msg)
     {
@@ -1432,7 +1442,7 @@ public class LobbyController : MonoBehaviour
 
     private void UpdateInRoomDisplay()
     {
-        string myName = _loginController != null ? _loginController.PlayerName : "";
+        string myName = _client?.AccountName ?? "";
 
         string p1 = _currentRoomPlayers.Count > 0 ? _currentRoomPlayers[0] : "";
         string p2 = _currentRoomPlayers.Count > 1 ? _currentRoomPlayers[1] : "";
@@ -1467,7 +1477,7 @@ public class LobbyController : MonoBehaviour
     private void UpdateReadyButtonText()
     {
         if (_readyButtonText != null)
-            _readyButtonText.text = _isReady ? "准备就绪" : "准备";
+            _readyButtonText.text = _isReady ? "取消准备" : "准备";
     }
 
     private void OnLeaveRoomClick()
@@ -1481,7 +1491,7 @@ public class LobbyController : MonoBehaviour
     {
         _playerReadyStatus = status ?? new Dictionary<string, bool>();
 
-        string myName = _loginController != null ? _loginController.PlayerName : "";
+        string myName = _client?.AccountName ?? "";
         if (_playerReadyStatus.TryGetValue(myName, out bool myReady))
             _isReady = myReady;
         else
@@ -1489,22 +1499,5 @@ public class LobbyController : MonoBehaviour
 
         UpdateReadyButtonText();
         UpdateInRoomDisplay();
-
-        if (_isHost && _currentRoomPlayers.Count >= 2)
-        {
-            bool allReady = true;
-            foreach (var p in _currentRoomPlayers)
-            {
-                if (!_playerReadyStatus.TryGetValue(p, out bool r) || !r)
-                {
-                    allReady = false;
-                    break;
-                }
-            }
-            if (allReady)
-            {
-                _client?.RequestGameStart();
-            }
-        }
     }
 }

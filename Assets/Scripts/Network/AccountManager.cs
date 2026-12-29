@@ -11,9 +11,9 @@ public class AccountManager
 
     private readonly string _savePath;
 
-    public AccountManager()
+    public AccountManager(string savePath = null)
     {
-        _savePath = Path.Combine(Application.persistentDataPath, "accounts.json");
+        _savePath = savePath ?? Path.Combine(Application.persistentDataPath, "accounts.json");
         LoadFromFile();
     }
 

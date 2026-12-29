@@ -1,84 +1,154 @@
-cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEffects,cancelCondition,choiceOptions,deckCount,grantBuffs,grantBuffsToOpponent,mustPlayFirst,备注
-1,欧拉,Action,Enhance,,物理伤害2,each_played,物理伤害1,,,8,,False,False,
-2,奥术飞弹,Spell,,,,,,,,4,,False,False,
-3,木大,Action,Response,action,物理伤害1,,,,,3,,False,False,
-4,一闪,Action,Instant,,物理伤害2,,,,,3,,False,False,
-5,烈阳血脉,Skill,Cancel,phase2_first_own_turn,,,,,"血脉:物伤+1,物伤受伤-1",1,血脉,False,False,
-6,悬壶,Spell,,,,,,,,"对手淬毒2",2,淬毒x2,True,False,
-7,不动如山,Action,,,,,,,,"护盾2",2,盾x2,False,False,
-8,唯物之光,Spell,Field,spell,,,,,,1,,False,False,场地:禁止打出法术牌
-9,净化,Action,Choice,,,,,"1.消除自身所有效果 2.消除对方所有效果 3.消除场地",3,,False,False,
-10,瞬息之间,Action,Instant,,物理伤害2,,增强:对手上回合未造伤则将瞬息之间加入手牌,,1,,False,False,
-11,打断施法,Spell,Response,spell,法术伤害1,,,,,3,,False,False,
-12,UT,Skill,Choice,,,,,"1.双方物理和法术伤害+1 2.双方物理和法术伤害-1",0,,False,False,不洗入牌库
-13,白金之星,Action,,,,抽1,,,,1,白金,False,False,欧拉获得瞬发
-14,轻装上阵,Skill,,,弃1张牌并加2张欧拉入手,,,,,1,,False,False,
-15,流醉拳,Action,Instant,,牌库顶翻3张选任意张入手余弃置,,,,,1,,False,False,
-16,枪口消音器,Skill,,,,,,,,"消音:打出欧拉时获1层盾",1,消音,False,False,
-17,九日凌空,Skill,Choice,,不可被响应,,,,"1.对对手造成2真伤 2.自身回复2HP",1,,False,False,
-18,烈阳之子,Skill,Choice,,,,,"1.回合开始对手损1HP 2.回合结束自身回1HP",0,,False,False,不洗入牌库
-19,肃穆,Action,,,,回复1,,,,1,盾x1,False,False,
-20,挥舞自然,Spell,Instant,,,,,,,"自然:回复+1,免疫HP损失",1,自然,False,False,
-21,日升之屋,Action,,,物伤=回合数 自伤=回合/2 抽牌=min(自伤,2),,,,0,,False,False,不洗入牌库
-22,焦土郑策,Skill,,,自身HP损失2,,,,"焦土:物法转真伤+1",1,焦土,False,False,
-23,燃烧契约,Skill,,,自身HP损失3/抽2,,,,1,,False,False,
-24,舍吾皮肉,Action,Instant,,不可被响应/自身HP损失2,,,,,2,,False,False,
-25,断汝筋骨,Action,Instant,,弃1张牌若为Instant则物伤3,,,,"无牌可弃时:直接3物伤",1,,False,False,
-26,枪火击溃,Action,Return,,物理伤害2,,,,,0,,False,False,不洗入牌库;打出后回手
-27,抵近射击,Action,Instant,,自身HP损失1/物理伤害3,,,,,1,,False,False,
-28,坚毅不倒,Skill,,,自身HP损失3,,,,"坚毅:受到HP损失时抽1",1,坚毅,False,False,
-29,今晚的康桥,Skill,Field,skill,,,,,,1,,False,False,场地:禁止打出技能牌
-30,哲学六边形,Action,Field,action,,,,,,1,,False,False,场地:禁止打出行动牌
-31,鲁莽,Action,,,物理伤害4,,,,,1,,False,True,必须优先打出
-32,我这把刀可是涂了毒的,Spell,,,自身HP损失1,,,,"对手淬毒4",1,淬毒x4,True,False,
-33,让我看看,Skill,,,,,,,,"对手虚弱:造成物伤-1法伤-1",1,虚弱,True,False,
-34,终天的闭幕曲,Spell,,,,,,,,"闭幕曲:回合结束未造伤则对对手1法伤",1,闭幕曲,False,False,
-35,源石病,Spell,,,法术伤害5,,,,"自身淬毒2",1,淬毒x2,False,False,
-36,The World!,Special,,,抽1/不可被响应/额外回合,,,,,1,,False,False,
-37,开摆,Skill,,,,,,,"混乱+摆:物法受伤-1",1,"混乱,摆",False,False,
-38,高速神言,Spell,,,,,,,"混乱+极速:首张Action=Instant",0,"混乱,极速",False,False,不洗入牌库
-39,偏差认知,Spell,,,抽1,,,,"集中:法伤+3物伤-1",1,集中,False,False,
-40,冰汽凝棘,Spell,Return,,法术伤害1,,,,,2,,False,False,打出后回手;法伤值转化盾
-41,回环连击,Action,"Return, Cancel",,物理伤害1,,,damage_dealt,,2,,False,False,已造伤触发Cancel抽1
-42,燃烧指节,Spell,Cancel,,法伤=已出牌数×2,,,played_two_cards,,1,,False,False,≥2张触发Cancel抽1
-43,PUSH!,Skill,Cancel,,自身HP损失1/抽1,,,last_responded,,2,,False,False,被响应触发Cancel抽1
-44,蜃景,Spell,,,,,,,"盾=对手毒层数;对手淬毒1",1,淬毒x1,True,False,
-45,涂毒,Spell,,,,,,,"涂毒:造成物/法伤时给对手1淬毒",1,涂毒,False,False,
-46,虫之呼吸,Spell,,,,,,,"虫呼:用法术时叠毒;自身毒免疫",1,虫呼,False,False,
-47,础-阵风,Spell,Instant,,选择弃置对手1张手牌,,,,,1,,False,False,
-48,布阵,Spell,Return,,,,,"护盾1",1,盾x1,False,False,打出后回手
-49,最后的绿宝石水花,Spell,Enhance,,弃牌数法伤,discard_count_gte_4,公开对手1张手牌,,,1,,False,False,
-50,大沉默术,Spell,Response,skill,法术伤害1,,,,,2,,False,False,响应Skill
-51,哈,Action,Enhance,,物理伤害1,opponent_damaged_you_last_turn,物理伤害2,,,1,,False,False,
-52,寸劲,Action,,,,,,,,1,,False,False,
-53,路边的压路机,Action,Enhance,,物理伤害1,hp_difference,物理伤害1,,,1,,False,False,
-54,乌鸦坐飞机,Action,Enhance,,物理伤害1,skill_cards_played_this_game,物理伤害1,,,1,,False,False,
-55,蛊爆,Spell,,,立即结算对手淬毒伤害,,,,"对手淬毒1",1,淬毒x1,True,False,
-56,闪电袭击,Action,Response,card_draw,物理伤害3,,,,,1,,False,False,响应抽牌
-57,恩李格码,Skill,,,抽牌直到手牌数与对手相同,,,,,1,,False,False,
-58,尽在掌握,Skill,,,公开对手全部手牌,,,,"对手紫隐:不可反制",1,紫隐,True,False,
-59,吔屎啦你,Skill,,,选择对手手牌替换为李志银的祝福(id=60),,,,,1,,False,False,
-60,李志银的祝福,Spell,,,打出时若无其他手牌则自身1法伤,,,,,0,,False,False,不洗入牌库
-61,睿见墟谋,Skill,Choice,,猜错=2真伤 猜对=公开全部+抽2,,,,"1.行动 2.法术 3.技能",1,,False,False,
-62,计划妥当,Spell,,,选择对手手牌公开;真伤=已公开手牌数,,,,,1,,False,False,
-63,万事俱备,Spell,,,,,,,"万事:响应时对已公开牌无视条件",1,万事,False,False,
-64,火之神神乐,Skill,,,,,,,"火神:物法转真伤;对手有盾真伤+1",1,火神,False,False,
-65,保护费,Action,,,给对手回1HP,,,,"护盾4",1,盾x4,False,False,
-66,钙质化,Spell,,,,,,,"盾1+钙质化:回合开始淬毒1回2HP",1,"盾x1,钙质化",False,False,
-67,狮子之子,Skill,,,不可被响应/1真伤,,,,,1,,False,False,
-68,极限火花,Spell,,,法术伤害5;打出时弃置手牌所有法术牌,,,,,1,,False,False,
-69,A级记忆删除,Skill,,,抽1;对手手牌+净化(id=9),,,"对手删除:增强失效",1,删除,True,False,
-70,惊鸿之舞,Special,,,,,,,"惊鸿:回合结束随机效果(15%物伤1/15%法伤1/15%回1/15%盾1/10%抽1/10%下牌不可响应/7%下回合物伤+1/7%对方下回合物伤-1/5%下对方回合己方免疫结附/1%回满血)",1,惊鸿,False,False,
-130,警戒线,Skill,Field,skill,,,,,,0,,False,False,角色牌;场地:禁止技能牌
-131,听风之盾,Spell,Instant,,护盾1/抽1,,,,,0,,False,False,角色牌
-132,暴动镇压,Action,,,清对手护盾/破碎效果,,,,,0,,False,False,角色牌
-133,强制进攻,Action,Stance,4,,,,,,0,,False,False,角色牌;架势4:打出行动牌时将冲击加入手牌
-134,个人武装,Skill,,,物伤翻倍(本阶段),,,,,0,,False,False,角色牌
-135,群殴,Action,Stance,3,,将冲击加入手牌,,,,0,,False,False,角色牌;架势3:冲击重复一次
-136,通缉,Action,,,,,,,,"通缉buff:追查",0,通缉,False,False,角色牌
-137,允许交火,Skill,,,,,,,,"镇暴buff:回合开始获冲击+冲击不消耗行动",0,镇暴,False,False,角色牌
-138,永不偏航,Skill,,,,,,,,"幸运buff:响应或被响应时抽1",0,幸运,False,False,角色牌
-139,时之暗侧,Spell,,,从弃牌堆随机选1张并将所有同名牌入手,,,,,0,,False,False,角色牌
-140,属于我的时间！,Action,Stance,5,,,,,,0,,False,False,角色牌;架势5:造成伤害翻倍
-141,生死界限,Skill,,,回复至上一己方回合结束时的血量,,,,,0,,False,False,角色牌
-142,轮回不止,Skill,Return,,抽1,,,,,0,,False,False,角色牌;使用后返回手牌
+﻿cardId,cardName,cardType,keyword,keywordParam,effects,enhanceCondition,enhanceEffects,cancelCondition,choiceOptions,deckCount,grantBuffs,grantBuffsToOpponent,mustPlayFirst,备注,level,mustPlayLast,responseOnly,responseNullifies,tags
+1,冲击,Action,Enhance,,physical_damage(2),each_played,physical_damage(2),,,8,,False,False,,1,False,False,False,
+2,础-飞砂,Spell,,,magic_damage(2),,,,,6,,False,False,,1,False,False,False,basic
+3,击溃,Action,Response,action,physical_damage(1),,,,,3,,False,False,,2,False,False,True,
+4,无光之途,Skill,Instant,,unresponsive(1) / true_damage(1) / draw(1),,,,,3,,False,False,,1,False,False,False,
+5,烈阳血脉,Skill,Cancel,,,,,phase2_first_own_turn,,1,血脉 physicalDamageDealtBonus=1 physicalDamageTakenReduction=1,False,False,,2,False,False,False,
+6,础-浸染,Spell,Cancel,,,,,prev_was_spell,,2,淬毒 poisonStacks=3,True,False,,1,False,False,False,poison
+7,不动如山,Action,,,,,,,,2,盾 shieldStacks=2,False,False,False,1,False,False,False,shield
+8,唯物之光,Spell,Field,spell,,,,,,1,,False,False,场地:禁止打出法术牌,2,False,False,False,field
+9,净化,Action,Choice,,,,,,消除自身所有效果 / 消除对方所有效果 / 消除场地,3,,False,False,,1,False,False,False,
+10,瞬息之间,Action,"Enhance, Instant",,physical_damage(2),no_damage_last_turn,add_card_to_hand(10),,,1,,False,False,,1,False,False,False,
+11,放倒,Spell,Response,spell,magic_damage(1),,,,,3,,False,False,,2,False,False,True,
+12,UT,Skill,Choice,,,,,,双方造成的物理和法术伤害加一 / 双方造成的物理和法术伤害减一,0,,False,False,,1,False,False,False,
+13,白金之星,Action,,,draw(1),,,,,1,白金 oraHasInstant=True,False,False,欧拉获得瞬发,1,False,False,False,
+14,集结令,Skill,,,discard_and_add_ora(2),,,,,1,,False,False,,1,False,False,False,
+15,流醉拳,Action,Instant,,reveal_and_filter(5),,,,,1,,False,False,,1,False,False,False,
+16,枪口消音器,Skill,,,,,,,,1,消音 oraGrantsShield=True,False,False,False,1,False,False,False,
+17,九日凌空,Skill,Choice,,unresponsive(1),,,,对对手造成2点真伤 / 自身回复2点生命,1,,False,False,,1,False,False,False,
+18,烈阳之子,Skill,Choice,,,,,,"回合开始时, 对手损失1点生命 / 回合结束时, 自身回复1点生命",0,,False,False,,1,False,False,False,
+19,肃穆,Action,,,heal(1),,,,,1,盾 shieldStacks=1,False,False,,1,False,False,False,shield
+21,日升之屋,Action,,,rising_sun(1),,,,,1,,False,False,不洗入牌库,3,False,False,False,
+22,焦土郑策,Skill,,,self_hp_loss(2),,,,,1,焦土 convertToTrueDamage=True bonusDamage=1,False,False,,1,False,False,False,
+23,燃烧契约,Skill,,,self_hp_loss(3) / draw(2),,,,,1,,False,False,,2,False,False,False,
+24,舍吾皮肉,Action,Instant,,unresponsive(1) / self_hp_loss(2),,,,,2,,False,False,,1,False,False,False,
+25,断汝筋骨,Action,Instant,,discard_and_check_instant(1),,,,,1,,False,False,,1,False,False,False,
+26,枪火击溃,Action,Return,,physical_damage(2),,,,,0,,False,False,不洗入牌库;打出后回手,2,False,False,False,
+27,抵近射击,Action,Instant,,self_hp_loss(1) / physical_damage(3),,,,,1,,False,False,,1,False,False,False,
+28,叩响地狱之门,Skill,,,self_hp_loss(3),,,,,1,执念 obsessionBuff=True,False,False,,1,False,False,False,
+29,今晚的康桥,Skill,Field,skill,,,,,,1,,False,False,场地:禁止打出技能牌,2,False,False,False,field
+30,哲学六边形,Action,Field,action,,,,,,1,,False,False,场地:禁止打出行动牌,2,False,False,False,field
+31,鲁莽,Action,,,physical_damage(4),,,,,1,,False,True,必须优先打出,1,False,False,False,
+32,我这把刀可是涂了毒的,Spell,,,self_hp_loss(1),,,,,1,淬毒 poisonStacks=4,True,False,,1,False,False,False,poison
+33,让我看看,Skill,,,,,,,,1,虚弱 physicalDamageDealtReduction=1 magicDamageDealtReduction=1,True,False,False,2,False,False,False,
+34,终天的闭幕曲,Spell,,,,,,,,1,闭幕曲 concludeTrigger=True,False,False,False,1,False,False,False,
+35,排热引导,Spell,,,magic_damage(5),,,,,1,淬毒 poisonStacks=2,False,False,,1,False,False,False,poison
+36,The World!,Special,,,draw(1) / extra_play(2) / unresponsive(1),,,,,1,,False,False,,2,False,False,False,
+37,开摆,Skill,,,,,,,,0,混乱 chaosBuff=True / 摆 physicalDamageTakenReduction=1 magicDamageTakenReduction=1,False,False,,1,False,False,False,
+38,高速神言,Spell,,,,,,,,0,混乱 chaosBuff=True / 极速 speedTrigger=True,False,False,不洗入牌库,1,False,False,False,
+39,过载,Spell,"Instant, Stance",4,draw_to_hand_limit(1),,,,,1,,False,False,,3,False,False,False,
+40,础-坚冰,Spell,Return,,magic_damage(1),,,,,2,,False,False,,1,False,False,False,"basic, shield"
+41,回环连击,Action,"Return, Cancel",,physical_damage(1),,,damage_dealt,,2,,False,False,已造伤触发Cancel抽1,1,False,False,False,
+42,燃烧指节,Spell,Cancel,,cards_played_damage(2),,,played_two_cards,,1,,False,False,≥2张触发Cancel抽1,3,False,False,False,
+43,“跨越边界”,Skill,Cancel,,self_hp_loss(1) / draw(1),,,last_responded,,2,,False,False,,1,False,False,False,
+44,蜃景,Spell,,,shield_equal_opponent_poison(1),,,,,1,淬毒 poisonStacks=1,True,False,,1,False,False,False,"poison, shield"
+45,涂毒,Spell,,,,,,,,1,涂毒 poisonOnDamage=True,False,False,,1,False,False,False,poison
+46,虫之呼吸,Spell,,,,,,,,1,虫呼 poisonOnSpell=True poisonImmune=True,False,False,,1,False,False,False,poison
+47,础-阵风,Spell,Instant,,discard_opponent_hand_select(1),,,,,1,,False,False,,1,False,False,False,basic
+48,布阵,Spell,Return,,,,,,,1,盾 shieldStacks=1,False,False,,1,False,False,False,shield
+49,“切勿回首”,Spell,Enhance,,discard_count_damage(1),discard_count_gte_8,reveal_opponent_card(1),,,1,,False,False,,1,False,False,False,
+50,大沉默术,Spell,Response,skill,magic_damage(1),,,,,2,,False,False,响应Skill,2,False,False,True,
+51,哈,Action,Enhance,,physical_damage(1),opponent_damaged_you_last_turn,physical_damage(2),,,1,,False,False,,1,False,False,False,
+52,寸劲,Action,,,,,,,,1,,False,False,,1,False,False,False,
+53,路边的压路机,Action,Enhance,,physical_damage(1),hp_difference,physical_damage(1),,,1,,False,False,,1,False,False,False,
+54,乌鸦坐飞机,Action,Enhance,,physical_damage(1),skill_cards_played_this_game,physical_damage(1),,,1,,False,False,,1,False,False,False,
+55,蛊爆,Spell,,,resolve_opponent_poison(1),,,,,2,淬毒 poisonStacks=1,True,False,,1,False,False,False,poison
+56,闪电袭击,Action,Response,card_draw,physical_damage(3),,,,,1,,False,False,响应抽牌,1,False,True,False,
+57,恩李格码,Skill,,,draw_until_match_opponent(1),,,,,1,,False,False,,2,False,False,False,
+58,尽在掌握,Skill,,,reveal_all_opponent_cards(1),,,,,1,紫隐 preventCounter=True,True,False,,1,False,False,False,
+59,祛除,Skill,,,replace_opponent_card(1),,,,,1,,False,False,,1,False,False,False,
+60,残烛,Spell,,,self_magic_damage_if_only_card(1),,,,,0,,False,False,,1,False,False,False,
+61,睿见墟谋,Skill,Choice,,,,,,行动 / 法术 / 技能,1,,False,False,,1,False,False,False,
+62,计划妥当,Spell,,,revealed_count_true_damage(1),,,,,1,,False,False,,1,False,False,False,
+63,万事俱备,Spell,,,,,,,,1,万事 endIgnoreResponseCondition=True,False,False,,1,False,False,False,
+64,位面延拓,Skill,,,discard_all_draw_equal(1),,,,,1,映射 fireGod=True,False,False,,1,False,False,False,
+65,保护费,Action,,,heal_opponent(1),,,,,1,盾 shieldStacks=4,False,False,,1,False,False,False,shield
+66,冥河信标,Spell,,,,,,,,1,冥灯 netherLampBuff=True,False,False,,2,False,False,False,
+68,极限火花,Spell,,,magic_damage(5),,,,,1,,False,False,,2,False,False,False,
+69,A级记忆删除,Skill,,,draw(1),,,,,1,,False,False,,1,False,False,False,
+70,惊鸿之舞,Special,,,,,,,,1,惊鸿 startlingDance=True,False,False,,1,False,False,False,
+71,回溯,Spell,,,projection_magic(1),,,,,2,,False,False,,2,False,False,False,
+72,无限剑制,Special,,,,,,,,1,无限剑制 projectionOnSkill=True,False,False,,3,False,False,False,
+73,吟唱,Spell,Instant,,add_basic_spells_to_hand(1),,,,,1,,False,False,,2,False,False,False,
+74,篆刻,Spell,,,,,,,,1,篆刻 engraveBuff=True,False,False,,1,False,False,False,
+75,构筑,Spell,,,add_arcane_missiles_equal_to_spells(1),,,,,2,,False,False,,2,False,False,False,
+76,回流,Spell,,,,,,,,1,回流 drawOnArcaneMissile=True,False,False,,1,False,False,False,
+77,六根清净斩,Action,Response,cancel_damage_5,magic_damage(3),,,,,1,,False,False,,1,False,False,True,
+78,斩杀,Action,,,execute_threshold(10),,,,,1,,False,False,,3,False,False,False,
+79,看破,Spell,Response,phys_damage_gte_3,,,,,,2,盾 shieldStacks=1,False,False,,1,False,False,False,shield
+81,灼痕,Action,"Enhance, Instant",,physical_damage(1),scorch_in_discard_less_than_half,add_card_to_hand(81),,,2,,False,False,,3,False,False,False,
+82,墨染,Spell,"Enhance, Cancel",,magic_damage(1),other_hand_cards,magic_damage(1),hand_count_gte_5,,1,,False,False,,1,False,False,False,
+83,闻世,Skill,,,,,,,,1,闻世 damageOnDraw=True,False,False,,2,False,False,False,
+84,听桥,Skill,Response,opponent_deals_damage,,,,,,2,,False,False,,1,False,False,False,
+85,斩断,Skill,Response,card_grants_buff,,,,,,2,,False,False,,1,False,False,True,
+86,霍格沃兹毕业证,Spell,Stance,4,,,,,,1,,False,False,,2,False,False,False,
+87,喀秋莎,Action,Stance,5,physical_damage(2),,,,,2,,False,False,,1,False,False,False,
+88,紫烟,Spell,,,magic_damage(1),,,,,2,淬毒 poisonStacks=1,True,False,,1,False,False,False,poison
+89,宁海食堂,Spell,Enhance,,,field_exists,,,,1,淬毒 poisonStacks=1,True,False,,1,False,False,False,poison
+91,恼羞成怒,Action,"Enhance, Instant",,physical_damage(1),last_responded,physical_damage(2),,,1,,False,False,,1,False,False,False,
+92,嗜血,Spell,,,,,,,,2,淬毒 poisonStacks=1,True,False,,2,False,False,False,poison
+93,催化剂,Spell,Return,,,,,,,1,,False,False,,2,False,False,False,poison
+94,日蚀,Skill,Stance,4,,,,,,1,,False,False,,1,False,False,False,
+95,落进下石,Skill,"Instant, Choice, Stance",4,,,,,将一张涂毒置入手牌 / 将一张虫呼置入手牌,1,,False,False,,3,False,False,False,poison
+96,附骨缠身,Spell,Stance,3,,,,,,1,,False,False,,3,False,False,False,poison
+97,索命,Action,"Enhance, Instant, Return",,physical_damage(1),opponent_poison_count,physical_damage(1),,,1,,False,False,,3,False,False,False,poison
+98,无畏,Action,Stance,8,,,,,,1,,False,False,,1,False,False,False,
+99,怪力,Action,Instant,,physical_damage(1),,,,,2,,False,False,,1,False,False,False,
+100,恶即斩,Action,Cancel,,physical_damage(4),,,action_played_this_turn,,2,,False,False,,2,False,False,False,
+101,山神守护,Skill,Stance,3,,,,,,1,,False,False,,3,False,False,False,
+102,见切,Skill,"Enhance, Cancel",,physical_damage(2),damage_dealt,physical_damage(2),damage_dealt,,2,,False,False,,1,False,False,False,
+103,连闪,Skill,Stance,3,,,,,,1,,False,False,,1,False,False,False,
+104,心剑乱舞,Skill,Stance,4,,,,,,1,,False,False,,3,False,False,False,
+105,连续拳,Action,"Enhance, Cancel",,physical_damage(2),discard_has_two_ora,,played_ora_this_turn,,1,,False,False,,2,False,False,False,
+106,弥漫之毒,Spell,Instant,poison,deck_select(3),,,,,1,淬毒 poisonStacks=1,True,False,,1,False,False,False,poison
+107,开疆拓土,Spell,,field,deck_select(3),,,,,1,,False,False,,1,False,False,False,
+108,明心,Skill,,,draw(1),,,,,1,明心 mingXinBuff=True,False,False,,1,False,False,False,
+109,预见未来,Spell,,,foresee_future(1),,,,,2,,False,False,,2,False,False,False,
+110,星流,Spell,Stance,0,,,,,,1,,False,False,,2,False,False,False,
+111,月崩,Spell,Stance,12,,,,,,1,,False,False,,3,False,False,False,
+112,斩机 圆武,Skill,,,random_discard_skills(3),,,,,1,盾 shieldStacks=1,False,False,,1,False,False,False,shield
+113,斩机 西格玛,Skill,Cancel,,physical_damage(2),,,has_shield,,1,,False,False,,1,False,False,False,
+114,接化发,Skill,Stance,4,,,,,,1,,False,False,,1,False,False,False,
+115,看我装唐阴你一手,Skill,,,,,,,,1,超唐 superTang=True,False,False,,1,False,False,False,
+116,生生不息,Skill,Stance,4,,,,,,1,,False,False,,1,False,False,False,
+117,赖着不死,Skill,Field,,,,,,,0,,False,False,,3,False,False,False,field
+118,向死而生,Skill,"Response, Stance",would_die,,,,,,0,,False,False,,3,False,True,False,
+119,寒冰剑,Skill,Stance,3,,,,,,1,,False,False,,1,False,False,False,
+120,凋零之森,Spell,Field,,,,,,,1,,False,False,,3,False,False,False,field
+121,破渊,Action,,,,,,,,0,,False,False,,3,True,False,False,
+122,超级爆爆回,Action,Response,spell,,,,,,1,,False,False,,3,False,False,True,
+123,超级炎炎舞,Spell,Enhance,,physical_damage(1) / magic_damage(1),damage_instances_per_two,,,,1,,False,False,,3,False,False,False,
+124,D4C 爱之列车,Spell,Field,,,,,,,0,,False,False,,1,False,False,False,field
+125,无量空处,Spell,Stance,3,,,,,,1,,False,False,,2,False,False,False,
+126,注视未来,Skill,,,draw_level_3(1),,,,,2,盾 shieldStacks=1,False,False,,1,False,False,False,shield
+127,赤血操术,Action,"Enhance, Choice",,,hp_less_than_10,,,将一张赤鳞跃动置入手牌 / 将一张穿血置入手牌,1,,False,False,,3,False,False,False,
+128,赤鳞跃动,Action,,,heal_lost_hp_fraction(5),,,,,0,,False,False,,3,False,False,False,
+129,穿血,Action,,,opponent_hp_fraction_damage(4),,,,,0,,False,False,,3,False,False,False,
+130,警戒线,Skill,Field,skill,,,,,,0,,False,False,角色牌;场地:禁止技能牌,1,False,False,False,"field, character, shield"
+131,听风之盾,Spell,Instant,,draw(1),,,,,0,盾 shieldStacks=1,False,False,角色牌,1,False,False,False,"shield, character"
+132,暴动镇压,Action,,,clear_opponent_shield(1) / grant_shattered(1),,,,,0,,False,False,角色牌,1,False,False,False,"shield, character"
+133,强制进攻,Action,Stance,4,,,,,,0,,False,False,角色牌;架势4:打出行动牌时将冲击加入手牌,1,False,False,False,character
+134,个人武装,Skill,,,double_physical_damage(1),,,,,0,,False,False,角色牌,2,False,False,False,character
+135,群殴,Action,Stance,3,add_card_to_hand(1),,,,,0,,False,False,角色牌;架势3:冲击重复一次,2,False,False,False,character
+136,通缉,Action,,,,,,,,0,追查 wantedBuff=True,False,False,False,1,False,False,False,character
+137,允许交火,Skill,,,,,,,,0,镇暴 riotSuppressionBuff=True,False,False,False,3,False,False,False,character
+138,永不偏航,Skill,,,,,,,,0,幸运 luckyBuff=True,False,False,False,1,False,False,False,character
+139,时之暗侧,Spell,,,retrieve_same_name_from_discard(1),,,,,0,,False,False,角色牌,2,False,False,False,character
+140,属于我的时间！,Action,Stance,3,,,,,,0,,False,False,角色牌;架势5:造成伤害翻倍,1,False,False,False,character
+141,生死界限,Skill,,,restore_to_turn_end_hp(1),,,,,0,,False,False,角色牌,1,False,False,False,character
+142,逆时空,Spell,Stance,3,,,,,,0,,False,False,,1,False,False,False,
+143,轮回不止,Spell,Return,,retrieve_rewind_from_discard(1),,,,,0,,False,False,,3,False,False,False,
+144,无所遁形,Skill,,,,,,,,0,无所遁形 omniscientBuff=True,False,False,,1,False,False,False,
+145,预谋,Action,Response,premeditation,reveal_all_opponent_cards(1),,,,,0,,False,False,,1,False,False,True,
+146,内循环,Spell,Stance,4,,,,,,1,,False,False,,2,False,False,False,
+147,观测未来,Spell,"Instant, Divination",3,draw(1),,,,,0,,False,False,,1,False,False,False,character
+148,不存在的时空,Spell,"Instant, Return",,kezhi_retrieve_divination_card(1),,,,,0,,False,False,,1,False,False,False,character
+149,多重时空之刺,Spell,,,magic_damage(4),,,,,0,,False,False,,1,False,False,False,character
+150,避凶,Action,Instant,,kezhi_place_on_deck_top(1),,,,,0,,False,False,,1,False,False,False,character
+151,时之彼岸,Spell,Instant,,draw(1) / kezhi_enable_level3(1),,,,,0,,False,False,,1,False,False,False,character
+152,漫游时空,Action,Stance,5,,,,,,0,,False,False,,2,False,False,False,character
+153,斜阳余晖,Spell,Enhance,,true_damage(1) / heal(1),total_divination_count,true_damage(1),,,0,,False,False,,3,False,False,False,character
+154,纵横时之交错,Spell,Divination,8,draw(5),,,,,0,,False,False,,3,False,False,False,character
+155,徘徊,Spell,Response,,,,,,,1,,False,False,,2,False,False,False,
+156,冥河横渡,Spell,Field,,,,,,,1,生者 livingBuff=True,False,False,,2,False,False,False,field
+157,命数贷款,Spell,Stance,8,,,,,,1,,False,False,,1,False,False,False,

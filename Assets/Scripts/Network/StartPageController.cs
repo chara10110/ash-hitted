@@ -147,6 +147,7 @@ public class StartPageController : MonoBehaviour
         HidePopup(_updatePopup);
 
         _savedIp = PlayerPrefs.GetString("ServerIP", _savedIp);
+        _savedPort = PlayerPrefs.GetInt("ServerPort", _savedPort);
         if (_ipInput != null) _ipInput.text = _savedIp;
         if (_portInput != null) _portInput.text = _savedPort.ToString();
 
@@ -440,6 +441,7 @@ public class StartPageController : MonoBehaviour
         _savedPort = port;
 
         PlayerPrefs.SetString("ServerIP", ip);
+        PlayerPrefs.SetInt("ServerPort", port);
         AddSavedIP(ip);
         CloseIpDropdown();
 
@@ -458,7 +460,7 @@ public class StartPageController : MonoBehaviour
     private IEnumerator WaitForConnection(string ip, int port)
     {
         float timeout = 0f;
-        while (!_loginController.IsConnected && timeout < 5f)
+        while (!_loginController.IsConnected && _loginController.Client.Connecting && timeout < 5f)
         {
             yield return new WaitForSeconds(0.2f);
             timeout += 0.2f;
@@ -684,8 +686,11 @@ public class StartPageController : MonoBehaviour
         {
             if (!_loginController.IsConnected)
             {
+                if (_loginController.Client.Connecting) return;
                 _connectionFailed = true;
-                ShowNetworkStatus("未连接");
+                ShowNetworkStatus("正在重新连接…");
+                _loginController.ConnectToServer(_savedIp, _savedPort);
+                StartCoroutine(WaitForConnectionAndAutoLogin(_savedIp, _savedPort));
             }
             else if (!_loginController.IsLoggedIn)
             {
@@ -756,7 +761,7 @@ public class StartPageController : MonoBehaviour
         }
         else if (_connectionFailed || _authFailed)
         {
-            _hintText.text = "检查连接";
+            _hintText.text = _connectionFailed ? "连接失败，点击重试" : "请登录或注册";
         }
         else
         {
@@ -970,6 +975,11 @@ public class StartPageController : MonoBehaviour
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+        {
+            if (_loginPopup != null && _loginPopup.activeInHierarchy) OnLoginSave();
+            else if (_registerPopup != null && _registerPopup.activeInHierarchy) OnRegisterSave();
+        }
         if (_ipDropdownPanel != null && _ipDropdownPanel.activeSelf && Input.GetMouseButtonDown(0))
         {
             Vector2 mousePos = RenderTextureAdapterManager.GetMousePosition();
@@ -1109,7 +1119,7 @@ public class StartPageController : MonoBehaviour
         _downloadedFilePath = filePath;
 
         if (_updateStatusText != null)
-            _updateStatusText.text = "下载完成，正在安装...";
+            _updateStatusText.text = "下载完成，点击安装或稍后更新";
 
         if (_updateDownloadButton != null)
             _updateDownloadButton.gameObject.SetActive(false);
@@ -1117,20 +1127,13 @@ public class StartPageController : MonoBehaviour
         if (_updateInstallButton != null)
             _updateInstallButton.gameObject.SetActive(true);
 
-        StartCoroutine(AutoInstallRoutine(filePath));
-    }
-
-    private IEnumerator AutoInstallRoutine(string filePath)
-    {
-        yield return new WaitForSeconds(0.5f);
-        if (string.IsNullOrEmpty(filePath)) yield break;
-        AutoUpdater.RunInstaller(filePath);
     }
 
     private void OnUpdateInstallClick()
     {
         if (string.IsNullOrEmpty(_downloadedFilePath)) return;
-        AutoUpdater.InstallUpdate(_downloadedFilePath);
+        if (_updateInstallButton != null) _updateInstallButton.interactable = false;
+        AutoUpdater.RunInstaller(_downloadedFilePath);
     }
 
     private void OnUpdateSkipClick()

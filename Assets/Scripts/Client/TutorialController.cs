@@ -68,6 +68,12 @@ public class TutorialController : MonoBehaviour
     private void Update()
     {
         if (!_isActive) return;
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            HideAllPanels();
+            EndTutorial(false);
+            return;
+        }
 
         if (_blockEndTurn && _endTurnButton != null)
             _endTurnButton.interactable = false;
@@ -142,8 +148,10 @@ public class TutorialController : MonoBehaviour
             _blockEndTurn = true;
             _gameStarted = false;
 
-            _client.SendTutorialProceed();
+            _animCompleteCount = 0;
+            _stepResolved = false;
             SubscribeGameEvents();
+            _client.SendTutorialProceed();
 
             yield return new WaitUntil(() => _gameStarted || !_isActive);
 
@@ -151,9 +159,8 @@ public class TutorialController : MonoBehaviour
 
             yield return new WaitUntil(() => _stepResolved || !_isActive);
 
-            _animCompleteCount = 0;
             _animCompleteTarget = 1;
-            yield return new WaitUntil(() => _animCompleteCount >= _animCompleteTarget || !_isActive);
+            yield return WaitForAnimations();
 
             _stepResolved = false;
             _animCompleteCount = 0;
@@ -173,14 +180,15 @@ public class TutorialController : MonoBehaviour
 
             _blockConfirm = true;
 
-            _client.SendTutorialProceed();
+            _animCompleteCount = 0;
+            _stepResolved = false;
             SubscribeGameEvents();
+            _client.SendTutorialProceed();
 
             yield return new WaitUntil(() => _stepResolved || !_isActive);
 
-            _animCompleteCount = 0;
             _animCompleteTarget = 2;
-            yield return new WaitUntil(() => _animCompleteCount >= _animCompleteTarget || !_isActive);
+            yield return WaitForAnimations();
 
             _stepResolved = false;
             _animCompleteCount = 0;
@@ -194,6 +202,16 @@ public class TutorialController : MonoBehaviour
         }
 
         _flowCoroutine = null;
+    }
+
+    private IEnumerator WaitForAnimations()
+    {
+        float elapsed = 0;
+        while (_isActive && _animCompleteCount < _animCompleteTarget && elapsed < 15f)
+        {
+            if (_client != null && !_client.IsReconnecting) elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
     }
 
     private void SubscribeGameEvents()
@@ -328,7 +346,7 @@ public class TutorialController : MonoBehaviour
         }
     }
 
-    private void EndTutorial()
+    private void EndTutorial(bool completed = true)
     {
         _isActive = false;
         _blockEndTurn = false;
@@ -337,10 +355,12 @@ public class TutorialController : MonoBehaviour
         CleanupSubscriptions();
         StopFlow();
 
-        if (_client != null)
-            _client.SendTutorialComplete();
-
-        OnTutorialComplete?.Invoke();
+        if (completed)
+        {
+            _client?.SendTutorialComplete();
+            OnTutorialComplete?.Invoke();
+        }
+        else _client?.LeaveRoom();
 
         if (_gameController != null)
         {

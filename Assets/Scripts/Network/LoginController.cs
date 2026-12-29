@@ -61,7 +61,7 @@ public class LoginController : MonoBehaviour
 
     public void ConnectToServer(string ip, int port)
     {
-        if (_client.IsConnected)
+        if (_client.IsConnected || _client.Connecting)
         {
             _client.Disconnect();
         }

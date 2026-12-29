@@ -38,6 +38,7 @@ public class ClientGameState
 {
     public int gameId;
     public int phase;
+    public bool pendingDivination;
     public int currentTurnPlayerId;
     public int firstPlayerId;
     public int sharedDrawPileCount;
@@ -110,6 +111,8 @@ public class TurnStartInfo
 [Serializable]
 public class GameEndInfo
 {
+    public int playerAId;
+    public string reason;
     public int winnerPlayerId;
     public string winnerPlayerName;
     public int playerAScore;

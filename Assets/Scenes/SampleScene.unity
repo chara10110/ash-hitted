@@ -3939,7 +3939,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u4FDD\u5B58"
+  m_text: "\u767b\u5f55"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 03754a1723b84804287f7a804522574f, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 03754a1723b84804287f7a804522574f, type: 2}
@@ -13165,7 +13165,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "2.\u4E0D\u54CD\u5E94\u7684\u60C5\u51B5\u4E0B\uFF0C\u4E2D\u95F4\u4E5F\u6709\u4E00\u4E2A\u786E\u8BA4\u6309\u94AE\u53EF\u4EE5\u8DF3\u8FC7\u53CD\u5236"
+  m_text: "2.\u4e0d\u60f3\u54cd\u5e94\u65f6\uff0c\u70b9\u51fb\u201c\u653e\u5f03\u54cd\u5e94\u201d\uff1b\u6ca1\u6709\u53ef\u7528\u724c\u65f6\uff0c\u70b9\u51fb\u201c\u7ee7\u7eed\u7ed3\u7b97\u201d\u3002"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
@@ -21203,7 +21203,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u6CA1\u6709\u8D26\u53F7\uFF1F\u70B9\u6B64\u767B\u5F55"
+  m_text: "\u6ca1\u6709\u8d26\u53f7\uff1f\u53bb\u6ce8\u518c"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
@@ -23572,7 +23572,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u4FDD\u5B58"
+  m_text: "\u6ce8\u518c\u5e76\u767b\u5f55"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 03754a1723b84804287f7a804522574f, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 03754a1723b84804287f7a804522574f, type: 2}
@@ -25137,7 +25137,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u5F00\u59CB\u6E38\u620F"
+  m_text: "\u51c6\u5907"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
@@ -29384,7 +29384,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u524D\u5F80\u88AB\u52A8\u9875\u9762"
+  m_text: "\u9009\u62e9\u88ab\u52a8"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
@@ -31336,7 +31336,7 @@ MonoBehaviour:
   _player2ReadyText: {fileID: 225461735}
   _leaveRoomButton: {fileID: 1811770196}
   _readyButton: {fileID: 1517377393}
-  _readyButtonText: {fileID: 0}
+  _readyButtonText: {fileID: 1185870711}
 --- !u!1 &1517377389
 GameObject:
   m_ObjectHideFlags: 0
@@ -32378,7 +32378,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u524D\u5F80\u88AB\u52A8\u9875\u9762"
+  m_text: "\u8fd4\u56de\u9009\u724c"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}
   m_sharedMaterial: {fileID: 3838860520196200629, guid: 71cd9cf0d9306a44b8905dd9389f6141, type: 2}

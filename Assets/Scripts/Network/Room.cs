@@ -125,6 +125,8 @@ public partial class Server
             }
         }
 
+        public void ResetReady() => _readyStatus.Clear();
+
         public void SetReady(string playerName, bool ready)
         {
             _readyStatus[playerName] = ready;

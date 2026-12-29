@@ -17,7 +17,6 @@ public class ButtonEdgeHighlight : MonoBehaviour, IPointerEnterHandler, IPointer
     private RectTransform _glowRt;
     private Coroutine _fadeCoroutine;
     private Button _button;
-    private bool _isHovered;
     private bool _initialized;
 
     public void SetTargetIcon(RectTransform iconRt)
@@ -324,7 +323,6 @@ public class ButtonEdgeHighlight : MonoBehaviour, IPointerEnterHandler, IPointer
     public void OnPointerEnter(PointerEventData eventData)
     {
         if (_button != null && !_button.interactable) return;
-        _isHovered = true;
 
         EnsureInitialized();
 
@@ -337,7 +335,6 @@ public class ButtonEdgeHighlight : MonoBehaviour, IPointerEnterHandler, IPointer
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        _isHovered = false;
 
         EnsureInitialized();
 
@@ -379,7 +376,6 @@ public class ButtonEdgeHighlight : MonoBehaviour, IPointerEnterHandler, IPointer
 
     private void OnDisable()
     {
-        _isHovered = false;
         if (_fadeCoroutine != null)
         {
             StopCoroutine(_fadeCoroutine);

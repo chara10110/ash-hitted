@@ -45,10 +45,10 @@ public class CardCodexController : MonoBehaviour
     private CardType? _currentFilter = null;
     private string _currentSearch = "";
     private List<CodexCardData> _allCards = new List<CodexCardData>();
-    private List<GameObject> _cardEntries = new List<GameObject>();
+    private readonly Dictionary<int, GameObject> _cardEntries = new Dictionary<int, GameObject>();
     private List<GameObject> _effectEntries = new List<GameObject>();
 
-    private void OnEnable()
+    private void Awake()
     {
         if (_closeButton != null)
             _closeButton.onClick.AddListener(OnCloseClicked);
@@ -74,13 +74,17 @@ public class CardCodexController : MonoBehaviour
 
         if (_detailCloseButton != null)
             _detailCloseButton.onClick.AddListener(HideCardDetail);
-        if (_cardDetailPanel != null)
-            _cardDetailPanel.SetActive(false);
+    }
 
+    private void OnEnable()
+    {
+        if (_cardDetailPanel != null) _cardDetailPanel.SetActive(false);
         LoadCardData();
         LoadEffectData();
         ShowCardPage();
     }
+
+    private readonly Dictionary<int, string> _searchIndex = new Dictionary<int, string>();
 
     private void LoadCardData()
     {
@@ -88,6 +92,8 @@ public class CardCodexController : MonoBehaviour
         var cards = CardLibrary.GetDefaultCards();
         foreach (var card in cards)
         {
+            if (!_searchIndex.ContainsKey(card.cardId))
+                _searchIndex[card.cardId] = card.cardName + " " + card.keyword + " " + BuildEffectsDescription(card);
             string spritePath = $"CardImages/{card.cardId}";
             _allCards.Add(new CodexCardData(
                 card.cardId, card.cardName, card.cardType,
@@ -200,21 +206,17 @@ public class CardCodexController : MonoBehaviour
 
     private void RefreshCardGrid()
     {
-        ClearCardEntries();
-
         foreach (var card in _allCards)
         {
-            // Type filter
-            if (_currentFilter.HasValue && card.cardType != _currentFilter.Value)
-                continue;
-
-            // Search filter
-            if (!string.IsNullOrEmpty(_currentSearch) &&
-                card.cardName != null &&
-                !card.cardName.Contains(_currentSearch))
-                continue;
-
-            CreateCardEntry(card);
+            bool visible = (!_currentFilter.HasValue || card.cardType == _currentFilter.Value)
+                && (_currentSearch.Length == 0 || _searchIndex[card.cardId].IndexOf(
+                    _currentSearch, System.StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!_cardEntries.TryGetValue(card.cardId, out var entry))
+            {
+                CreateCardEntry(card);
+                if (!_cardEntries.TryGetValue(card.cardId, out entry)) continue;
+            }
+            if (entry.activeSelf != visible) entry.SetActive(visible);
         }
     }
 
@@ -247,12 +249,12 @@ public class CardCodexController : MonoBehaviour
         var capturedCard = card;
         button.onClick.AddListener(() => ShowCardDetail(capturedCard));
 
-        _cardEntries.Add(go);
+        _cardEntries.Add(card.cardId, go);
     }
 
     private void ClearCardEntries()
     {
-        foreach (var entry in _cardEntries)
+        foreach (var entry in _cardEntries.Values)
         {
             if (entry != null) Destroy(entry);
         }
@@ -326,7 +328,7 @@ public class CardCodexController : MonoBehaviour
             if ((card.keyword & CardKeyword.Return) != 0) parts.Add("归还");
             if ((card.keyword & CardKeyword.Choice) != 0) parts.Add("选择");
             if ((card.keyword & CardKeyword.Field) != 0) parts.Add("场地");
-            if ((card.keyword & CardKeyword.Cancel) != 0) parts.Add("取消");
+            if ((card.keyword & CardKeyword.Cancel) != 0) parts.Add("反制（取消）");
             if ((card.keyword & CardKeyword.Divination) != 0) parts.Add("占卜");
             if ((card.keyword & CardKeyword.Stance) != 0) parts.Add("姿态");
         }
@@ -391,11 +393,6 @@ public class CardCodexController : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_closeButton != null) _closeButton.onClick.RemoveListener(OnCloseClicked);
-        if (_cardTabButton != null) _cardTabButton.onClick.RemoveListener(OnCardTabClicked);
-        if (_effectTabButton != null) _effectTabButton.onClick.RemoveListener(OnEffectTabClicked);
-        if (_searchInput != null) _searchInput.onValueChanged.RemoveListener(OnSearchChanged);
-
         ClearCardEntries();
         ClearEffectEntries();
     }

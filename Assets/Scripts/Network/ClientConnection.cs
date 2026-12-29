@@ -19,7 +19,11 @@ public partial class Server
         private readonly TcpClient _tcpClient;
         private NetworkStream _stream;
         private Thread _receiveThread;
-        private bool _running;
+        private volatile bool _running;
+        public ReplayWindow Window;
+        public ClientConnection Wire;
+        public DateTime? ResumeUntil;
+        public bool Connected => (Wire ?? this)._running;
         private readonly object _sendLock = new object();
 
         public event Action<int, string> OnMessageReceived;
@@ -32,6 +36,7 @@ public partial class Server
             Id = id;
             _tcpClient = tcpClient;
             _tcpClient.NoDelay = true;
+            _tcpClient.SendTimeout = 3000;
             _stream = tcpClient.GetStream();
             _reader = new NetworkStreamReader(_stream);
             LastActivityTime = DateTime.UtcNow;
@@ -105,14 +110,20 @@ public partial class Server
                 }
             }
 
-            Disconnect();
+            CloseWire();
         }
 
         public void Send(string message)
         {
+            string frame = Window == null ? message : Window.Pack(message);
+            if (ResumeUntil == null) (Wire ?? this).WriteFrame(frame);
+        }
+
+        public void WriteFrame(string message)
+        {
             try
             {
-                if (!_tcpClient.Connected) return;
+                if (!_running) return;
                 var data = Encoding.UTF8.GetBytes(message + "\n");
                 lock (_sendLock)
                 {
@@ -122,11 +133,13 @@ public partial class Server
             }
             catch
             {
-                Disconnect();
+                CloseWire();
             }
         }
 
-        public void Disconnect()
+        public void Disconnect() => (Wire ?? this).CloseWire();
+
+        public void CloseWire()
         {
             if (!_running) return;
             _running = false;
@@ -138,7 +151,6 @@ public partial class Server
             }
             catch { }
 
-            _receiveThread?.Join(500);
             OnDisconnected?.Invoke(Id);
         }
     }

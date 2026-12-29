@@ -367,7 +367,10 @@ public class GameController : MonoBehaviour
 
     private void Update()
     {
-        if (_exitConfirmOpen && Input.GetKeyDown(KeyCode.Escape))
+        if (_clickPlay != null && (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1) ||
+            !DraggableCard.DropAllowed || _clickCard == null || _clickCard.transform.parent != _handCardContainer))
+            ClearClickPlay();
+        else if (_exitConfirmOpen && Input.GetKeyDown(KeyCode.Escape))
             CloseExitConfirm();
         else if (_discardPanelOpen && Input.GetKeyDown(KeyCode.Escape))
             CloseDiscardPanel();
@@ -400,6 +403,7 @@ public class GameController : MonoBehaviour
             _client.OnGameEffectStep += HandleEffectStep;
             _client.OnGameTurnBanner += HandleTurnBanner;
             _client.OnPlayerLeft += HandlePlayerLeft;
+            _client.OnReconnecting += ShowReconnect;
             _client.OnPlayerJoined += HandlePlayerJoinedInGame;
             _client.OnInitialSelectConfirm += HandleInitialSelectConfirm;
             _client.OnInitialSelectOpponentDone += HandleInitialSelectOpponentDone;
@@ -482,6 +486,7 @@ public class GameController : MonoBehaviour
             _client.OnGameEffectStep -= HandleEffectStep;
             _client.OnGameTurnBanner -= HandleTurnBanner;
             _client.OnPlayerLeft -= HandlePlayerLeft;
+            _client.OnReconnecting -= ShowReconnect;
             _client.OnPlayerJoined -= HandlePlayerJoinedInGame;
             _client.OnInitialSelectConfirm -= HandleInitialSelectConfirm;
             _client.OnInitialSelectOpponentDone -= HandleInitialSelectOpponentDone;
@@ -801,9 +806,9 @@ public class GameController : MonoBehaviour
 
     private void HandleGameInitialDraw(InitialDrawInfo info)
     {
-        var savedState = _currentState;
+        AudioManager.PlayGameMusic(AudioManager.SwitchDelay);
+        if (_endPanel != null) _endPanel.SetActive(false);
         ResetAllGameState();
-        _currentState = savedState;
         ReceiveInitialDraw(info);
     }
 
@@ -1659,6 +1664,16 @@ public class GameController : MonoBehaviour
 
     private void HandleStateUpdate(ClientGameState state)
     {
+        if (_divinationSelectActive && !state.pendingDivination)
+        {
+            _divinationSelectActive = false;
+            _isResolving = false;
+            if (_choicePanel != null) _choicePanel.SetActive(false);
+            if (_resolvePanel != null) _resolvePanel.SetActive(false);
+            CleanupRevealScrollView();
+            ClearDivinationSelectCards();
+            _deferredStateUpdate = null;
+        }
         if (_isResolving)
         {
             _deferredStateUpdate = state;
@@ -1948,7 +1963,8 @@ public class GameController : MonoBehaviour
 
     private void UpdateDropAllowed()
     {
-        if (_isAnimationLocked)
+        ClearClickPlay();
+        if (_isAnimationLocked || (_client != null && _client.IsReconnecting))
         {
             DraggableCard.DropAllowed = false;
             RefreshHandCardDragStates();
@@ -2252,6 +2268,56 @@ public class GameController : MonoBehaviour
         _handCardIds.Add(cardId);
     }
 
+    private GameObject _clickPlay;
+    private DraggableCard _clickCard;
+
+    private void ClearClickPlay()
+    {
+        if (_clickPlay != null)
+        {
+            _clickPlay.SetActive(false);
+            Destroy(_clickPlay);
+        }
+        _clickPlay = null;
+        _clickCard = null;
+    }
+
+    private void SelectClickPlay(int index)
+    {
+        var cards = _currentState?.GetMe(_myPlayerId)?.handCardIds;
+        if (!DraggableCard.DropAllowed || !CardCanBeDragged(index) || cards == null ||
+            index < 0 || index >= cards.Count || _myDisplayArea == null ||
+            _handCardContainer == null || index >= _handCardContainer.childCount) return;
+        var drag = _handCardContainer.GetChild(index).GetComponent<DraggableCard>();
+        bool cancel = drag == _clickCard;
+        ClearClickPlay();
+        if (cancel || drag == null) return;
+        int cardId = cards[index];
+        _clickCard = drag;
+        _clickPlay = new GameObject("PlaySelected", typeof(RectTransform), typeof(Image), typeof(Button));
+        _clickPlay.transform.SetParent(_myDisplayArea, false);
+        _clickPlay.GetComponent<RectTransform>().sizeDelta = new Vector2(300, 88);
+        _clickPlay.GetComponent<Image>().color = new Color(0.09f, 0.17f, 0.24f, 0.96f);
+        var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+        label.transform.SetParent(_clickPlay.transform, false);
+        var text = label.GetComponent<TMP_Text>();
+        text.font = _drawHintText != null ? _drawHintText.font : TMP_Settings.defaultFontAsset;
+        text.alignment = TextAlignmentOptions.Center;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 18;
+        text.fontSizeMax = 32;
+        text.rectTransform.sizeDelta = new Vector2(284, 80);
+        text.text = (_canRespond ? "响应 · " : "打出 · ") + CardLibrary.GetCardById(cardId)?.cardName;
+        _clickPlay.GetComponent<Button>().onClick.AddListener(() =>
+        {
+            ClearClickPlay();
+            if (!DraggableCard.DropAllowed || drag == null || drag.HandIndex != index ||
+                !CardCanBeDragged(index) || _currentState.GetMe(_myPlayerId).handCardIds[index] != cardId) return;
+            drag.transform.SetParent(_rootCanvas.transform, true);
+            OnCardDroppedToCenter(index, drag);
+        });
+    }
+
     private void OnHandCardClicked(int index)
     {
         if (_projectionSelectActive) return;
@@ -2270,7 +2336,9 @@ public class GameController : MonoBehaviour
             && !_playRequestPending)
         {
             _client?.SendDiscardSelect(new int[] { index });
+            return;
         }
+        SelectClickPlay(index);
     }
 
     private bool IsCardLevelPlayableClient(GameCard card)
@@ -2531,7 +2599,7 @@ public class GameController : MonoBehaviour
             _confirmButton.interactable = true;
             var confirmLabel = _confirmButton.GetComponentInChildren<TMP_Text>();
             if (confirmLabel != null)
-                confirmLabel.text = "确认";
+                confirmLabel.text = _canRespond ? "放弃响应" : "继续结算";
         }
     }
 
@@ -3473,6 +3541,22 @@ public class GameController : MonoBehaviour
         EnsureRootVisible();
 
         bool isWin = info.winnerPlayerId == _myPlayerId;
+        _playRequestPending = true;
+        DraggableCard.DropAllowed = false;
+        CloseExitConfirm();
+        ClearClickPlay();
+        if (!string.IsNullOrEmpty(info.reason))
+        {
+            StopAllCoroutines();
+            HideAllPanels();
+        }
+        if (_endPlayAgainButton != null)
+        {
+            _endPlayAgainButton.gameObject.SetActive(string.IsNullOrEmpty(info.reason));
+            _endPlayAgainButton.interactable = true;
+            var replay = _endPlayAgainButton.GetComponentInChildren<TMP_Text>(true);
+            if (replay != null) replay.text = "再来一局";
+        }
         bool isDraw = info.winnerPlayerId == -1;
         bool isSpectator = _currentState != null && _currentState.GetMe(_myPlayerId) == null;
 
@@ -3512,8 +3596,23 @@ public class GameController : MonoBehaviour
             }
         }
 
-        if (_endScoreText != null)
-            _endScoreText.text = $"我方HP: {info.playerAScore}  对手HP: {info.playerBScore}";
+        if (_endScoreText == null)
+        {
+            var label = new GameObject("ResultSummary", typeof(RectTransform), typeof(TextMeshProUGUI));
+            label.transform.SetParent(_endPanel.transform, false);
+            _endScoreText = label.GetComponent<TMP_Text>();
+            _endScoreText.font = _endReturnButton?.GetComponentInChildren<TMP_Text>(true)?.font ?? TMP_Settings.defaultFontAsset;
+            _endScoreText.fontSize = 32;
+            _endScoreText.alignment = TextAlignmentOptions.Center;
+            _endScoreText.raycastTarget = false;
+            var rt = _endScoreText.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.87f);
+            rt.sizeDelta = new Vector2(720, 80);
+        }
+        bool isA = info.playerAId == _myPlayerId;
+        _endScoreText.text = !string.IsNullOrEmpty(info.reason)
+            ? (isWin ? "对手" : "") + info.reason + (isWin ? "，你获胜了" : "")
+            : $"我方 HP {(isA ? info.playerAScore : info.playerBScore)}    对手 HP {(isA ? info.playerBScore : info.playerAScore)}";
 
         string winnerStr = isWin ? "你赢了!" :
                            isDraw ? "平局!" :
@@ -3576,9 +3675,19 @@ public class GameController : MonoBehaviour
 
     private void OnPlayAgainClicked()
     {
-        AudioManager.PlayGameMusic(AudioManager.SwitchDelay);
-        ResetAllGameState();
-        _client?.RequestGameStart();
+        if (_client == null || !_client.IsLoggedIn) return;
+        if (_currentState?.GetOpponent(_myPlayerId)?.playerId < 0)
+        {
+            _client.SendAIGameStart();
+            return;
+        }
+        _client.SendReady();
+        if (_endPlayAgainButton != null)
+        {
+            _endPlayAgainButton.interactable = false;
+            var text = _endPlayAgainButton.GetComponentInChildren<TMP_Text>(true);
+            if (text != null) text.text = "等待对手";
+        }
     }
 
     public void ReturnToLobby()
@@ -3608,6 +3717,7 @@ public class GameController : MonoBehaviour
 
     private void ResetAllGameState()
     {
+        ClearClickPlay();
         if (_centerFadeCoroutine != null) { StopCoroutine(_centerFadeCoroutine); _centerFadeCoroutine = null; }
         if (_flipCoroutine != null) { StopCoroutine(_flipCoroutine); _flipCoroutine = null; }
         if (_gamePanelFadeCoroutine != null) { StopCoroutine(_gamePanelFadeCoroutine); _gamePanelFadeCoroutine = null; }
@@ -6580,6 +6690,8 @@ public class GameController : MonoBehaviour
 
     private void HandleSituationSelectConfirm()
     {
+        _isSituationDraw = false;
+        if (_drawPanel != null) _drawPanel.SetActive(false);
     }
 
     private void OnCardPreviewShow(Sprite sprite, int cardId)
@@ -6895,6 +7007,15 @@ public class GameController : MonoBehaviour
         var dialog = go.transform.Find("Dialog");
         if (dialog != null)
         {
+            var prompt = dialog.Find("Text (TMP)")?.GetComponent<TMP_Text>();
+            if (prompt != null)
+            {
+                prompt.enableAutoSizing = true;
+                prompt.fontSizeMin = 20;
+                prompt.fontSizeMax = 36;
+                prompt.text = _currentState != null && _currentState.GetMe(_myPlayerId) == null
+                    ? "退出观战？" : "退出对局将判负，确定退出？";
+            }
             var confirmBtn = dialog.Find("ConfirmButton")?.GetComponent<Button>();
             if (confirmBtn != null) confirmBtn.onClick.AddListener(() => { CloseExitConfirm(); ConfirmExit(); });
 
@@ -6914,47 +7035,39 @@ public class GameController : MonoBehaviour
 
     private void ConfirmExit()
     {
-        // Don't forfeit - keep game alive for reconnection
         ReturnToLobby();
+    }
+
+    private void ShowReconnect(bool waiting)
+    {
+        if (_myConnectionText != null)
+        {
+            _myConnectionText.text = "正在重连…";
+            _myConnectionText.gameObject.SetActive(waiting);
+        }
+        UpdateDropAllowed();
     }
 
     private void HandlePlayerLeft(int playerId, string playerName)
     {
-        Debug.Log($"[GameController] HandlePlayerLeft: playerId={playerId}, playerName={playerName}");
-        if (_currentState == null) return;
-
-        bool isMe = playerId == _myPlayerId;
-        if (isMe)
+        if (_currentState?.GetOpponent(_myPlayerId)?.playerId != playerId) return;
+        if (_opConnectionText != null)
         {
-            if (_myConnectionText != null)
-            {
-                _myConnectionText.text = "连接中断";
-                _myConnectionText.gameObject.SetActive(true);
-            }
+            _opConnectionText.text = "对手掉线，等待重连";
+            _opConnectionText.gameObject.SetActive(true);
         }
-        else
-        {
-            if (_opConnectionText != null)
-            {
-                _opConnectionText.text = "连接中断";
-                _opConnectionText.gameObject.SetActive(true);
-            }
-        }
-
-        AddHistoryEntry("info", playerName, "已离开对局");
+        if (_endPanel != null && _endPanel.activeSelf && _endPlayAgainButton != null)
+            _endPlayAgainButton.gameObject.SetActive(false);
+        AddHistoryEntry("info", playerName, "连接中断，保留座位 60 秒");
     }
 
     private void HandlePlayerJoinedInGame(int playerId, string playerName)
     {
-        Debug.Log($"[GameController] HandlePlayerJoinedInGame: playerId={playerId}, playerName={playerName}");
-        if (_currentState == null) return;
-
-        if (playerId != _myPlayerId)
-        {
-            if (_opConnectionText != null)
-                _opConnectionText.gameObject.SetActive(false);
-            AddHistoryEntry("info", playerName, "已重新连接");
-        }
+        if (_currentState?.GetOpponent(_myPlayerId)?.playerId != playerId) return;
+        if (_opConnectionText != null) _opConnectionText.gameObject.SetActive(false);
+        if (_endPanel != null && _endPanel.activeSelf && _endPlayAgainButton != null)
+            _endPlayAgainButton.gameObject.SetActive(true);
+        AddHistoryEntry("info", playerName, "已重新连接");
     }
 
     private void RefreshHistoryPanel()

@@ -113,16 +113,42 @@ public class GameManager
         }
     }
 
-    private IEnumerator WaitUntilWithTimeout(Func<bool> condition, float timeoutSeconds, string label)
+    private bool IsCurrent(GameState state) =>
+        ReferenceEquals(GetGameState(state.roomId), state);
+
+    private void DefaultSituation(GameState state, GamePlayerState player, List<int> cards)
+    {
+        if (cards == null) return;
+        int count = Math.Min(5, Math.Min(cards.Count, GameLogic.GetAvailableHandSlots(player)));
+        var picks = new List<int>();
+        for (int i = 0; i < count; i++) picks.Add(i);
+        if (GameLogic.SelectSituationHand(state, player.playerId, picks))
+            SendToGamePlayer(state, player.playerId, JsonUtility.ToJson(new NetworkMessage {
+                type = NetworkMessage.TYPE_GAME_SITUATION_SELECT, gameId = state.gameId
+            }));
+    }
+
+    private IEnumerator WaitUntilWithTimeout(GameState state, Func<bool> condition, float timeoutSeconds, string label)
     {
         float elapsed = 0f;
         while (!condition())
         {
             yield return null;
-            elapsed += Time.deltaTime;
-            if (elapsed >= timeoutSeconds)
+            if (!IsCurrent(state)) yield break;
+            if (_server.AccountManager.GetConnectionById(state.playerA.playerId)?.ResumeUntil != null ||
+                _server.AccountManager.GetConnectionById(state.playerB.playerId)?.ResumeUntil != null) continue;
+            elapsed += Time.unscaledDeltaTime;
+            if (elapsed >= timeoutSeconds && !condition())
             {
-                Debug.LogError($"[GameManager] WaitUntil TIMEOUT ({timeoutSeconds}s): {label}");
+                Debug.LogWarning($"[GameManager] WaitUntil TIMEOUT ({timeoutSeconds}s): {label}");
+                if (state.phase == GamePhase.SituationDraw)
+                {
+                    DefaultSituation(state, state.playerA, state.situationDrawCardsPlayerA);
+                    DefaultSituation(state, state.playerB, state.situationDrawCardsPlayerB);
+                    SendStateUpdate(state);
+                }
+                else if (state.pendingDivination && label.EndsWith("divination"))
+                    AIDivinationSelect(state, state.roomId, state.pendingDivinationPlayerId, new List<int>(), true);
                 break;
             }
         }
@@ -130,6 +156,12 @@ public class GameManager
 
     public void HandleGameMessage(Server.ClientConnection connection, NetworkMessage message)
     {
+        if (message.gameId != 0 && (!connection.HasRoomId ||
+            GetGameState(connection.RoomId)?.gameId != message.gameId))
+        {
+            SendAck(connection, message.seq);
+            return;
+        }
         if (message.seq > 0)
         {
             if (IsDuplicateSeq(connection.Id, message.seq))
@@ -359,7 +391,7 @@ public class GameManager
         }
 
         var playerIds = room.GetPlayerIds();
-        if (playerIds.Count < 2)
+        if (!room.HasPlayer(connection.PlayerId) || playerIds.Count < 2)
         {
             SendGameError(connection, "需要两名玩家才能开始游戏");
             SendAck(connection, message.seq);
@@ -408,13 +440,9 @@ public class GameManager
             return;
         }
 
-        int aiPlayerId = -1;
-        var roomId = -1;
-
-        lock (_lock)
-        {
-            roomId = _nextGameId;
-        }
+        if (connection.HasRoomId) { SendGameError(connection, "请先离开当前房间"); return; }
+        int roomId = -_nextGameId;
+        int aiPlayerId = roomId - 2;
 
         var humanPlayerId = connection.PlayerId;
         var humanPlayerName = _server.AccountManager.GetAccountById(humanPlayerId)?.playerName ?? "玩家";
@@ -495,9 +523,15 @@ public class GameManager
             return;
         }
 
+        if (connection.HasRoomId)
+        {
+            if (!IsTutorialGame(connection.RoomId)) { SendAck(connection, message.seq); return; }
+            RemoveGameByRoom(connection.RoomId);
+            connection.ClearRoomId();
+        }
         int step = message.handIndex > 0 ? message.handIndex : 1;
-        int aiPlayerId = -2;
-        int roomId = _nextGameId;
+        int roomId = -_nextGameId;
+        int aiPlayerId = roomId - 2;
 
         var humanPlayerId = connection.PlayerId;
         var humanPlayerName = _server.AccountManager.GetAccountById(humanPlayerId)?.playerName ?? "玩家";
@@ -1083,6 +1117,16 @@ public class GameManager
 
     private IEnumerator EndTurnCoroutine(GameState state, int roomId, int playerId, int connectionId)
     {
+        if (!IsCurrent(state) || !_endingTurns.Add(state.gameId)) yield break;
+        try { yield return RunTurnChange(state, roomId, playerId, connectionId); }
+        finally { _endingTurns.Remove(state.gameId); }
+    }
+
+    private readonly HashSet<int> _endingTurns = new HashSet<int>();
+
+    private IEnumerator RunTurnChange(GameState state, int roomId, int playerId, int connectionId)
+    {
+        if (!IsCurrent(state)) yield break;
         if (!GameLogic.CanEndTurn(state, playerId))
         {
             var conn = _server.AccountManager.GetConnectionById(playerId);
@@ -1096,7 +1140,7 @@ public class GameManager
         if (error != null)
         {
             Debug.LogError($"[GameManager] EndTurnCoroutine CRASHED: {error}");
-            if (TryGetGame(roomId, out state))
+            if (IsCurrent(state))
                 SendStateUpdate(state);
         }
     }
@@ -1108,17 +1152,19 @@ public class GameManager
             if (step.isDivination)
             {
                 SendDivinationRequest(state, state.pendingDivinationPlayerId);
-                yield return WaitUntilWithTimeout(() => !state.pendingDivination, 30f, "endturn-divination");
+                yield return WaitUntilWithTimeout(state, () => !state.pendingDivination, 30f, "endturn-divination");
 
-                if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+                if (!IsCurrent(state)) yield break;
+                if (state.phase == GamePhase.Ended)
                     break;
                 continue;
             }
 
             SendEffectStep(state, step);
-            yield return WaitUntilWithTimeout(() => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"endturn-effect-{step.effectType}");
+            yield return WaitUntilWithTimeout(state, () => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"endturn-effect-{step.effectType}");
 
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+            if (!IsCurrent(state)) yield break;
+            if (state.phase == GamePhase.Ended)
                 break;
         }
 
@@ -1130,7 +1176,7 @@ public class GameManager
         }
 
         GameLogic.SwitchTurnBasic(state, playerId);
-        TrimProcessedSeqs(connectionId);
+        if (connectionId >= 0) TrimProcessedSeqs(connectionId);
 
         int newTurnPlayerId = state.currentTurnPlayerId;
 
@@ -1144,15 +1190,13 @@ public class GameManager
             GameLogic.ClearSituationDrawState(state);
             SendSituationDrawToPlayer(state, state.playerA.playerId);
             SendSituationDrawToPlayer(state, state.playerB.playerId);
-            yield return WaitUntilWithTimeout(() => GameLogic.BothSituationSelected(state), 30f, "situation-draw");
+            yield return WaitUntilWithTimeout(state, () => GameLogic.BothSituationSelected(state), 30f, "situation-draw");
 
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+            if (!IsCurrent(state)) yield break;
+            if (state.phase == GamePhase.Ended)
             {
-                if (state.phase == GamePhase.Ended)
-                {
-                    SendStateUpdate(state);
-                    SendGameEnd(state);
-                }
+                SendStateUpdate(state);
+                SendGameEnd(state);
                 yield break;
             }
 
@@ -1161,16 +1205,14 @@ public class GameManager
         }
 
         SendTurnBanner(state, newTurnPlayerId);
-        yield return WaitUntilWithTimeout(() => state.bannerCompleteFromPlayerA && state.bannerCompleteFromPlayerB, 15f, "turn-banner");
+        yield return WaitUntilWithTimeout(state, () => state.bannerCompleteFromPlayerA && state.bannerCompleteFromPlayerB, 15f, "turn-banner");
         Debug.Log("[GameManager] EndTurnSequence: banner done");
 
-        if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+        if (!IsCurrent(state)) yield break;
+        if (state.phase == GamePhase.Ended)
         {
-            if (state.phase == GamePhase.Ended)
-            {
-                SendStateUpdate(state);
-                SendGameEnd(state);
-            }
+            SendStateUpdate(state);
+            SendGameEnd(state);
             yield break;
         }
 
@@ -1181,20 +1223,22 @@ public class GameManager
             if (step.isDivination)
             {
                 SendDivinationRequest(state, state.pendingDivinationPlayerId);
-                yield return WaitUntilWithTimeout(() => !state.pendingDivination, 30f, "turnstart-divination");
+                yield return WaitUntilWithTimeout(state, () => !state.pendingDivination, 30f, "turnstart-divination");
 
-                if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+                if (!IsCurrent(state)) yield break;
+                if (state.phase == GamePhase.Ended)
                     break;
                 continue;
             }
 
             Debug.Log($"[GameManager] TurnStart step[{stepIndex}]: type={step.effectType} target={step.targetPlayerId}");
             SendEffectStep(state, step);
-            yield return WaitUntilWithTimeout(() => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"turnstart-step[{stepIndex}]-{step.effectType}");
+            yield return WaitUntilWithTimeout(state, () => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"turnstart-step[{stepIndex}]-{step.effectType}");
             Debug.Log($"[GameManager] TurnStart step[{stepIndex}] complete: A={state.effectStepCompleteFromPlayerA} B={state.effectStepCompleteFromPlayerB}");
 
             stepIndex++;
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+            if (!IsCurrent(state)) yield break;
+            if (state.phase == GamePhase.Ended)
                 break;
         }
 
@@ -1290,9 +1334,11 @@ public class GameManager
         }
     }
 
-    private void SendGameEnd(GameState state)
+    private void SendGameEnd(GameState state, int? forcedWinner = null, string reason = null, int? exclude = null)
     {
-        int winnerId = GameLogic.GetWinnerId(state);
+        if (!IsCurrent(state)) return;
+        lock (_lock) _games.Remove(state.roomId);
+        int winnerId = forcedWinner ?? GameLogic.GetWinnerId(state);
         string winnerName = "";
         if (winnerId > 0)
         {
@@ -1301,6 +1347,8 @@ public class GameManager
 
         var endData = new GameEndData
         {
+            reason = reason,
+            playerAId = state.playerA.playerId,
             winnerPlayerId = winnerId,
             winnerPlayerName = winnerName,
             playerAScore = state.playerA.hp,
@@ -1314,22 +1362,14 @@ public class GameManager
             data = JsonUtility.ToJson(endData)
         };
 
-        BroadcastToPlayers(state, msg);
+        if (!exclude.HasValue) BroadcastToPlayers(state, msg);
+        else if (!IsAIPlayer(winnerId)) SendToGamePlayer(state, winnerId, JsonUtility.ToJson(msg));
 
         _server.SendToSpectators(state.roomId, JsonUtility.ToJson(msg));
 
         Debug.Log($"[GameManager] Game {state.gameId} ended. Winner: {winnerName} | A={state.playerA.hp} B={state.playerB.hp}");
 
-        lock (_lock)
-        {
-            _games.Remove(state.roomId);
-        }
-
-        lock (_processedSeqs)
-        {
-            _processedSeqs.Remove(state.playerA.playerId);
-            _processedSeqs.Remove(state.playerB.playerId);
-        }
+        _server.GetRoom(state.roomId)?.ResetReady();
 
         if (_aiRoomIds.Contains(state.roomId))
         {
@@ -1791,6 +1831,7 @@ public class GameManager
         {
             gameId = state.gameId,
             phase = (int)state.phase,
+            pendingDivination = state.pendingDivination,
             currentTurnPlayerId = state.currentTurnPlayerId,
             firstPlayerId = state.firstPlayerId,
             sharedDrawPileCount = state.sharedDrawPileCardIds?.Count ?? 0,
@@ -2397,20 +2438,35 @@ public class GameManager
     {
         lock (_lock)
         {
+            if (_games.TryGetValue(roomId, out var game) && _aiRoomIds.Remove(roomId))
+            {
+                _tutorialGameIds.Remove(roomId);
+                _aiPlayersByPlayerId.Remove(game.playerA.playerId);
+                _aiPlayersByPlayerId.Remove(game.playerB.playerId);
+            }
             _games.Remove(roomId);
         }
     }
 
+    public void ForgetConnection(int id)
+    {
+        lock (_processedSeqs) _processedSeqs.Remove(id);
+    }
+
+    public void Forfeit(int roomId, int playerId, string reason, bool notifyLoser)
+    {
+        if (!TryGetGame(roomId, out var state) || state.phase == GamePhase.Ended) return;
+        var opponent = state.GetOpponent(playerId);
+        if (opponent == null) return; // spectators cannot decide the result
+        state.phase = GamePhase.Ended;
+        SendGameEnd(state, opponent.playerId, reason, notifyLoser ? (int?)null : playerId);
+    }
+
     private void HandleForfeit(Server.ClientConnection connection, NetworkMessage message)
     {
-        if (!RequireLoggedInAndInRoom(connection, out int roomId)) return;
-        if (!TryGetGame(roomId, out GameState state)) return;
-
-        Debug.Log($"[GameManager] Player {connection.AccountName} forfeited game in room {roomId}");
-        lock (_lock)
-        {
-            _games.Remove(roomId);
-        }
+        if (RequireLoggedInAndInRoom(connection, out int roomId))
+            Forfeit(roomId, connection.PlayerId, "主动认输", true);
+        SendAck(connection, message.seq);
     }
 
     public bool HasGame(int roomId)
@@ -2604,6 +2660,8 @@ public class GameManager
     [Serializable]
     private class GameEndData
     {
+        public int playerAId;
+        public string reason;
         public int winnerPlayerId;
         public string winnerPlayerName;
         public int playerAScore;
@@ -2623,6 +2681,7 @@ public class GameManager
     {
         public int gameId;
         public int phase;
+        public bool pendingDivination;
         public int currentTurnPlayerId;
         public int firstPlayerId;
         public int sharedDrawPileCount;
@@ -2749,123 +2808,7 @@ public class GameManager
 
     public void AIEndTurn(GameState state, int roomId, int playerId)
     {
-        _server.StartCoroutine(AIEndTurnCoroutine(state, roomId, playerId));
-    }
-
-    private IEnumerator AIEndTurnCoroutine(GameState state, int roomId, int playerId)
-    {
-        if (!GameLogic.CanEndTurn(state, playerId))
-            yield break;
-
-        Exception error = null;
-        yield return SafeRun(AIEndTurnSequence(state, roomId, playerId), ex => error = ex);
-
-        if (error != null)
-        {
-            Debug.LogError($"[GameManager] AIEndTurnCoroutine CRASHED: {error}");
-            if (TryGetGame(roomId, out state))
-                SendStateUpdate(state);
-        }
-    }
-
-    private IEnumerator AIEndTurnSequence(GameState state, int roomId, int playerId)
-    {
-        foreach (var step in GameLogic.ExecuteEndTurnSequence(state, playerId))
-        {
-            if (step.isDivination)
-            {
-                SendDivinationRequest(state, state.pendingDivinationPlayerId);
-                yield return WaitUntilWithTimeout(() => !state.pendingDivination, 30f, "ai-endturn-divination");
-
-                if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-                    break;
-                continue;
-            }
-
-            SendEffectStep(state, step);
-            yield return WaitUntilWithTimeout(() => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"ai-endturn-effect-{step.effectType}");
-
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-                break;
-        }
-
-        if (state.phase == GamePhase.Ended)
-        {
-            SendStateUpdate(state);
-            SendGameEnd(state);
-            yield break;
-        }
-
-        GameLogic.SwitchTurnBasic(state, playerId);
-
-        int newTurnPlayerId = state.currentTurnPlayerId;
-
-        int newSituation = state.lastSituationChange;
-        state.lastSituationChange = -1;
-        if (newSituation >= 0)
-        {
-            Debug.Log("[GameManager] AIEndTurnSequence: entering SituationDraw (between turns)");
-            SendSituationChange(state, newSituation);
-            state.phase = GamePhase.SituationDraw;
-            GameLogic.ClearSituationDrawState(state);
-            SendSituationDrawToPlayer(state, state.playerA.playerId);
-            SendSituationDrawToPlayer(state, state.playerB.playerId);
-            yield return WaitUntilWithTimeout(() => GameLogic.BothSituationSelected(state), 30f, "ai-situation-draw");
-
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-            {
-                if (state.phase == GamePhase.Ended)
-                {
-                    SendStateUpdate(state);
-                    SendGameEnd(state);
-                }
-                yield break;
-            }
-
-            GameLogic.ClearSituationDrawState(state);
-            state.phase = GamePhase.Playing;
-        }
-
-        SendTurnBanner(state, newTurnPlayerId);
-        yield return WaitUntilWithTimeout(() => state.bannerCompleteFromPlayerA && state.bannerCompleteFromPlayerB, 15f, "ai-turn-banner");
-
-        if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-        {
-            if (state.phase == GamePhase.Ended)
-            {
-                SendStateUpdate(state);
-                SendGameEnd(state);
-            }
-            yield break;
-        }
-
-        foreach (var step in GameLogic.ExecuteTurnStartSequence(state, newTurnPlayerId))
-        {
-            if (step.isDivination)
-            {
-                SendDivinationRequest(state, state.pendingDivinationPlayerId);
-                yield return WaitUntilWithTimeout(() => !state.pendingDivination, 30f, "ai-turnstart-divination");
-
-                if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-                    break;
-                continue;
-            }
-
-            SendEffectStep(state, step);
-            yield return WaitUntilWithTimeout(() => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"ai-turnstart-effect-{step.effectType}");
-
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-                break;
-        }
-
-        if (state.phase == GamePhase.Ended)
-        {
-            SendStateUpdate(state);
-            SendGameEnd(state);
-            yield break;
-        }
-
-        yield return PostEndTurnCoroutine(state, roomId);
+        if (IsCurrent(state)) _server.StartCoroutine(EndTurnCoroutine(state, roomId, playerId, -1));
     }
 
     public void AIRespond(GameState state, int roomId, int playerId, int handIndex)
@@ -3181,7 +3124,7 @@ public class GameManager
         GameLogic.SelectSituationHand(state, playerId, keptIndices);
     }
 
-    public void AIDivinationSelect(GameState state, int roomId, int playerId, List<int> keptIndices)
+    public void AIDivinationSelect(GameState state, int roomId, int playerId, List<int> keptIndices, bool duringTurnChange = false)
     {
         if (!state.pendingDivination || state.pendingDivinationPlayerId != playerId) return;
         var player = state.GetPlayer(playerId);
@@ -3280,6 +3223,7 @@ public class GameManager
         state.resolveCompleteFromPlayerB = false;
 
         SendStateUpdate(state);
+        if (duringTurnChange) return;
 
         if (state.phase == GamePhase.Ended)
             SendGameEnd(state);

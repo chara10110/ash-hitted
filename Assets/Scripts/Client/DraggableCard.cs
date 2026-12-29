@@ -20,7 +20,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public Vector3 RestingScale { get; private set; }
 
     [Header("Pickup Settings")]
-    [SerializeField] private float _pickupLiftDistance = 36f;
+    private bool _dragging;
     [SerializeField] private float _pickupScaleMultiplier = 1.25f;
     [SerializeField] private float _pickupDuration = 0.15f;
     [SerializeField] private float _pickupRotationRange = 3f;
@@ -156,6 +156,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
         AudioManager.PlaySFX(AudioManager.Instance?.PlayCardSound);
 
+        _dragging = true;
         _originalParent = transform.parent;
         _originalSiblingIndex = transform.GetSiblingIndex();
         _originalScale = transform.localScale;
@@ -236,7 +237,7 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public void OnDrag(PointerEventData eventData)
     {
         if (eventData.button != PointerEventData.InputButton.Left) return;
-        if (!DropAllowed) return;
+        if (!_dragging || !DropAllowed) return;
         RectTransform canvasRect = _rootCanvas.transform as RectTransform;
         Vector2 rtPos = RenderTextureAdapterManager.ConvertScreenPoint(eventData.position);
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -252,8 +253,11 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public void OnEndDrag(PointerEventData eventData)
     {
         if (eventData.button != PointerEventData.InputButton.Left) return;
-        if (!DropAllowed) return;
-        bool droppedOnCenter = DropAllowed && CardOverlapsCenterZone();
+        if (!_dragging) return;
+        _dragging = false;
+        if (_returnCoroutine != null) StopCoroutine(_returnCoroutine);
+        bool droppedOnCenter = DropAllowed && (CanDragCard == null || CanDragCard(HandIndex))
+            && OnCardDroppedOnCenter != null && CardOverlapsCenterZone();
 
         if (droppedOnCenter)
         {
@@ -268,6 +272,26 @@ public class DraggableCard : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
         if (_returnCoroutine != null)
             StopCoroutine(_returnCoroutine);
+        _returnCoroutine = StartCoroutine(ReturnToOriginalPosition());
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) CancelGesture();
+    }
+
+    private void Update()
+    {
+        if (_dragging && (!DropAllowed || Input.GetKeyDown(KeyCode.Escape))) CancelGesture();
+    }
+
+    private void CancelGesture()
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        DestroyDragGlow();
+        HighlightDropZone(false);
+        if (_returnCoroutine != null) StopCoroutine(_returnCoroutine);
         _returnCoroutine = StartCoroutine(ReturnToOriginalPosition());
     }
 

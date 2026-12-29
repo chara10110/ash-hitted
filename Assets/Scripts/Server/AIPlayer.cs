@@ -681,7 +681,7 @@ public class AIPlayer
     {
         float delay = UnityEngine.Random.Range(MinDelay, MaxDelay);
         yield return new WaitForSeconds(delay);
-        action?.Invoke();
+        if (TryGetGame(out var current) && current.phase != GamePhase.Ended) action?.Invoke();
     }
 
     private struct CardScore

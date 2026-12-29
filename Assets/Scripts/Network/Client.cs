@@ -13,7 +13,14 @@ public class Client : MainThreadDispatcher
     private TcpClient _tcpClient;
     private NetworkStream _stream;
     private Thread _receiveThread;
-    private bool _running;
+    private volatile bool _running;
+    private volatile bool _recovering;
+    private volatile int _generation;
+    private volatile int _gameId;
+    public bool Connecting { get; private set; }
+    private ReplayWindow _window;
+    public bool IsReconnecting => _recovering;
+    public event Action<bool> OnReconnecting;
     private int _nextSendSeq = 1;
     private readonly Dictionary<int, PendingAck> _pendingAcks = new Dictionary<int, PendingAck>();
     private readonly object _sendLock = new object();
@@ -66,11 +73,18 @@ public class Client : MainThreadDispatcher
     public bool IsLoggedIn { get; private set; }
     public int PlayerId { get; private set; }
     public string PlayerName { get; private set; }
+    public string AccountName { get; private set; }
     public List<IronConfig> IronConfigs { get; private set; }
     public int LastSelectedConfigIndex { get; private set; }
     public bool HasCompletedTutorial { get; private set; }
 
     private Dictionary<string, Action<NetworkMessage>> _messageHandlers;
+
+    private void OnApplicationQuit()
+    {
+        // A normal quit is deliberate. Process crashes and TCP loss retain the seat.
+        if (IsLoggedIn && !_recovering) LeaveRoom();
+    }
 
     private void OnDestroy()
     {
@@ -84,23 +98,43 @@ public class Client : MainThreadDispatcher
 
     public void Connect(string ip, int port)
     {
-        if (IsConnected) return;
+        if (IsConnected || Connecting) return;
 
         _serverIp = ip;
         _port = port;
 
+        int generation = ++_generation;
+        Connecting = true;
+        var socket = _tcpClient = new TcpClient { NoDelay = true, SendTimeout = 3000 };
+        new Thread(() =>
+        {
+            try
+            {
+                if (!socket.ConnectAsync(ip, port).Wait(4500)) throw new TimeoutException();
+                EnqueueAction(() =>
+                {
+                    if (generation != _generation) { socket.Close(); return; }
+                    Connecting = false;
+                    FinishConnect(ip, port, generation);
+                });
+            }
+            catch (Exception ex)
+            {
+                socket.Close();
+                EnqueueAction(() =>
+                {
+                    if (generation != _generation) return;
+                    Connecting = false;
+                    Debug.LogWarning($"[Client] 连接失败 {ip}:{port} {ex.Message}");
+                });
+            }
+        }) { IsBackground = true }.Start();
+    }
+
+    private void FinishConnect(string ip, int port, int generation)
+    {
         try
         {
-            _tcpClient = new TcpClient();
-            _tcpClient.NoDelay = true;
-            _tcpClient.Connect(ip, port);
-
-            if (!_tcpClient.Connected)
-            {
-                Debug.LogError($"[Client] Failed to connect to {ip}:{port}");
-                return;
-            }
-
             _stream = _tcpClient.GetStream();
             IsConnected = true;
             _running = true;
@@ -148,7 +182,8 @@ public class Client : MainThreadDispatcher
                 { NetworkMessage.TYPE_TUTORIAL_READY, HandleTutorialReady },
             };
 
-            _receiveThread = new Thread(ReceiveLoop)
+            var reader = new NetworkStreamReader(_stream);
+            _receiveThread = new Thread(() => ReceiveLoop(generation, reader))
             {
                 IsBackground = true
             };
@@ -159,7 +194,8 @@ public class Client : MainThreadDispatcher
         }
         catch (Exception e)
         {
-            Debug.LogError($"[Client] Connection failed: {e.Message}");
+            DisconnectInternal();
+            Debug.LogWarning($"[Client] Connection failed: {e.Message}");
         }
     }
 
@@ -184,6 +220,7 @@ public class Client : MainThreadDispatcher
         var msg = new NetworkMessage
         {
             type = NetworkMessage.TYPE_LOGIN,
+            content = ReplayWindow.Version,
             account = account,
             password = password
         };
@@ -404,6 +441,8 @@ public class Client : MainThreadDispatcher
 
     private void SendTracked(NetworkMessage msg)
     {
+        if (msg.type.StartsWith("game_") && msg.type != NetworkMessage.TYPE_AI_GAME_START)
+            msg.gameId = _gameId;
         msg.seq = _nextSendSeq++;
         var json = JsonUtility.ToJson(msg);
 
@@ -422,22 +461,110 @@ public class Client : MainThreadDispatcher
     }
 
 
-    private void ReceiveLoop()
+    private void ReceiveLoop(int generation, NetworkStreamReader reader)
     {
-        var reader = new NetworkStreamReader(_stream);
-
-        while (_running)
+        while (_running && generation == _generation)
         {
-            string rawJson = reader.ReadNextLine();
-            if (rawJson == null)
-                break;
-            if (!string.IsNullOrEmpty(rawJson))
+            string raw = reader.ReadNextLine();
+            if (!_running || generation != _generation) return;
+            if (raw == null)
             {
-                ProcessMessage(rawJson);
+                if (!Recover(generation, out reader))
+                {
+                    EnqueueAction(() =>
+                    {
+                        if (generation != _generation) return;
+                        bool loggedIn = IsLoggedIn;
+                        Disconnect();
+                        if (loggedIn) OnKickedIdle?.Invoke("连接已中断，未能恢复原会话，请重新登录");
+                    });
+                    return;
+                }
+                continue;
             }
+            lock (_sendLock)
+            {
+                if (generation != _generation) return;
+                if (_window != null)
+                {
+                    if (!_window.Accept(raw, out var payload))
+                    {
+                        _tcpClient.Close();
+                        continue;
+                    }
+                    if (payload == null) continue;
+                    raw = payload;
+                }
+            }
+            try { ProcessMessage(raw); }
+            catch (Exception ex) { Debug.LogException(ex); }
         }
+    }
 
-        DisconnectInternal();
+    // Runs only on the receive thread. The main thread keeps its scene and
+    // may queue animation acknowledgements while the transport is offline.
+    private bool Recover(int generation, out NetworkStreamReader reader)
+    {
+        reader = null;
+        ReplayWindow window;
+        lock (_sendLock)
+        {
+            window = _window;
+            if (generation != _generation || window == null || window.Overflow) return false;
+            _recovering = true;
+            _tcpClient.Close();
+        }
+        EnqueueAction(() => { if (generation == _generation) OnReconnecting?.Invoke(true); });
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        int delay = 250;
+        while (_running && generation == _generation && timer.Elapsed.TotalSeconds < 60)
+        {
+            Thread.Sleep(delay);
+            delay = Math.Min(3000, delay * 2);
+            var candidate = new TcpClient { NoDelay = true, SendTimeout = 3000, ReceiveTimeout = 4000 };
+            bool adopted = false;
+            try
+            {
+                var attempt = candidate.ConnectAsync(_serverIp, _port);
+                if (!attempt.Wait(3000) || generation != _generation) continue;
+                var stream = candidate.GetStream();
+                WriteFrame(stream, "!resume " + window.Token + " " + window.Received);
+                reader = new NetworkStreamReader(stream);
+                string response;
+                do
+                {
+                    response = reader.ReadNextLine();
+                } while (response != null && response.StartsWith("{") && timer.Elapsed.TotalSeconds < 60);
+                if (response == "!expired") return false;
+                if (response == null || !response.StartsWith("!ok ") ||
+                    !long.TryParse(response.Substring(4), out long through)) continue;
+                lock (_sendLock)
+                {
+                    if (!_running || generation != _generation ||
+                        !window.Replay(through, f => WriteFrame(stream, f))) return false;
+                    candidate.ReceiveTimeout = 22000;
+                    _tcpClient = candidate;
+                    _stream = stream;
+                    adopted = true;
+                    _recovering = false;
+                }
+                EnqueueAction(() =>
+                {
+                    if (generation != _generation) return;
+                    lock (_pendingAcks)
+                        foreach (var ack in _pendingAcks.Values)
+                        {
+                            ack.retryCount = 0;
+                            ack.sendTime = Time.time;
+                        }
+                    OnReconnecting?.Invoke(false);
+                });
+                return true;
+            }
+            catch (Exception ex) { Debug.LogWarning("[Client] 重连失败 " + ex.Message); }
+            finally { if (!adopted) candidate.Close(); }
+        }
+        return false;
     }
 
     private void ProcessMessage(string rawJson)
@@ -455,6 +582,8 @@ public class Client : MainThreadDispatcher
             return;
         }
 
+        if (message.type == NetworkMessage.TYPE_GAME_INITIAL_DRAW || message.type == NetworkMessage.TYPE_GAME_START)
+            _gameId = message.gameId;
         if (_messageHandlers.TryGetValue(message.type, out var handler))
         {
             handler(message);
@@ -470,6 +599,16 @@ public class Client : MainThreadDispatcher
     {
         if (message.success)
         {
+            if (!string.IsNullOrEmpty(message.content))
+            {
+                lock (_sendLock)
+                {
+                    _window = new ReplayWindow(message.content);
+                    _tcpClient.ReceiveTimeout = 22000;
+                    _tcpClient.SendTimeout = 3000;
+                }
+            }
+            AccountName = message.account;
             PlayerId = message.playerId;
             PlayerName = message.playerName;
             IsLoggedIn = true;
@@ -778,7 +917,8 @@ public class Client : MainThreadDispatcher
     private void HandleKickIdle(NetworkMessage message)
     {
         string reason = string.IsNullOrEmpty(message.msg) ? "因长时间未操作,已断开连接" : message.msg;
-        EnqueueAction(() => OnKickedIdle?.Invoke(reason));
+        lock (_sendLock) _window = null;
+        EnqueueAction(() => { Disconnect(); OnKickedIdle?.Invoke(reason); });
     }
 
     private void HandleTutorialReady(NetworkMessage message)
@@ -1029,37 +1169,43 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
+    private static void WriteFrame(NetworkStream stream, string frame)
+    {
+        var bytes = Encoding.UTF8.GetBytes(frame + "\n");
+        stream.Write(bytes, 0, bytes.Length);
+    }
+
     public void Send(string rawData)
     {
-        if (!IsConnected) return;
-
-        try
+        lock (_sendLock)
         {
-            var data = Encoding.UTF8.GetBytes(rawData + "\n");
-            lock (_sendLock)
-            {
-                _stream.Write(data, 0, data.Length);
-                _stream.Flush();
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogError($"[Client] Send failed: {e.Message}");
-            Disconnect();
+            if (!_running) return;
+            var frame = _window == null ? rawData : _window.Pack(rawData);
+            if (_recovering) return;
+            try { WriteFrame(_stream, frame); }
+            catch (Exception) { _tcpClient.Close(); }
         }
     }
 
     public void Disconnect()
     {
-        if (!IsConnected) return;
+        if (!IsConnected && !Connecting) return;
         DisconnectInternal();
     }
 
     private void DisconnectInternal()
     {
+        Connecting = false;
         IsConnected = false;
         IsLoggedIn = false;
-        _running = false;
+        _gameId = 0;
+        lock (_sendLock)
+        {
+            ++_generation;
+            _running = false;
+            _recovering = false;
+            _window = null;
+        }
 
         lock (_pendingAcks)
         {
@@ -1073,7 +1219,9 @@ public class Client : MainThreadDispatcher
         }
         catch { }
 
-        _receiveThread?.Join(500);
+        if (_receiveThread != null && !_receiveThread.Join(100))
+            Debug.Log("[Client] Previous transport is stopping");
+        _receiveThread = null;
 
         Debug.Log("[Client] Disconnected");
         EnqueueAction(() => OnDisconnected?.Invoke());
@@ -1082,6 +1230,7 @@ public class Client : MainThreadDispatcher
     protected override void Update()
     {
         base.Update();
+        if (_recovering) return;
 
         lock (_pendingAcks)
         {
@@ -1109,8 +1258,12 @@ public class Client : MainThreadDispatcher
 
             if (shouldDisconnect)
             {
-                _pendingAcks.Clear();
-                EnqueueAction(() => Disconnect());
+                foreach (var pending in _pendingAcks.Values)
+                {
+                    pending.retryCount = 0;
+                    pending.sendTime = now;
+                }
+                lock (_sendLock) _tcpClient?.Close();
                 return;
             }
 

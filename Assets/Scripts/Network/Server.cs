@@ -102,8 +102,11 @@ public partial class Server : MainThreadDispatcher
                 client.Disconnect();
             }
             _clients.Clear();
+            _rooms.Clear();
+            _gameManager = new GameManager(this);
         }
 
+        StopAllCoroutines();
         _listenThread?.Join(1000);
         _listener = null;
 
@@ -149,8 +152,98 @@ public partial class Server : MainThreadDispatcher
         EnqueueAction(() => HandleClientMessageInternal(connectionId, rawJson));
     }
 
+    private const int ResumeSeconds = 60;
+
+    // Keep the logical connection (including its room, host role and ACK history)
+    // alive. Only the current TCP socket may submit messages or signal a loss.
+    private ClientConnection CurrentSession(int wireId)
+    {
+        lock (_lock)
+            return _clients.Find(c => (c.Wire ?? c).Id == wireId);
+    }
+
+    private void Resume(ClientConnection incoming, string request)
+    {
+        string[] parts = request.Split(' ');
+        ClientConnection session;
+        lock (_lock)
+            session = parts.Length == 3 ? _clients.Find(c => c.IsLoggedIn && c.Window?.Token == parts[1]) : null;
+        if (session == null || session.Window.Overflow || session.ResumeUntil <= DateTime.UtcNow ||
+            !long.TryParse(parts[2], out long received) || !session.Window.CanReplay(received))
+        {
+            incoming.WriteFrame("!expired");
+            incoming.Disconnect();
+            return;
+        }
+
+        bool wasOffline = session.ResumeUntil.HasValue;
+        lock (_lock) _clients.Remove(incoming);
+        session.Disconnect();
+        session.Wire = incoming;
+        session.ResumeUntil = null;
+        session.UpdateLastActivityTime();
+        incoming.WriteFrame("!ok " + session.Window.Received);
+        session.Window.Replay(received, incoming.WriteFrame);
+        if (wasOffline)
+        {
+            NotifyRoom(session, NetworkMessage.TYPE_PLAYER_JOINED);
+            var room = GetRoom(session.RoomId);
+            if (room != null) { BroadcastRoomUpdate(room); BroadcastReadyStatus(room); }
+        }
+        if (session.HasRoomId)
+        {
+            var room = GetRoom(session.RoomId);
+            if (room != null && room.HasPlayer(session.PlayerId)) StartIfReady(room, session);
+        }
+    }
+
+    private void NotifyRoom(ClientConnection client, string type)
+    {
+        if (!client.HasRoomId) return;
+        var room = GetRoom(client.RoomId);
+        if (room == null || !room.HasPlayer(client.PlayerId)) return;
+        room.SendToPlayers(JsonUtility.ToJson(new NetworkMessage {
+            type = type, playerId = client.PlayerId, playerName = client.AccountName
+        }), client);
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+        if (!IsRunning) return;
+        List<ClientConnection> expired = null;
+        lock (_lock)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var c in _clients)
+                if (c.ResumeUntil <= now)
+                    (expired ?? (expired = new List<ClientConnection>())).Add(c);
+        }
+        if (expired != null)
+            foreach (var c in expired) EndSession(c, "重连超时");
+    }
+
     private void HandleClientMessageInternal(int connectionId, string rawJson)
     {
+        var connection = CurrentSession(connectionId);
+        if (connection == null || connection.ResumeUntil.HasValue) return;
+        connection.UpdateLastActivityTime();
+        if (connection.Window != null)
+        {
+            if (!connection.Window.Accept(rawJson, out var payload))
+            {
+                connection.Disconnect();
+                return;
+            }
+            if (payload == null) return;
+            rawJson = payload;
+        }
+        else if (!connection.IsLoggedIn && rawJson.StartsWith("!resume "))
+        {
+            Resume(connection, rawJson);
+            return;
+        }
+
         NetworkMessage message;
         try
         {
@@ -163,8 +256,6 @@ public partial class Server : MainThreadDispatcher
             return;
         }
 
-        var connection = GetConnectionById(connectionId);
-        if (connection == null) return;
 
         if (message.type != NetworkMessage.TYPE_PONG)
             connection.UpdateUserActivity();
@@ -200,6 +291,8 @@ public partial class Server : MainThreadDispatcher
                 case NetworkMessage.TYPE_PONG:
                     break;
                 case NetworkMessage.TYPE_GAME_START_REQUEST:
+                    HandleReady(connection, true);
+                    break;
                 case NetworkMessage.TYPE_AI_GAME_START:
                 case NetworkMessage.TYPE_TUTORIAL_START:
                 case NetworkMessage.TYPE_TUTORIAL_PROCEED:
@@ -266,6 +359,20 @@ public partial class Server : MainThreadDispatcher
 
     private void HandleLogin(ClientConnection connection, NetworkMessage message)
     {
+        if (connection.IsLoggedIn) return;
+        var previous = string.IsNullOrEmpty(message.account) ? null : _accountManager.GetConnection(message.account);
+        if (previous != null && previous != connection &&
+            _accountManager.GetAccount(message.account)?.password == message.password)
+        {
+            if (previous.HasRoomId && _gameManager.HasGame(previous.RoomId))
+            {
+                connection.Send(JsonUtility.ToJson(new NetworkMessage {
+                    type = NetworkMessage.TYPE_LOGIN_RESULT, msg = "原对局仍在进行，请使用原客户端重连或等待断线结算"
+                }));
+                return;
+            }
+            EndSession(previous, "账号重新登录");
+        }
         var success = _accountManager.Login(message.account, message.password, connection, out var playerAccount, out var error);
 
         if (success)
@@ -276,13 +383,20 @@ public partial class Server : MainThreadDispatcher
                 type = NetworkMessage.TYPE_LOGIN_RESULT,
                 success = true,
                 msg = "登录成功",
+                account = connection.AccountName,
                 playerId = playerAccount.playerId,
                 playerName = playerAccount.playerName,
                 ironConfigsData = JsonUtility.ToJson(configsData),
                 lastSelectedConfigIndex = playerAccount.lastSelectedConfigIndex,
                 hasCompletedTutorial = playerAccount.hasCompletedTutorial
             };
-            connection.Send(JsonUtility.ToJson(reply));
+            if (message.content == ReplayWindow.Version)
+            {
+                reply.content = Guid.NewGuid().ToString("N");
+                connection.WriteFrame(JsonUtility.ToJson(reply));
+                connection.Window = new ReplayWindow(reply.content);
+            }
+            else connection.Send(JsonUtility.ToJson(reply));
 
             EnqueueAction(() => OnPlayerLogin?.Invoke(playerAccount.playerId, playerAccount.playerName));
         }
@@ -336,8 +450,8 @@ public partial class Server : MainThreadDispatcher
             if (_gameManager.IsTutorialGame(roomId))
             {
                 _gameManager.RemoveGameByRoom(roomId);
+                connection.ClearRoomId();
             }
-            connection.ClearRoomId();
         }
     }
 
@@ -348,9 +462,19 @@ public partial class Server : MainThreadDispatcher
         lock (_roomLock)
         {
             if (!_rooms.TryGetValue(connection.RoomId, out var room)) return;
+            if (!room.HasPlayer(connection.PlayerId) || _gameManager.HasGame(connection.RoomId)) return;
             room.SetReady(connection.AccountName, ready);
             BroadcastReadyStatus(room);
+            StartIfReady(room, connection);
         }
+    }
+
+    private void StartIfReady(Room room, ClientConnection connection)
+    {
+        if (room == null || !room.AreAllPlayersReady() || _gameManager.HasGame(room.roomId)) return;
+        foreach (int id in room.GetPlayerIds())
+            if (_accountManager.GetConnectionById(id)?.Connected != true) return;
+        _gameManager.HandleGameMessage(connection, new NetworkMessage { type = NetworkMessage.TYPE_GAME_START_REQUEST });
     }
 
     private void BroadcastReadyStatus(Room room)
@@ -559,6 +683,7 @@ public partial class Server : MainThreadDispatcher
 
     private void HandleLeaveRoom(ClientConnection connection)
     {
+        NotifyRoom(connection, NetworkMessage.TYPE_PLAYER_LEFT);
         LeaveCurrentRoom(connection);
         BroadcastRoomList();
     }
@@ -602,13 +727,14 @@ public partial class Server : MainThreadDispatcher
         SendRoomList(connection);
     }
 
-    private void LeaveCurrentRoom(ClientConnection connection)
+    private void LeaveCurrentRoom(ClientConnection connection, string reason = "主动退出")
     {
         if (!connection.HasRoomId) return;
 
         lock (_roomLock)
         {
             var roomId = connection.RoomId;
+            if (IsRunning) _gameManager.Forfeit(roomId, connection.PlayerId, reason, false);
             if (_rooms.TryGetValue(roomId, out var room))
             {
                 room.RemovePlayer(connection);
@@ -718,40 +844,50 @@ public partial class Server : MainThreadDispatcher
 
     private void HandleClientDisconnectedInternal(int connectionId)
     {
-        ClientConnection disconnected;
+        var disconnected = CurrentSession(connectionId);
+        if (disconnected == null || disconnected.ResumeUntil.HasValue) return;
+        if (disconnected.IsLoggedIn && disconnected.Window != null && !disconnected.Window.Overflow)
+        {
+            disconnected.ResumeUntil = DateTime.UtcNow.AddSeconds(ResumeSeconds);
+            NotifyRoom(disconnected, NetworkMessage.TYPE_PLAYER_LEFT);
+            return;
+        }
+        EndSession(disconnected, "连接断开");
+    }
+
+    private void EndSession(ClientConnection disconnected, string reason)
+    {
+        int connectionId = disconnected.Id;
         lock (_lock)
         {
-            disconnected = _clients.Find(c => c.Id == connectionId);
-            _clients.RemoveAll(c => c.Id == connectionId);
+            if (!_clients.Remove(disconnected)) return;
         }
+        disconnected.Disconnect();
+        _gameManager.ForgetConnection(connectionId);
+        LeaveCurrentRoom(disconnected, reason);
 
-        if (disconnected != null)
+        if (disconnected.IsLoggedIn)
         {
-            LeaveCurrentRoom(disconnected);
+            var playerId = disconnected.PlayerId;
+            var playerName = disconnected.AccountName;
 
-            if (disconnected.IsLoggedIn)
+            _accountManager.LogoutByConnection(disconnected);
+
+            var msg = new NetworkMessage
             {
-                var playerId = disconnected.PlayerId;
-                var playerName = disconnected.AccountName;
+                type = NetworkMessage.TYPE_PLAYER_LEFT,
+                playerId = playerId,
+                playerName = playerName
+            };
+            Broadcast(JsonUtility.ToJson(msg));
 
-                _accountManager.LogoutByConnection(disconnected);
-
-                var msg = new NetworkMessage
-                {
-                    type = NetworkMessage.TYPE_PLAYER_LEFT,
-                    playerId = playerId,
-                    playerName = playerName
-                };
-                Broadcast(JsonUtility.ToJson(msg));
-
-                EnqueueAction(() => OnPlayerLogout?.Invoke(playerId, playerName));
-            }
-
-            Debug.Log($"[Server] Client {connectionId} disconnected");
-            EnqueueAction(() => OnClientDisconnected?.Invoke(connectionId));
-
-            BroadcastRoomList();
+            EnqueueAction(() => OnPlayerLogout?.Invoke(playerId, playerName));
         }
+
+        Debug.Log($"[Server] Client {connectionId} disconnected");
+        EnqueueAction(() => OnClientDisconnected?.Invoke(connectionId));
+
+        BroadcastRoomList();
     }
 
     private ClientConnection GetConnectionById(int connectionId)
@@ -847,7 +983,7 @@ public partial class Server : MainThreadDispatcher
                 var now = DateTime.UtcNow;
                 foreach (var client in _clients)
                 {
-                    if (!client.IsLoggedIn)
+                    if (!client.IsLoggedIn || client.ResumeUntil.HasValue)
                         continue;
 
                     if ((now - client.LastActivityTime).TotalSeconds > 15)
@@ -884,7 +1020,7 @@ public partial class Server : MainThreadDispatcher
                 {
                     Debug.Log($"[Server] Client {client.Id} idle timeout, disconnecting");
                     client.Send(kickIdleMsg);
-                    client.Disconnect();
+                    EndSession(client, "长时间未操作");
                 }
             }
         }
