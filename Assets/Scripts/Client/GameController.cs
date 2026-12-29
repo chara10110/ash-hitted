@@ -188,6 +188,7 @@ public class GameController : MonoBehaviour
     [Header("回合横幅")]
     [SerializeField] private GameObject _turnStartBanner;
     [SerializeField] private GameObject _turnEndBanner;
+    [SerializeField] private GameObject _turnChangeBanner;
 
     [Header("选牌阶段横幅")]
     [SerializeField] private GameObject _drawPanelPhaseBanner;
@@ -243,6 +244,7 @@ public class GameController : MonoBehaviour
     private bool _playRequestPending;
     private bool _turnStartAnimating;
     private bool _pendingPlayCardRequest;
+    private bool _pendingEndTurnRequest;
     private bool _lastResolveAttackerIsMe;
     private bool _opponentCardPlayed;
     private int _pendingPlayHandIndex = -1;
@@ -1371,12 +1373,15 @@ public class GameController : MonoBehaviour
         RefreshTurnIndicator();
         AudioManager.PlayTurnStart();
 
+        bool isMyTurn = turnPlayerId == _myPlayerId;
+        var banner = isMyTurn ? _turnStartBanner : _turnChangeBanner;
+
         try
         {
-            if (_turnStartBanner != null)
+            if (banner != null)
             {
                 if (_showTurnBannerCoroutine != null) StopCoroutine(_showTurnBannerCoroutine);
-                _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(_turnStartBanner));
+                _showTurnBannerCoroutine = StartCoroutine(ShowTurnBanner(banner));
                 yield return _showTurnBannerCoroutine;
             }
         }
@@ -1458,6 +1463,11 @@ public class GameController : MonoBehaviour
             {
                 _pendingPlayCardRequest = false;
                 HandlePlayCardRequest();
+            }
+            else if (_pendingEndTurnRequest)
+            {
+                _pendingEndTurnRequest = false;
+                HandleEndTurnRequest();
             }
         }
     }
@@ -1694,6 +1704,11 @@ public class GameController : MonoBehaviour
         {
             _pendingPlayCardRequest = false;
             HandlePlayCardRequest();
+        }
+        else if (_pendingEndTurnRequest)
+        {
+            _pendingEndTurnRequest = false;
+            HandleEndTurnRequest();
         }
         else
         {
@@ -3437,8 +3452,13 @@ public class GameController : MonoBehaviour
         {
             _endTurnButton.interactable = false;
         }
+        _playRequestPending = true;
+        DraggableCard.DropAllowed = false;
+        RefreshHandCardDragStates();
         if (_turnEndBanner != null)
             StartCoroutine(ShowTurnBannerAndSendEndTurn());
+        else
+            _client?.EndTurn();
     }
 
     private IEnumerator ShowTurnBannerAndSendEndTurn()
@@ -6465,18 +6485,23 @@ public class GameController : MonoBehaviour
     }
 
     private void HandleEndTurnRequest()
-    {
-        if (_endTurnButton != null)
         {
-            _endTurnButton.interactable = true;
-
-            var text = _endTurnButton.GetComponentInChildren<TMP_Text>();
-            if (text != null)
-                text.color = Color.white;
+            if (_turnStartAnimating)
+            {
+                _pendingEndTurnRequest = true;
+                return;
+            }
+            _playRequestPending = false;
+            if (_endTurnButton != null)
+            {
+                _endTurnButton.interactable = true;
+                var text = _endTurnButton.GetComponentInChildren<TMP_Text>();
+                if (text != null)
+                    text.color = Color.white;
+            }
+            DraggableCard.DropAllowed = false;
+            RefreshHandCardDragStates();
         }
-        DraggableCard.DropAllowed = false;
-        RefreshHandCardDragStates();
-    }
 
     private void HandlePlayCardRequest()
     {

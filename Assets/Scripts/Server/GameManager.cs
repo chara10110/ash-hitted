@@ -1044,35 +1044,14 @@ public class GameManager
 
     private IEnumerator PostEndTurnCoroutine(GameState state, int roomId)
     {
-        int newSituation = state.lastSituationChange;
-        state.lastSituationChange = -1;
-        Debug.Log($"[GameManager] PostEndTurnCoroutine: phase={state.phase}, newSituation={newSituation}, currentTurn={state.currentTurnPlayerId}");
+        Debug.Log($"[GameManager] PostEndTurnCoroutine: phase={state.phase}, currentTurn={state.currentTurnPlayerId}");
 
         if (state.phase == GamePhase.Ended)
         {
-            if (newSituation >= 0) SendSituationChange(state, newSituation);
             SendGameEnd(state);
             yield break;
         }
 
-        if (newSituation >= 0)
-        {
-            Debug.Log($"[GameManager] PostEndTurnCoroutine: entering SituationDraw");
-            SendSituationChange(state, newSituation);
-            state.phase = GamePhase.SituationDraw;
-            GameLogic.ClearSituationDrawState(state);
-            SendSituationDrawToPlayer(state, state.playerA.playerId);
-            SendSituationDrawToPlayer(state, state.playerB.playerId);
-            yield return WaitUntilWithTimeout(() => GameLogic.BothSituationSelected(state), 30f, "situation-draw");
-
-            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
-                yield break;
-
-            GameLogic.ClearSituationDrawState(state);
-            state.phase = GamePhase.Playing;
-        }
-
-        Debug.Log($"[GameManager] PostEndTurnCoroutine: sending SendTurnStart for player={state.currentTurnPlayerId}");
         SendTurnStart(state, state.currentTurnPlayerId);
         if (state.pendingDivination)
         {
@@ -1155,9 +1134,35 @@ public class GameManager
 
         int newTurnPlayerId = state.currentTurnPlayerId;
 
+        int newSituation = state.lastSituationChange;
+        state.lastSituationChange = -1;
+        if (newSituation >= 0)
+        {
+            Debug.Log("[GameManager] EndTurnSequence: entering SituationDraw (between turns)");
+            SendSituationChange(state, newSituation);
+            state.phase = GamePhase.SituationDraw;
+            GameLogic.ClearSituationDrawState(state);
+            SendSituationDrawToPlayer(state, state.playerA.playerId);
+            SendSituationDrawToPlayer(state, state.playerB.playerId);
+            yield return WaitUntilWithTimeout(() => GameLogic.BothSituationSelected(state), 30f, "situation-draw");
+
+            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+            {
+                if (state.phase == GamePhase.Ended)
+                {
+                    SendStateUpdate(state);
+                    SendGameEnd(state);
+                }
+                yield break;
+            }
+
+            GameLogic.ClearSituationDrawState(state);
+            state.phase = GamePhase.Playing;
+        }
+
         SendTurnBanner(state, newTurnPlayerId);
         yield return WaitUntilWithTimeout(() => state.bannerCompleteFromPlayerA && state.bannerCompleteFromPlayerB, 15f, "turn-banner");
-        Debug.Log("[GameManager] EndTurnSequence: banner done, starting turn-start effects");
+        Debug.Log("[GameManager] EndTurnSequence: banner done");
 
         if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
         {
@@ -1169,6 +1174,7 @@ public class GameManager
             yield break;
         }
 
+        Debug.Log("[GameManager] EndTurnSequence: starting turn-start effects");
         int stepIndex = 0;
         foreach (var step in GameLogic.ExecuteTurnStartSequence(state, newTurnPlayerId))
         {
@@ -1364,7 +1370,7 @@ public class GameManager
         int maxSelect = 5 < availableSlots ? 5 : availableSlots;
         int requiredCount = rawRequired < maxSelect ? rawRequired : maxSelect;
 
-        if (drawnCards.Count < 5 || (player != null && GameLogic.GetAvailableHandSlots(player) == 0))
+        if (drawnCards.Count < 5 && availableSlots > 0)
         {
             var allIndices = new List<int>();
             for (int i = 0; i < drawnCards.Count; i++) allIndices.Add(i);
@@ -2793,6 +2799,32 @@ public class GameManager
         GameLogic.SwitchTurnBasic(state, playerId);
 
         int newTurnPlayerId = state.currentTurnPlayerId;
+
+        int newSituation = state.lastSituationChange;
+        state.lastSituationChange = -1;
+        if (newSituation >= 0)
+        {
+            Debug.Log("[GameManager] AIEndTurnSequence: entering SituationDraw (between turns)");
+            SendSituationChange(state, newSituation);
+            state.phase = GamePhase.SituationDraw;
+            GameLogic.ClearSituationDrawState(state);
+            SendSituationDrawToPlayer(state, state.playerA.playerId);
+            SendSituationDrawToPlayer(state, state.playerB.playerId);
+            yield return WaitUntilWithTimeout(() => GameLogic.BothSituationSelected(state), 30f, "ai-situation-draw");
+
+            if (!TryGetGame(roomId, out state) || state.phase == GamePhase.Ended)
+            {
+                if (state.phase == GamePhase.Ended)
+                {
+                    SendStateUpdate(state);
+                    SendGameEnd(state);
+                }
+                yield break;
+            }
+
+            GameLogic.ClearSituationDrawState(state);
+            state.phase = GamePhase.Playing;
+        }
 
         SendTurnBanner(state, newTurnPlayerId);
         yield return WaitUntilWithTimeout(() => state.bannerCompleteFromPlayerA && state.bannerCompleteFromPlayerB, 15f, "ai-turn-banner");

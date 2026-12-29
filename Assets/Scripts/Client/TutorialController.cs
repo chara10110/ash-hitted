@@ -34,7 +34,8 @@ public class TutorialController : MonoBehaviour
     private bool _blockEndTurn;
     private bool _blockConfirm;
     private bool _stepResolved;
-    private bool _animComplete;
+    private int _animCompleteCount;
+    private int _animCompleteTarget;
     private bool _gameStarted;
     private bool _pendingAutoClose;
 
@@ -55,7 +56,8 @@ public class TutorialController : MonoBehaviour
         _blockConfirm = false;
         _gameStarted = false;
         _pendingAutoClose = false;
-        _animComplete = false;
+        _animCompleteCount = 0;
+        _animCompleteTarget = 0;
     }
 
     private void OnDestroy()
@@ -88,7 +90,8 @@ public class TutorialController : MonoBehaviour
         _blockConfirm = false;
         _gameStarted = false;
         _pendingAutoClose = false;
-        _animComplete = false;
+        _animCompleteCount = 0;
+        _animCompleteTarget = 0;
 
         HideAllPanels();
 
@@ -148,10 +151,13 @@ public class TutorialController : MonoBehaviour
 
             yield return new WaitUntil(() => _stepResolved || !_isActive);
 
-            yield return new WaitUntil(() => _animComplete || !_isActive);
+            _animCompleteCount = 0;
+            _animCompleteTarget = 1;
+            yield return new WaitUntil(() => _animCompleteCount >= _animCompleteTarget || !_isActive);
 
             _stepResolved = false;
-            _animComplete = false;
+            _animCompleteCount = 0;
+            _animCompleteTarget = 0;
             UnsubscribeGameEvents();
             _blockEndTurn = false;
 
@@ -172,10 +178,13 @@ public class TutorialController : MonoBehaviour
 
             yield return new WaitUntil(() => _stepResolved || !_isActive);
 
-            yield return new WaitUntil(() => _animComplete || !_isActive);
+            _animCompleteCount = 0;
+            _animCompleteTarget = 2;
+            yield return new WaitUntil(() => _animCompleteCount >= _animCompleteTarget || !_isActive);
 
             _stepResolved = false;
-            _animComplete = false;
+            _animCompleteCount = 0;
+            _animCompleteTarget = 0;
             UnsubscribeGameEvents();
             _blockConfirm = false;
 
@@ -238,7 +247,7 @@ public class TutorialController : MonoBehaviour
     private void HandleResolveAnimComplete()
     {
         if (!_isActive) return;
-        _animComplete = true;
+        _animCompleteCount++;
     }
 
     private IEnumerator ShowPanelsSequentially(GameObject[] panels)

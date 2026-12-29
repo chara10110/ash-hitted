@@ -1269,7 +1269,7 @@ public static class GameLogic
         state.pendingPlayedByPlayerId = playerId;
         state.pendingHandIndex = handIndex;
         var pendingEffectiveKw = GetEffectiveKeywords(card, player);
-        state.pendingCardIsCancelPlay = player.playCount <= 0 && pendingEffectiveKw.HasFlag(CardKeyword.Cancel);
+        state.pendingCardIsCancelPlay = pendingEffectiveKw.HasFlag(CardKeyword.Cancel) && CancelSystem.EvaluateCancelCondition(state, player, card);
         state.pendingCardWasRevealed = player.revealedCardIds != null && player.revealedCardIds.Contains(handIndex);
         state.phase = GamePhase.WaitingConfirm;
         state.GetOpponent(playerId).confirmedCurrentPlay = false;

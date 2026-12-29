@@ -329,6 +329,16 @@ public partial class Server : MainThreadDispatcher
     {
         if (!connection.IsLoggedIn) return;
         _accountManager.MarkTutorialComplete(connection.AccountName);
+
+        if (connection.HasRoomId)
+        {
+            int roomId = connection.RoomId;
+            if (_gameManager.IsTutorialGame(roomId))
+            {
+                _gameManager.RemoveGameByRoom(roomId);
+            }
+            connection.ClearRoomId();
+        }
     }
 
     private void HandleReady(ClientConnection connection, bool ready)
