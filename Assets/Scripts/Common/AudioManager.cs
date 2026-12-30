@@ -35,6 +35,14 @@ public class AudioManager : MonoBehaviour
 
     public static float SwitchDelay => Instance != null ? Instance._switchDelay : 0f;
 
+    /// <summary>新曲目开始播放时触发，参数为正在播放的 AudioClip。</summary>
+    public static event System.Action<AudioClip> TrackChanged;
+
+    private AudioClip _currentClip;
+
+    /// <summary>当前曲目（最近一次开始播放的 AudioClip）。</summary>
+    public AudioClip CurrentClip => _currentClip;
+
     public AudioClip DrawCardSound => _drawCardSound;
     public AudioClip PlayCardSound => _playCardSound;
     public AudioClip StanceCardSound => _stanceCardSound;
@@ -176,6 +184,7 @@ public class AudioManager : MonoBehaviour
         newSource.clip = newClip;
         newSource.volume = 0f;
         newSource.Play();
+        NotifyTrackChanged(newClip);
 
         float elapsed = 0f;
         while (elapsed < _crossfadeDuration)
@@ -194,6 +203,13 @@ public class AudioManager : MonoBehaviour
         oldSource.clip = null;
         newSource.volume = finalVol;
         _usingSourceA = !_usingSourceA;
+    }
+
+    private void NotifyTrackChanged(AudioClip clip)
+    {
+        if (clip == null) return;
+        _currentClip = clip;
+        TrackChanged?.Invoke(clip);
     }
 
     public static void PlayLoginMusic(float delay = 0f)
@@ -430,6 +446,7 @@ public class AudioManager : MonoBehaviour
         inst._themeSource.Stop();
         inst._themeSource.volume = 0f;
         inst._themeSource.clip = null;
+        inst._currentClip = null;
     }
 
     public static void FadeMusicIn(float duration)
@@ -486,6 +503,7 @@ public class AudioManager : MonoBehaviour
         _themeSource.clip = clip;
         _themeSource.volume = 0f;
         _themeSource.Play();
+        NotifyTrackChanged(clip);
 
         elapsed = 0f;
         while (elapsed < fadeDuration)
@@ -520,5 +538,7 @@ public class AudioManager : MonoBehaviour
             yield return null;
         }
         activeSource.volume = _bgmEnabled ? _musicVolume : 0f;
+        if (activeSource.clip != null)
+            NotifyTrackChanged(activeSource.clip);
     }
 }

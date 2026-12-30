@@ -40,7 +40,7 @@ public class TransitionOverlay : MonoBehaviour
         foreach (var c in canvases)
         {
             c.gameObject.SetActive(true);
-            c.sortingOrder = 999;
+            c.sortingOrder = 2;
             UIHelper.EnsureCanvasScaler(c);
             UIHelper.EnsureGraphicRaycaster(c);
             if (c.isRootCanvas)

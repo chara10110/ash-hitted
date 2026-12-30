@@ -363,6 +363,18 @@ public class StartPageController : MonoBehaviour
 
     public void OpenCodex()
     {
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(onComplete: null, setupAction: DoOpenCodex);
+        }
+        else
+        {
+            DoOpenCodex();
+        }
+    }
+
+    private void DoOpenCodex()
+    {
         if (_codexPage != null)
         {
             _codexPage.SetActive(true);

@@ -41,6 +41,7 @@ public class CardCodexController : MonoBehaviour
 
     [Header("通用")]
     [SerializeField] private Button _closeButton;
+    [SerializeField] private TransitionOverlay _transitionOverlay;
 
     private CardType? _currentFilter = null;
     private string _currentSearch = "";
@@ -383,6 +384,18 @@ public class CardCodexController : MonoBehaviour
     // --- Close ---
 
     private void OnCloseClicked()
+    {
+        if (_transitionOverlay != null)
+        {
+            _transitionOverlay.ShowTransition(onComplete: null, setupAction: DoClose);
+        }
+        else
+        {
+            DoClose();
+        }
+    }
+
+    private void DoClose()
     {
         var canvas = GetComponentInParent<Canvas>();
         if (canvas != null)

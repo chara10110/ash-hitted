@@ -1171,6 +1171,7 @@ MonoBehaviour:
   _detailEffectsText: {fileID: 0}
   _detailCloseButton: {fileID: 7264329657115664081}
   _closeButton: {fileID: 3573851623438855925}
+  _transitionOverlay: {fileID: 0}
 --- !u!222 &8309385810149341756
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -3195,7 +3196,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: -172.32187}
   m_SizeDelta: {x: -211.49956, y: 0}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!114 &5296134614450457635
