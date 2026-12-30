@@ -594,7 +594,7 @@ public class GameManager
             opponentPlayerName = aiPlayerName,
             myCharacterId = humanPlayer.characterId,
             opponentCharacterId = aiPlayer.characterId,
-            initialHp = humanPlayer.maxHp,
+            initialHp = humanPlayer.hp,
             firstPlayerId = firstPlayerId
         };
 

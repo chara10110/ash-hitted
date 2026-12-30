@@ -54,6 +54,12 @@ public static class NetworkSmoke
             var iron = Get<IronPageController>();
             Check(Label(iron, "_cardToPassButton") == "选择被动" && Label(iron, "_passToCardButton") == "返回选牌", "configuration navigation");
             var game = Get<GameController>();
+            var menu = Get<MainPageController>();
+            var tutorial = Get<TutorialController>();
+            Check(Ref(menu, "_tutorialController") == tutorial && Ref(tutorial, "_gameController") == game &&
+                Ref(tutorial, "_mainPage") == menu.gameObject, "tutorial navigation");
+            foreach (string key in new[] { "_step1PlayPanel", "_step1DonePanel", "_step2ResponsePanel", "_step2DonePanel" })
+                Check(((GameObject)Ref(tutorial, key)).GetComponentInChildren<Button>(true) != null, key);
             Check(Ref(game, "_exitConfirmPrefab") && Ref(game, "_opConnectionText") && Ref(game, "_myConnectionText"),
                 "exit and reconnect controls");
         }
@@ -192,6 +198,31 @@ public static class NetworkSmoke
             Wait(() => host.IsConnected, "connect to restarted server");
             host.Login("host123", "test123");
             Wait(() => host.IsLoggedIn, "login after server restart");
+            TutorialReadyDTO ready = null;
+            host.OnTutorialReady += dto => ready = dto;
+            host.SendTutorialStart(1);
+            Wait(() => ready?.step == 1, "tutorial start");
+            var session = accounts.GetConnection("host123");
+            var games = (GameManager)Field(server, "_gameManager").GetValue(server);
+            int firstRoom = session.RoomId;
+            var firstLesson = games.GetGameState(firstRoom);
+            Check(ready.initialHp == firstLesson.GetPlayer(host.PlayerId).hp &&
+                firstLesson.GetPlayer(host.PlayerId).handCardIds.SequenceEqual(new[] { 1 }) &&
+                firstLesson.firstPlayerId == host.PlayerId, "tutorial opening hand");
+            host.SendTutorialStart(2);
+            Wait(() => ready?.step == 2, "tutorial response");
+            var second = games.GetGameState(session.RoomId);
+            Check(!games.HasGame(firstRoom) && second.GetPlayer(host.PlayerId).handCardIds.SequenceEqual(new[] { 79 }) &&
+                second.GetOpponent(host.PlayerId).handCardIds.SequenceEqual(new[] { 31 }) &&
+                second.firstPlayerId != host.PlayerId, "tutorial replacement and response hand");
+            host.LeaveRoom();
+            Wait(() => !session.HasRoomId, "tutorial exit");
+            Check(!accounts.GetAccount("host123").hasCompletedTutorial, "cancel does not mark completed");
+            ready = null;
+            host.SendTutorialStart(1);
+            Wait(() => ready?.step == 1, "tutorial retry");
+            host.SendTutorialComplete();
+            Wait(() => !session.HasRoomId && accounts.GetAccount("host123").hasCompletedTutorial, "tutorial completion");
             host.CreateRoom("新房间");
             Wait(() => accounts.GetConnection("host123").HasRoomId, "new room after restart");
         }

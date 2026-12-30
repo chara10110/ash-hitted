@@ -43,8 +43,15 @@ public class TutorialController : MonoBehaviour
 
     public event Action OnTutorialComplete;
 
-    private void OnEnable()
+    private Button _panelButton;
+    private UnityEngine.Events.UnityAction _panelAction;
+
+    private void UnbindPanel()
     {
+        if (_panelButton != null && _panelAction != null)
+            _panelButton.onClick.RemoveListener(_panelAction);
+        _panelButton = null;
+        _panelAction = null;
     }
 
     private void OnDisable()
@@ -89,6 +96,14 @@ public class TutorialController : MonoBehaviour
             return;
         }
 
+        CleanupSubscriptions();
+        StopFlow();
+        foreach (var canvas in GetComponentsInChildren<Canvas>(true))
+        {
+            UIHelper.EnsureCanvasScaler(canvas);
+            UIHelper.EnsureGraphicRaycaster(canvas);
+            UIHelper.EnsureRenderTextureAdapter(canvas);
+        }
         _client = client;
         _isActive = true;
         _currentStep = 1;
@@ -102,12 +117,20 @@ public class TutorialController : MonoBehaviour
         HideAllPanels();
 
         _client.OnTutorialReady += HandleTutorialReady;
+        _client.OnDisconnected += HandleDisconnect;
+    }
+
+    private void HandleDisconnect()
+    {
+        HideAllPanels();
+        gameObject.SetActive(false);
     }
 
     private void CleanupSubscriptions()
     {
         if (_client != null)
         {
+            _client.OnDisconnected -= HandleDisconnect;
             _client.OnTutorialReady -= HandleTutorialReady;
             _client.OnGameStart -= HandleGameStart;
             _client.OnPlayCardSent -= HandlePlayCardSent;
@@ -119,6 +142,7 @@ public class TutorialController : MonoBehaviour
 
     private void StopFlow()
     {
+        UnbindPanel();
         if (_flowCoroutine != null)
         {
             StopCoroutine(_flowCoroutine);
@@ -128,9 +152,7 @@ public class TutorialController : MonoBehaviour
 
     private void HandleTutorialReady(TutorialReadyDTO info)
     {
-        if (!_isActive) return;
-
-        _currentStep = info.step;
+        if (!_isActive || info == null || info.step != _currentStep) return;
 
         StopFlow();
         _flowCoroutine = StartCoroutine(TutorialFlowRoutine(info));
@@ -172,6 +194,7 @@ public class TutorialController : MonoBehaviour
 
             yield return FadeOutAndReset();
 
+            _currentStep = 2;
             _client.SendTutorialStart(2);
         }
         else if (_currentStep == 2)
@@ -239,9 +262,9 @@ public class TutorialController : MonoBehaviour
         if (!_isActive) return;
         if (_currentStep != 1) return;
 
-        _pendingAutoClose = true;
-        if (_step1PlayPanel != null && _step1PlayPanel.activeSelf)
-            _step1PlayPanel.SetActive(false);
+        // A play after dismissing the hint must not dismiss the next panel.
+        if (_step1PlayPanel != null && _step1PlayPanel.activeInHierarchy)
+            _pendingAutoClose = true;
     }
 
     private void HandleGameStart(ClientGameState state)
@@ -284,30 +307,20 @@ public class TutorialController : MonoBehaviour
         if (panel == null) yield break;
 
         panel.SetActive(true);
-
-        var cg = panel.GetComponent<CanvasGroup>();
-        if (cg == null) cg = panel.AddComponent<CanvasGroup>();
-        cg.alpha = 0f;
-        yield return UIAnimationHelper.FadeIn(cg, 0.3f);
-
+        var cg = UIHelper.GetOrAddCanvasGroup(panel);
         bool confirmed = false;
-        var btn = FindConfirmButton(panel);
-        if (btn != null)
+        _panelButton = FindConfirmButton(panel);
+        if (_panelButton != null)
         {
-            UnityEngine.Events.UnityAction onClick = null;
-            onClick = () =>
-            {
-                confirmed = true;
-                btn.onClick.RemoveListener(onClick);
-            };
-            btn.onClick.AddListener(onClick);
+            _panelButton.transform.SetAsLastSibling();
+            _panelAction = () => confirmed = true;
+            _panelButton.onClick.AddListener(_panelAction);
         }
-        else
-        {
-            confirmed = true;
-        }
+        else confirmed = true;
 
+        yield return UIAnimationHelper.FadeIn(cg, 0.3f);
         yield return new WaitUntil(() => confirmed || _pendingAutoClose || !_isActive);
+        UnbindPanel();
         _pendingAutoClose = false;
 
         if (panel != null && panel.activeSelf && cg != null)
@@ -375,11 +388,9 @@ public class TutorialController : MonoBehaviour
         if (_mainPage != null)
         {
             _mainPage.SetActive(true);
-            var mainCg = _mainPage.GetComponent<CanvasGroup>();
-            if (mainCg == null) mainCg = _mainPage.AddComponent<CanvasGroup>();
-            mainCg.alpha = 0f;
-            StartCoroutine(UIAnimationHelper.FadePageIn(_mainPage));
+            UIHelper.GetOrAddCanvasGroup(_mainPage).alpha = 1f;
         }
+        gameObject.SetActive(false);
     }
 
     private void HideAllPanels()

@@ -397,11 +397,12 @@ public class MainPageController : MonoBehaviour
 
     private void OnTutorialClick()
     {
-        DismissTutorialPrompt();
-        if (_client == null) return;
+        if (_client == null || !_client.IsLoggedIn || _tutorialController == null || FindGameController() == null) return;
+        // Deactivating the menu stops its fade coroutine before it can hide the prompt.
+        if (_tutorialPromptPanel != null) _tutorialPromptPanel.SetActive(false);
         TransitionToGamePage();
-        if (_tutorialController != null)
-            _tutorialController.BeginTutorial(_client);
+        _tutorialController.gameObject.SetActive(true);
+        _tutorialController.BeginTutorial(_client);
         _client.SendTutorialStart(1);
     }
 

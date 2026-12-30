@@ -41,9 +41,8 @@ public class TutorialAI : AIPlayer
             case NetworkMessage.TYPE_GAME_RESPONSE_ACK:
                 HandleResponseAck(msg);
                 break;
+            // The turn announcement is followed by an explicit action request.
             case NetworkMessage.TYPE_GAME_TURN_START:
-                HandleTurnStart(msg);
-                break;
             case NetworkMessage.TYPE_GAME_INITIAL_DRAW:
             case NetworkMessage.TYPE_GAME_SITUATION_DRAW:
             case NetworkMessage.TYPE_GAME_CHOICE_REQUEST:
@@ -57,29 +56,6 @@ public class TutorialAI : AIPlayer
                 base.HandleMessage(msg);
                 break;
         }
-    }
-
-    private void HandleTurnStart(NetworkMessage msg)
-    {
-        if (!TryGetGame(out GameState state)) return;
-        if (state.currentTurnPlayerId != PlayerId) return;
-        if (_currentStep == 2 && _step2Done) return;
-
-        Server.StartCoroutine(DelayedAction(() =>
-        {
-            if (_currentStep == 1)
-            {
-                GameManager.AIEndTurn(state, RoomId, PlayerId);
-            }
-            else if (_currentStep == 2 && !_step2Played)
-            {
-                PlayLuMang(state);
-            }
-            else
-            {
-                GameManager.AIEndTurn(state, RoomId, PlayerId);
-            }
-        }));
     }
 
     private void HandlePlayCardRequest(NetworkMessage msg)

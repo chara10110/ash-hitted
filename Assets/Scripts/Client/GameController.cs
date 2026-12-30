@@ -329,7 +329,6 @@ public class GameController : MonoBehaviour
         _rootCanvas = GetComponentInParent<Canvas>();
         BindButtons();
         SetupRevealedCardsButton();
-        RegisterStaticDelegates();
 
         if (_resolvePanel != null)
         {
@@ -2313,7 +2312,9 @@ public class GameController : MonoBehaviour
             ClearClickPlay();
             if (!DraggableCard.DropAllowed || drag == null || drag.HandIndex != index ||
                 !CardCanBeDragged(index) || _currentState.GetMe(_myPlayerId).handCardIds[index] != cardId) return;
-            drag.transform.SetParent(_rootCanvas.transform, true);
+            var canvas = _handCardContainer.GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+            drag.transform.SetParent(canvas.rootCanvas.transform, true);
             OnCardDroppedToCenter(index, drag);
         });
     }
