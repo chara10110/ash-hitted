@@ -66,7 +66,7 @@ public class IronPageController : MonoBehaviour
     [SerializeField] private MainPageController _mainPageController;
 
     private static readonly Color SelectedTint = new Color(1f, 0.85f, 0.3f, 1f);
-    private static readonly Color UnselectedColor = new Color(0.55f, 0.55f, 0.6f, 1f);
+    private static readonly Color DimmedColor = new Color(0.55f, 0.55f, 0.6f, 1f);
     private static readonly Vector2 CardEntrySize = new Vector2(120, 160);
     private static readonly Vector2 CandidateCardSize = new Vector2(210, 280);
 
@@ -85,6 +85,11 @@ public class IronPageController : MonoBehaviour
     private HashSet<int> _animatingCards = new HashSet<int>();
     private Coroutine _slideCoroutine;
     private bool _showingCardPanel;
+
+    private GameObject _hintPanel;
+    private IronConfigSaveData _pendingSave;
+    private Coroutine _previewRoutine;
+    private GameObject _previewSource;
 
     private void OnEnable()
     {
@@ -114,15 +119,14 @@ public class IronPageController : MonoBehaviour
         ShowSlotPanel();
 
         BindButtons();
-        HoverableCard.OnPreviewShow += OnCardPreviewShow;
-        HoverableCard.OnPreviewHide += OnCardPreviewHide;
         LoadConfigsFromClient();
     }
 
     private void OnDisable()
     {
-        HoverableCard.OnPreviewShow -= OnCardPreviewShow;
-        HoverableCard.OnPreviewHide -= OnCardPreviewHide;
+        EndSave();
+        CancelInvoke(nameof(ClearHint));
+        ClearHint();
         StopSlideCoroutine();
         HideCardPreview();
         StopAllCoroutines();
@@ -452,6 +456,18 @@ public class IronPageController : MonoBehaviour
         _cardEntries.Clear();
 
         EnsureLayoutGroup(_cardPoolContent, layoutSpacing: 16f);
+        var scroll = _cardPoolContent.GetComponentInParent<ScrollRect>(true);
+        if (scroll != null)
+        {
+            scroll.scrollSensitivity = 120f;
+            scroll.StopMovement();
+            scroll.horizontalNormalizedPosition = 0f;
+            // Keep the gaps between cards draggable too.
+            if (!scroll.content.TryGetComponent<Graphic>(out _))
+                scroll.content.gameObject.AddComponent<Image>().color = Color.clear;
+            if (!scroll.content.TryGetComponent<CardPoolInput>(out _))
+                scroll.content.gameObject.AddComponent<CardPoolInput>();
+        }
 
         for (int i = 0; i < def.cardPoolCardIds.Count; i++)
         {
@@ -467,7 +483,7 @@ public class IronPageController : MonoBehaviour
             {
                 cardImage.sprite = sprite;
                 cardImage.preserveAspect = true;
-                cardImage.color = UnselectedColor;
+                cardImage.color = Color.white;
             }
 
             var rt = go.GetComponent<RectTransform>();
@@ -484,11 +500,10 @@ public class IronPageController : MonoBehaviour
 
             var btn = go.GetComponent<Button>();
             int capturedIndex = i;
-            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex, card.cardName));
+            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex));
 
-            var hover = go.GetComponent<HoverableCard>();
-            if (hover == null) hover = go.AddComponent<HoverableCard>();
-            hover.previewOnly = true;
+            BindPreview(go);
+            AddSelectionBorder(go.transform);
 
             _cardEntries.Add(go);
         }
@@ -497,9 +512,10 @@ public class IronPageController : MonoBehaviour
         UpdateSelectedCardsText();
     }
 
-    private void ToggleCardSelection(int index, string cardName)
+    private void ToggleCardSelection(int index)
     {
         if (_animatingCards.Contains(index)) return;
+        HideCardPreview();
 
         if (_selectedCardIndices.Contains(index))
         {
@@ -507,9 +523,15 @@ public class IronPageController : MonoBehaviour
         }
         else
         {
-            if (_selectedCardIndices.Count >= 3) return;
+            if (_selectedCardIndices.Count >= 3)
+            {
+                ShowHint("已选满 3 张，请先点击已选牌取消");
+                return;
+            }
             SelectCard(index);
         }
+        RefreshCardVisuals();
+        UpdateSelectedCardsText();
     }
 
     private void SelectCard(int index)
@@ -529,12 +551,7 @@ public class IronPageController : MonoBehaviour
         Vector3 worldStart = poolRt.position;
         selectedRt.position = worldStart;
 
-        RebuildSelectedCardPositions(index, _cardMoveDuration, () =>
-        {
-            _animatingCards.Remove(index);
-            RefreshCardVisuals();
-            UpdateSelectedCardsText();
-        });
+        RebuildSelectedCardPositions(index, _cardMoveDuration, () => _animatingCards.Remove(index));
     }
 
     private void DeselectCard(int index)
@@ -557,9 +574,8 @@ public class IronPageController : MonoBehaviour
         {
             _animatingCards.Remove(index);
             _selectedCardObjects.Remove(index);
+            if (_previewSource == selectedGo) HideCardPreview();
             Destroy(selectedGo);
-            RefreshCardVisuals();
-            UpdateSelectedCardsText();
             RebuildSelectedCardPositions(-1, _cardMoveDuration * 0.5f, null);
         }));
     }
@@ -586,9 +602,10 @@ public class IronPageController : MonoBehaviour
         var btn = selectedGo.GetComponent<Button>();
         if (btn != null)
         {
-            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex, ""));
+            btn.onClick.AddListener(() => ToggleCardSelection(capturedIndex));
         }
 
+        BindPreview(selectedGo);
         return selectedGo;
     }
 
@@ -649,11 +666,11 @@ public class IronPageController : MonoBehaviour
             bool selected = _selectedCardIndices.Contains(i);
 
             if (img != null)
-                img.color = selected ? Color.white : UnselectedColor;
+                img.color = selected || _selectedCardIndices.Count >= 3 ? DimmedColor : Color.white;
 
             var border = entry.transform.Find("SelectionBorder");
             if (border != null)
-                border.gameObject.SetActive(false);
+                border.gameObject.SetActive(selected);
         }
     }
 
@@ -675,7 +692,31 @@ public class IronPageController : MonoBehaviour
         _selectedCardsText.text = $"已选 {names.Count}/3: {string.Join(", ", names)}";
     }
 
-    private void OnCardPreviewShow(Sprite sprite, int cardId)
+    // EventSystem raycasts respect the viewport mask and panels covering the cards.
+    private void BindPreview(GameObject entry)
+    {
+        var hover = entry.AddComponent<HoverTrigger>();
+        hover.OnHoverEnter += () =>
+        {
+            HideCardPreview();
+            _previewSource = entry;
+            _previewRoutine = StartCoroutine(ShowPreviewAfterDelay(entry));
+        };
+        hover.OnHoverExit += () =>
+        {
+            if (_previewSource == entry) HideCardPreview();
+        };
+    }
+
+    private IEnumerator ShowPreviewAfterDelay(GameObject entry)
+    {
+        yield return new WaitForSecondsRealtime(0.5f);
+        _previewRoutine = null;
+        if (entry == null || !entry.activeInHierarchy || Input.GetMouseButton(0)) yield break;
+        ShowCardPreview(entry.GetComponent<Image>().sprite);
+    }
+
+    private void ShowCardPreview(Sprite sprite)
     {
         if (_cardPreviewImage == null || sprite == null) return;
 
@@ -684,6 +725,7 @@ public class IronPageController : MonoBehaviour
             _cardPreviewImage.transform.SetParent(rootCanvas.transform, false);
 
         _cardPreviewImage.transform.SetAsLastSibling();
+        _cardPreviewImage.raycastTarget = false;
         _cardPreviewImage.sprite = sprite;
         _cardPreviewImage.preserveAspect = true;
         _cardPreviewImage.color = Color.white;
@@ -698,13 +740,11 @@ public class IronPageController : MonoBehaviour
         _cardPreviewImage.gameObject.SetActive(true);
     }
 
-    private void OnCardPreviewHide()
-    {
-        HideCardPreview();
-    }
-
     private void HideCardPreview()
     {
+        if (_previewRoutine != null) StopCoroutine(_previewRoutine);
+        _previewRoutine = null;
+        _previewSource = null;
         if (_cardPreviewImage != null)
             _cardPreviewImage.gameObject.SetActive(false);
     }
@@ -767,6 +807,30 @@ public class IronPageController : MonoBehaviour
         }
     }
 
+    private static void AddSelectionBorder(Transform parent)
+    {
+        var frame = new GameObject("SelectionBorder", typeof(RectTransform)).GetComponent<RectTransform>();
+        frame.SetParent(parent, false);
+        frame.anchorMin = Vector2.zero;
+        frame.anchorMax = Vector2.one;
+        frame.offsetMin = frame.offsetMax = Vector2.zero;
+        for (int i = 0; i < 4; i++)
+        {
+            var edge = new GameObject("Edge", typeof(Image)).GetComponent<Image>();
+            edge.raycastTarget = false;
+            edge.color = SelectedTint;
+            var rt = edge.rectTransform;
+            rt.SetParent(frame, false);
+            bool horizontal = i < 2;
+            float side = i % 2;
+            rt.anchorMin = horizontal ? new Vector2(0, side) : new Vector2(side, 0);
+            rt.anchorMax = horizontal ? new Vector2(1, side) : new Vector2(side, 1);
+            rt.pivot = rt.anchorMin;
+            rt.sizeDelta = horizontal ? new Vector2(0, 4) : new Vector2(4, 0);
+            rt.anchoredPosition = Vector2.zero;
+        }
+    }
+
     private void SelectPassive(int slotIdx, int optionIdx, GameObject slotGo)
     {
         if (slotIdx >= _selectedPassiveIndices.Count) return;
@@ -779,7 +843,10 @@ public class IronPageController : MonoBehaviour
             if (optContainer == null) continue;
             var highlight = optContainer.Find("hl");
             if (highlight != null)
+            {
+                if (highlight.Find("SelectionBorder") == null) AddSelectionBorder(highlight);
                 highlight.gameObject.SetActive(i == optionIdx);
+            }
         }
     }
 
@@ -814,43 +881,45 @@ public class IronPageController : MonoBehaviour
         var def = CharacterLibrary.GetCharacter(_currentConfig.characterId);
         if (def == null) return;
 
-        _currentConfig.selectedCardIds.Clear();
+        if (_pendingSave != null) return;
+        var config = new IronConfig
+        {
+            characterId = def.characterId,
+            selectedCardIds = new List<int>(),
+            selectedPassiveIndices = new List<int>(_selectedPassiveIndices)
+        };
         foreach (int idx in _selectedCardIndices)
         {
             if (idx >= 0 && idx < def.cardPoolCardIds.Count)
-                _currentConfig.selectedCardIds.Add(def.cardPoolCardIds[idx]);
+                config.selectedCardIds.Add(def.cardPoolCardIds[idx]);
         }
 
-        if (_currentConfig.selectedCardIds.Count != 3)
+        if (config.selectedCardIds.Count != 3)
         {
             ShowHint("请选择3张角色牌");
             return;
         }
-
-        if (_selectedPassiveIndices.Count == 3)
-            _currentConfig.selectedPassiveIndices = new List<int>(_selectedPassiveIndices);
-        else
-            _currentConfig.selectedPassiveIndices = new List<int> { 0, 0, 0 };
 
         if (_client != null && _client.IsConnected)
         {
             var saveData = new IronConfigSaveData
             {
                 slotIndex = _currentSlotIndex,
-                config = _currentConfig
+                config = config
             };
             var msg = new NetworkMessage
             {
                 type = NetworkMessage.TYPE_IRON_CONFIG,
                 data = JsonUtility.ToJson(saveData)
             };
+            _pendingSave = saveData;
+            _client.OnIronConfigsData += ConfirmSave;
+            Invoke(nameof(SaveTimeout), 6f);
+            ShowHint("正在保存配置…");
             _client.Send(JsonUtility.ToJson(msg));
             _client.SendConfigIndexSelect(_currentSlotIndex);
-
-            _allConfigs[_currentSlotIndex] = _currentConfig;
-            if (_client.IronConfigs != null && _client.IronConfigs.Count > _currentSlotIndex)
-                _client.IronConfigs[_currentSlotIndex] = _currentConfig;
-            ShowHint($"配置已保存到栏位 {_currentSlotIndex + 1} ✓");
+            // Legacy servers ACK rejected saves too. Read back the slot on the same connection.
+            _client.Send(JsonUtility.ToJson(new NetworkMessage { type = NetworkMessage.TYPE_IRON_CONFIG_LOAD }));
         }
         else
         {
@@ -858,27 +927,71 @@ public class IronPageController : MonoBehaviour
         }
     }
 
+    private void ConfirmSave(IronConfigsData data)
+    {
+        var pending = _pendingSave;
+        if (pending == null) return;
+        EndSave();
+        var slot = pending.slotIndex;
+        if (data?.configs == null || data.configs.Count <= slot ||
+            JsonUtility.ToJson(data.configs[slot]) != JsonUtility.ToJson(pending.config))
+        {
+            ShowHint("保存失败，请重试");
+            return;
+        }
+
+        _allConfigs[slot] = data.configs[slot];
+        if (_currentSlotIndex == slot && _currentCharacterId == pending.config.characterId)
+            _currentConfig = pending.config;
+        UpdateSlotLabels();
+        ShowHint($"配置保存成功（栏位 {slot + 1}）");
+    }
+
+    private void EndSave()
+    {
+        CancelInvoke(nameof(SaveTimeout));
+        if (_client != null) _client.OnIronConfigsData -= ConfirmSave;
+        _pendingSave = null;
+    }
+
+    private void SaveTimeout()
+    {
+        EndSave();
+        ShowHint("未收到保存确认，请重试");
+    }
+
     private void ShowHint(string text)
     {
-        var target = _hintText != null ? _hintText : _selectedCardsText;
-        if (target != null)
+        if (_hintText == null)
         {
-            target.text = text;
-            CancelInvoke(nameof(ClearHint));
-            Invoke(nameof(ClearHint), 3f);
+            var canvas = GetComponentInChildren<Canvas>();
+            var panel = new GameObject("ConfigHint", typeof(Image)).GetComponent<Image>();
+            panel.rectTransform.SetParent(canvas.transform, false);
+            panel.rectTransform.anchorMin = panel.rectTransform.anchorMax = new Vector2(0.5f, 0.88f);
+            panel.rectTransform.sizeDelta = new Vector2(600f, 64f);
+            panel.rectTransform.anchoredPosition = Vector2.zero;
+            panel.color = new Color(0.06f, 0.06f, 0.09f, 0.96f);
+            panel.raycastTarget = false;
+            _hintPanel = panel.gameObject;
+            _hintText = new GameObject("Message", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            _hintText.rectTransform.SetParent(panel.transform, false);
+            _hintText.rectTransform.sizeDelta = panel.rectTransform.sizeDelta;
+            if (_selectedCardsText != null) _hintText.font = _selectedCardsText.font;
+            _hintText.fontSize = 28f;
+            _hintText.alignment = TextAlignmentOptions.Center;
+            _hintText.raycastTarget = false;
         }
+        if (_hintPanel == null) _hintPanel = _hintText.gameObject;
+        _hintPanel.transform.SetAsLastSibling();
+        _hintPanel.SetActive(true);
+        _hintText.text = text;
+        CancelInvoke(nameof(ClearHint));
+        Invoke(nameof(ClearHint), 3f);
     }
 
     private void ClearHint()
     {
-        var target = _hintText != null ? _hintText : _selectedCardsText;
-        if (target != null)
-        {
-            if (_hintText != null)
-                _hintText.text = "";
-            else
-                UpdateSelectedCardsText();
-        }
+        if (_hintPanel != null) _hintPanel.SetActive(false);
     }
 
     public IronConfig GetActiveConfig()

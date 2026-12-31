@@ -688,7 +688,15 @@ public class Client : MainThreadDispatcher
             catch { }
         }
         var captured = data;
-        EnqueueAction(() => OnIronConfigsData?.Invoke(captured));
+        EnqueueAction(() =>
+        {
+            if (captured?.configs != null)
+            {
+                IronConfigs = captured.configs;
+                while (IronConfigs.Count < 4) IronConfigs.Add(null);
+            }
+            OnIronConfigsData?.Invoke(captured);
+        });
     }
 
     private void HandleReadyStatus(NetworkMessage message)
