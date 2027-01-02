@@ -66,9 +66,150 @@ public static class NetworkSmoke
         finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
     }
 
+    private static void CheckPassives()
+    {
+        const string guard = CharacterLibrary.CHARACTER_WIND_ALLEY_GUARD;
+        const string su = CharacterLibrary.CHARACTER_SU;
+        const string kz = CharacterLibrary.CHARACTER_KEZHI;
+        GameState Match(string id, int first, int second, int third)
+        {
+            var state = new GameState();
+            GameLogic.InitializeGame(state, 1, "A", 2, "B", new IronConfig
+            {
+                characterId = id,
+                selectedCardIds = CharacterLibrary.GetCharacter(id).cardPoolCardIds.Take(3).ToList(),
+                selectedPassiveIndices = new List<int> { first, second, third }
+            });
+            state.currentTurnPlayerId = 1;
+            state.phase = GamePhase.Playing;
+            return state;
+        }
+
+        int Shield(GamePlayerState p) => p.buffs.Sum(b => b.shieldStacks);
+        void Start(GameState state, int id) => GameLogic.ExecuteTurnStartSequence(state, id).ToList();
+
+        var g = Match(guard, 0, 0, 0);
+        Check(g.sharedDrawPileCardIds.Count(id => id == 1) == CardLibrary.GetCardById(1).deckCount + 5, "guard extra strikes");
+        g.sharedDrawPileCardIds = new List<int> { 1, 1, 1 };
+        GameLogic.StartTurn(g, 1);
+        g.sharedDrawPileCardIds.Add(130);
+        Start(g, 1);
+        Check(!g.playerA.handCardIds.Contains(130), "guard first search cannot retry");
+        g.currentSituation = 1;
+        Start(g, 1);
+        Check(g.playerA.playCount == 2, "guard mid action");
+
+        g = Match(guard, 1, 1, 0);
+        g.sharedDrawPileCardIds = new List<int> { 2, 2, 2, 130 };
+        GameLogic.StartTurn(g, 1);
+        Start(g, 1);
+        Check(g.playerA.handCardIds.Count(id => id == 1) == 1 && g.playerA.handCardIds.Contains(130), "guard first hand");
+        g.firstPlayerId = 1;
+        g.firstPlayerTurnsCompleted = 3;
+        GameLogic.CheckAndAdvanceSituation(g, 1);
+        Start(g, 1);
+        Check(g.playerA.handCardIds.Count(id => id == 1) == 2, "guard phase reset");
+        g.currentSituation = 2;
+        Start(g, 1);
+        Start(g, 1);
+        Check(Shield(g.playerA) == 5, "guard late shield once");
+
+        g = Match(guard, 2, 2, 1);
+        g.sharedDrawPileCardIds = new List<int> { 131, 2 };
+        GameLogic.StartTurn(g, 1);
+        Check(g.playerA.hp == 41 && GameLogic.RequestPlayCard(g, 1, 0, out _) != null &&
+            g.playerA.handCardIds.SequenceEqual(new[] { 2 }), "guard heal and own card draw");
+        g = Match(guard, 2, 2, 1);
+        g.sharedDrawPileCardIds = new List<int> { 147, 2 };
+        GameLogic.StartTurn(g, 1);
+        Check(GameLogic.RequestPlayCard(g, 1, 0, out _) != null && g.playerA.handCardIds.Count == 0, "guard foreign card");
+
+        int Damage(GameState state, int phase, bool attack)
+        {
+            state.currentSituation = phase;
+            var stats = new GameStats();
+            stats.SetPhysicalDamage(2);
+            typeof(GameLogic).GetMethod("ApplyPassiveDamageModifiers", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, new object[] { state, attack ? state.playerA : state.playerB,
+                    attack ? state.playerB : state.playerA, stats });
+            return stats.physicalDamage;
+        }
+        g = Match(guard, 2, 0, 2);
+        Check(Damage(g, 0, false) == 1 && Damage(g, 1, false) == 2 && Damage(g, 2, true) == 3, "guard phase damage");
+
+        g = Match(su, 0, 0, 0);
+        Check(GameLogic.DrawInitialCards(g, 1).Count == 8 &&
+            GameLogic.SelectInitialHand(g, 1, new List<int> { 0, 1, 2, 3, 4 }) &&
+            g.playerA.handCardIds.Count == 6 && g.playerA.handCardIds.Contains(143), "su guaranteed opening gift");
+        g.sharedDrawPileCardIds = new List<int> { 2, 2 };
+        int before = g.playerA.handCardIds.Count(id => id == 71);
+        GameLogic.StartTurn(g, 1);
+        Start(g, 1);
+        Check(g.playerA.handCardIds.Count(id => id == 71) == before + 1 &&
+            GameLogic.GetEffectiveKeywords(CardLibrary.GetCardById(71), g.playerA).HasFlag(CardKeyword.Instant), "su instant rewind once");
+
+        g = Match(su, 1, 1, 1);
+        g.sharedDrawPileCardIds.Clear();
+        g.playerA.discardPileCardIds.AddRange(new[] { 1, 2, 3 });
+        GameLogic.ApplyEndTurnCleanup(g, 1);
+        Check(g.playerA.discardPileCardIds.Count == 3 && CardLibrary.GetCardById(g.playerA.handCardIds.Single())
+            .keyword.HasFlag(CardKeyword.Response), "su response without deck and no early recovery");
+        g.currentSituation = 1;
+        foreach (var step in GameLogic.ExecuteEndTurnSequence(g, 1))
+            if (step.effectType == "passive_su_2b_choose") g.recoveryIndex = 1;
+        Check(g.playerA.handCardIds.Last() == 2 && g.playerA.discardPileCardIds.SequenceEqual(new[] { 1, 3 }), "su chosen mid recovery");
+        g.playerA.handCardIds.Add(3);
+        g.pendingCardId = 1;
+        g.pendingPlayedByPlayerId = 2;
+        GameLogic.ResolveRespondCard(g, 1, g.playerA.handCardIds.Count - 1);
+        Check(Shield(g.playerA) == 1, "su successful response shield");
+
+        Check(CardLibrary.GetDefaultCards().Where(c => c.HasTag("mentions_reveal")).Select(c => c.cardId)
+            .OrderBy(id => id).SequenceEqual(new[] { 144, 145 }), "su printed reveal wording");
+        g = Match(su, 2, 2, 2);
+        g.sharedDrawPileCardIds = new List<int> { 1, 1, 1, 1 };
+        g.playerB.handCardIds.AddRange(new[] { 1, 2 });
+        g.playerB.revealedCardIds.Add(0);
+        GameLogic.StartTurn(g, 1);
+        Start(g, 2);
+        Check(g.playerA.handCardIds.Count == 3 && g.playerA.handCardIds.Count(id => id == 144 || id == 145) == 2
+            && g.playerB.revealedCardIds.SequenceEqual(new[] { 0, 1 }), "su either turn grant and hidden target");
+        g.currentSituation = 1;
+        g.firstPlayerId = 1;
+        g.firstPlayerTurnsCompleted = 7;
+        GameLogic.CheckAndAdvanceSituation(g, 1);
+        GameLogic.DrawCardsToHand(g, g.playerB, 1);
+        Check(g.playerB.revealedCardIds.SequenceEqual(Enumerable.Range(0, g.playerB.handCardIds.Count)), "su late reveal includes new draws");
+
+        g = Match(kz, 0, 0, 0);
+        Check(g.playerA.handCardIds.Count == 2 && g.playerA.selectedCardIds.Contains(g.playerA.handCardIds[0])
+            && CardLibrary.GetCardById(g.playerA.handCardIds[1]).level == 3, "kezhi starting cards");
+        g.sharedDrawPileCardIds = new List<int> { 1, 149, 2, 147, 3 };
+        GameLogic.StartTurn(g, 1);
+        Check(g.playerA.handCardIds.Last() == 149 && g.sharedDrawPileCardIds.SequenceEqual(new[] { 147, 1, 2, 3 }), "kezhi top chosen cards");
+        g = Match(kz, 1, 1, 1);
+        g.currentSituation = 2;
+        g.sharedDrawPileCardIds = new List<int> { 1, 2, 3, 4 };
+        Check(GameLogic.ExecuteTurnStartSequence(g, 1).First(step => step.isDivination) != null && g.pendingDivinationX == 3, "kezhi late divination");
+        GameLogic.CompleteDivinationPassives(g, g.playerA);
+        Check(g.playerB.hp == 37 && Shield(g.playerA) == 1, "kezhi spell and shield");
+        g.playerB.hp = 1;
+        g.pendingDivinationX = 1;
+        GameLogic.CompleteDivinationPassives(g, g.playerA);
+        Check(g.phase == GamePhase.Ended, "kezhi lethal divination");
+        g = Match(kz, 2, 2, 2);
+        Check(Damage(g, 0, false) == 0, "kezhi physical reduction");
+        g.sharedDrawPileCardIds = new List<int> { 1, 2, 3 };
+        GameLogic.ExecuteEndTurnSequence(g, 1).ToList();
+        Check(g.pendingDivinationX == 2 && g.playerA.hp == 41, "kezhi end divination and heal");
+        GameLogic.ApplyEndTurnCleanup(g, 2);
+        Check(g.playerA.hp == 42, "kezhi opposing turn heal");
+    }
+
     public static void Run()
     {
         CheckScene();
+        CheckPassives();
         CardCatalogExport.Run();
         var data = System.Text.Encoding.UTF8.GetBytes("ok\n牌\r\n\n下一行\n");
         var reader = new NetworkStreamReader(new ByteStream(data));

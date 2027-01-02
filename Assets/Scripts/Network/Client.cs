@@ -427,10 +427,11 @@ public class Client : MainThreadDispatcher
         SendTracked(msg);
     }
 
-    public void SendEffectComplete()
+    public void SendEffectComplete(int recoveryIndex = -1)
     {
         if (!IsConnected || !IsLoggedIn) return;
-        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_EFFECT_COMPLETE };
+        var msg = new NetworkMessage { type = NetworkMessage.TYPE_GAME_EFFECT_COMPLETE,
+            data = recoveryIndex >= 0 ? recoveryIndex.ToString() : null };
         SendTracked(msg);
     }
 

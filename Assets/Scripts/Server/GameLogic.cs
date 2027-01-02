@@ -214,6 +214,8 @@ public class GameState
     public int pendingDivinationPlayerId;
     public int pendingDivinationX;
     public List<int> pendingDivinationCardIds;
+    public int recoveryOwner;
+    public int recoveryIndex;
     public bool pendingOpponentHandSelect;
     public int pendingOpponentHandSelectCasterId;
     public List<int> pendingOpponentHandSelectCardIds;
@@ -318,6 +320,7 @@ public static class GameLogic
             drawn++;
         }
         LogDrawPile("DrawCardsToHand", state, $"player={player.playerId} desired={desiredCount} drawn={drawn}");
+        RefreshPermanentReveals(state);
         if (drawn > 0) LogHandState(state, $"DrawCardsToHand pid={player.playerId} drawn={drawn}");
         if (drawn > 0 && state.currentTurnPlayerId == player.playerId && player.buffs != null)
         {
@@ -379,6 +382,7 @@ public static class GameLogic
     {
         if (GetAvailableHandSlots(player) <= 0) return;
         player.handCardIds.Add(cardId);
+        RefreshPermanentReveals(state);
     }
 
     private static List<int> SearchDeckForMatchingCards(GameState state, GameCard sourceCard, int count)
@@ -612,12 +616,6 @@ public static class GameLogic
         }
         LogDrawPile("DrawInitialCards", state, $"player={playerId} drawn={player.initialDrawCardIds.Count}");
 
-        if (player.activePassiveIds != null
-            && player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_3A))
-        {
-            player.initialDrawCardIds.Add(143);
-        }
-
         return player.initialDrawCardIds;
     }
 
@@ -648,6 +646,9 @@ public static class GameLogic
                 player.discardPileCardIds.Add(cardId);
             }
         }
+
+        if (HasPassive(player, CharacterLibrary.PASSIVE_SU_3A))
+            AddCardToHandIfRoom(state, player, 143);
 
         player.initialDrawCardIds.Clear();
         player.hasSelectedInitialHand = true;
@@ -877,6 +878,65 @@ public static class GameLogic
             }
         }
 
+        foreach (var step in TurnStartPassives(state, player)) { }
+    }
+
+    private static bool HasPassive(GamePlayerState player, string id)
+        => player?.activePassiveIds?.Contains(id) == true;
+
+    public static void RefreshPermanentReveals(GameState state)
+    {
+        if (state.currentSituation != (int)GameSituation.LateGame) return;
+        foreach (var owner in new[] { state.playerA, state.playerB })
+        {
+            if (!HasPassive(owner, CharacterLibrary.PASSIVE_SU_3C)) continue;
+            var target = state.GetOpponent(owner.playerId);
+            target.revealedCardIds.Clear();
+            for (int i = 0; i < target.handCardIds.Count; i++)
+                target.revealedCardIds.Add(i);
+        }
+    }
+
+    public static void CompleteDivinationPassives(GameState state, GamePlayerState player)
+    {
+        int count = state.pendingDivinationX;
+        state.pendingDivination = false;
+        state.pendingDivinationPlayerId = 0;
+        state.pendingDivinationX = 0;
+        if (player == null || count <= 0) return;
+
+        player.totalDivinationsThisGame += count;
+        if (HasPassive(player, CharacterLibrary.PASSIVE_KZ_1B))
+        {
+            var opponent = state.GetOpponent(player.playerId);
+            var stats = new GameStats();
+            stats.SetMagicDamage(count);
+            BuffSystem.ApplyBuffEffects(stats, player, opponent);
+            BuffSystem.ApplyShieldBlock(stats, opponent);
+            opponent.hp -= System.Math.Max(0, stats.TotalOffensiveValue());
+            if (opponent.hp <= 0) state.phase = GamePhase.Ended;
+        }
+        if (HasPassive(player, CharacterLibrary.PASSIVE_KZ_2B))
+            BuffSystem.AddShieldToPlayer(player, 1);
+    }
+
+    private static IEnumerable<EffectStepInfo> TurnStartPassives(GameState state, GamePlayerState player)
+    {
+        foreach (var owner in new[] { player, state.GetOpponent(player.playerId) })
+        {
+            if (!HasPassive(owner, CharacterLibrary.PASSIVE_SU_1C) || GetAvailableHandSlots(owner) == 0) continue;
+            // Only printed 公示 qualifies. Effects named reveal also cover checking the deck.
+            var pool = CardLibrary.GetDefaultCards().FindAll(c => c.HasTag("mentions_reveal"));
+            if (pool.Count == 0) continue;
+            int id = pool[new System.Random().Next(pool.Count)].cardId;
+            AddCardToHandIfRoom(state, owner, id);
+            yield return new EffectStepInfo
+            {
+                effectType = "passive_su_1c", sourcePlayerId = owner.playerId, targetPlayerId = owner.playerId,
+                cardId = id, oldHandCount = owner.handCardIds.Count - 1, newHandCount = owner.handCardIds.Count
+            };
+        }
+
         if (player.activePassiveIds != null)
         {
             foreach (var passiveId in player.activePassiveIds)
@@ -887,13 +947,33 @@ public static class GameLogic
                         if (player.passiveSituationFirstTurn)
                         {
                             player.passiveSituationFirstTurn = false;
+                            int oldHc1b = player.handCardIds?.Count ?? 0;
                             AddCardToHandIfRoom(state, player, 1);
+
+                            yield return new EffectStepInfo
+                            {
+                                effectType = "passive_1b",
+                                sourcePlayerId = player.playerId,
+                                targetPlayerId = player.playerId,
+                                oldHandCount = oldHc1b,
+                                newHandCount = player.handCardIds?.Count ?? 0,
+                                cardId = 1
+                            };
                         }
                         break;
 
                     case CharacterLibrary.PASSIVE_2A:
                         if (state.currentSituation == 1)
+                        {
                             player.playCount++;
+
+                            yield return new EffectStepInfo
+                            {
+                                effectType = "passive_2a",
+                                sourcePlayerId = player.playerId,
+                                targetPlayerId = player.playerId
+                            };
+                        }
                         break;
 
                     case CharacterLibrary.PASSIVE_2B:
@@ -901,28 +981,59 @@ public static class GameLogic
                         {
                             BuffSystem.AddShieldToPlayer(player, 5);
                             player.passivePhase3FirstOwnTurn = false;
+
+                            yield return new EffectStepInfo
+                            {
+                                effectType = "passive_2b",
+                                sourcePlayerId = player.playerId,
+                                targetPlayerId = player.playerId
+                            };
                         }
                         break;
 
                     case CharacterLibrary.PASSIVE_2C:
-                        HealPlayer(player, 1);
+                        {
+                            int p2cOldHp = player.hp;
+                            HealPlayer(player, 1);
+
+                            yield return new EffectStepInfo
+                            {
+                                effectType = "passive_2c",
+                                sourcePlayerId = player.playerId,
+                                targetPlayerId = player.playerId,
+                                oldHp = p2cOldHp,
+                                newHp = player.hp,
+                                heal = 1
+                            };
+                        }
                         break;
 
                     case CharacterLibrary.PASSIVE_3A:
                         if (state.currentSituation == 0 && player.passivePhase1FirstOwnTurn && !player.passivePhase1FirstTurnUsed)
                         {
-                            if (player.selectedCardIds != null && player.selectedCardIds.Count > 0)
+                            player.passivePhase1FirstOwnTurn = false;
+                            player.passivePhase1FirstTurnUsed = true;
+                            if (GetAvailableHandSlots(player) > 0)
                             {
                                 for (int i = state.sharedDrawPileCardIds.Count - 1; i >= 0; i--)
                                 {
-                                    if (player.selectedCardIds.Contains(state.sharedDrawPileCardIds[i]))
+                                    if (CharacterLibrary.IsCardInCharacterPool(player.characterId, state.sharedDrawPileCardIds[i]))
                                     {
-                                        player.passivePhase1FirstOwnTurn = false;
-                                        player.passivePhase1FirstTurnUsed = true;
                                         int cardId = state.sharedDrawPileCardIds[i];
                                         state.sharedDrawPileCardIds.RemoveAt(i);
+                                        int oldHc3a = player.handCardIds?.Count ?? 0;
                                         AddCardToHandIfRoom(state, player, cardId);
                                         LogDrawPile("PASSIVE_3A-搜索选牌", state, $"found={cardId}");
+
+                                        yield return new EffectStepInfo
+                                        {
+                                            effectType = "passive_3a",
+                                            sourcePlayerId = player.playerId,
+                                            targetPlayerId = player.playerId,
+                                            oldHandCount = oldHc3a,
+                                            newHandCount = player.handCardIds?.Count ?? 0,
+                                            cardId = cardId
+                                        };
                                         break;
                                     }
                                 }
@@ -934,36 +1045,18 @@ public static class GameLogic
                         if (player.passiveSituationFirstTurn)
                         {
                             player.passiveSituationFirstTurn = false;
+                            int oldHcSu1a = player.handCardIds?.Count ?? 0;
                             AddCardToHandIfRoom(state, player, 71);
-                        }
-                        break;
 
-                    case CharacterLibrary.PASSIVE_SU_1C:
-                        if (player.passiveSituationFirstTurn)
-                        {
-                            var revealCards = new List<int>();
-                            foreach (int cid in state.sharedDrawPileCardIds)
+                            yield return new EffectStepInfo
                             {
-                                var c = CardLibrary.GetCardById(cid);
-                                if (c != null && c.effects != null)
-                                {
-                                    foreach (var e in c.effects)
-                                    {
-                                        if (e.key != null && e.key.Contains("reveal"))
-                                        {
-                                            revealCards.Add(cid);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            if (revealCards.Count > 0)
-                            {
-                                var rng = new System.Random();
-                                int picked = revealCards[rng.Next(revealCards.Count)];
-                                state.sharedDrawPileCardIds.Remove(picked);
-                                AddCardToHandIfRoom(state, player, picked);
-                            }
+                                effectType = "passive_su_1a",
+                                sourcePlayerId = player.playerId,
+                                targetPlayerId = player.playerId,
+                                oldHandCount = oldHcSu1a,
+                                newHandCount = player.handCardIds?.Count ?? 0,
+                                cardId = 71
+                            };
                         }
                         break;
 
@@ -972,28 +1065,18 @@ public static class GameLogic
                             var opp = state.GetOpponent(player.playerId);
                             if (opp != null && opp.handCardIds != null && opp.handCardIds.Count > 0)
                             {
-                                var rng = new System.Random();
-                                int ri = rng.Next(opp.handCardIds.Count);
-                                if (!opp.revealedCardIds.Contains(ri))
-                                {
-                                    opp.revealedCardIds.Add(ri);
-                                }
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_SU_3C:
-                        {
-                            var opp = state.GetOpponent(player.playerId);
-                            if (state.currentSituation == 3 && opp != null && opp.handCardIds != null)
-                            {
+                                var hidden = new List<int>();
                                 for (int i = 0; i < opp.handCardIds.Count; i++)
+                                    if (!opp.revealedCardIds.Contains(i)) hidden.Add(i);
+                                if (hidden.Count == 0) break;
+                                opp.revealedCardIds.Add(hidden[new System.Random().Next(hidden.Count)]);
+
+                                yield return new EffectStepInfo
                                 {
-                                    if (!opp.revealedCardIds.Contains(i))
-                                    {
-                                        opp.revealedCardIds.Add(i);
-                                    }
-                                }
+                                    effectType = "passive_su_2c",
+                                    sourcePlayerId = player.playerId,
+                                    targetPlayerId = opp.playerId
+                                };
                             }
                         }
                         break;
@@ -1001,30 +1084,28 @@ public static class GameLogic
                     case CharacterLibrary.PASSIVE_KZ_2A:
                         if (player.selectedCardIds != null && player.selectedCardIds.Count > 0 && state.sharedDrawPileCardIds != null)
                         {
-                            var foundIds = new List<int>();
-                            for (int si = 0; si < player.selectedCardIds.Count; si++)
+                            // Move the chosen cards as a group, preserving their deck order.
+                            var chosenCards = state.sharedDrawPileCardIds.FindAll(player.selectedCardIds.Contains);
+                            if (chosenCards.Count > 0)
                             {
-                                int targetId = player.selectedCardIds[si];
-                                if (state.sharedDrawPileCardIds.Contains(targetId))
-                                    foundIds.Add(targetId);
-                            }
-                            if (foundIds.Count > 0)
-                            {
-                                var rng = new System.Random();
-                                int chosen = foundIds[rng.Next(foundIds.Count)];
-                                int idx = state.sharedDrawPileCardIds.IndexOf(chosen);
-                                state.sharedDrawPileCardIds.RemoveAt(idx);
-                                state.sharedDrawPileCardIds.Insert(0, chosen);
-                                LogDrawPile("PASSIVE_KZ_2A-移到牌堆顶", state, $"target={chosen}");
+                                state.sharedDrawPileCardIds.RemoveAll(player.selectedCardIds.Contains);
+                                state.sharedDrawPileCardIds.InsertRange(0, chosenCards);
+                                int chosen = chosenCards[0];
+                                yield return new EffectStepInfo
+                                {
+                                    effectType = "passive_kz_2a",
+                                    sourcePlayerId = player.playerId,
+                                    targetPlayerId = player.playerId,
+                                    cardId = chosen
+                                };
                             }
                         }
                         break;
 
-                    case CharacterLibrary.PASSIVE_KZ_3B:
-                        break;
                 }
             }
         }
+        RefreshPermanentReveals(state);
     }
 
     private static void ApplyPassiveDamageModifiers(GameState state, GamePlayerState attacker, GamePlayerState defender, GameStats stats)
@@ -1277,6 +1358,10 @@ public static class GameLogic
 
         player.handCardIds.RemoveAt(handIndex);
         ShiftRevealedIndicesAfterRemove(player, handIndex);
+
+        if (HasPassive(player, CharacterLibrary.PASSIVE_3B)
+            && CharacterLibrary.IsCardInCharacterPool(player.characterId, cardId))
+            DrawCardsToHand(state, player, 1);
 
         LogHandState(state, $"RequestPlayCard pid={playerId} idx={handIndex} cardId={cardId}");
         return card;
@@ -2410,12 +2495,6 @@ public static class GameLogic
                     attacker.stanceTurnsRemaining = 3;
                 }
 
-                if (card != null && card.HasTag("character") && attacker != null
-                    && attacker.activePassiveIds != null
-                    && attacker.activePassiveIds.Contains(CharacterLibrary.PASSIVE_3B))
-                {
-                    DrawCardsToHand(state, attacker, 1);
-                }
 
                 if (card != null && card.effects != null)
                 {
@@ -4098,16 +4177,71 @@ public static class GameLogic
         return true;
     }
 
+    private static IEnumerable<EffectStepInfo> TurnEndHealing(GameState state)
+    {
+        foreach (var owner in new[] { state.playerA, state.playerB })
+        {
+            if (!HasPassive(owner, CharacterLibrary.PASSIVE_KZ_3C) || owner.hp <= 0) continue;
+            int oldHp = owner.hp;
+            HealPlayer(owner, 1);
+            yield return new EffectStepInfo
+            {
+                effectType = "passive_kz_3c_heal", sourcePlayerId = owner.playerId, targetPlayerId = owner.playerId,
+                oldHp = oldHp, newHp = owner.hp, heal = owner.hp - oldHp
+            };
+        }
+    }
+
+    private static IEnumerable<EffectStepInfo> TurnEndCards(GameState state, GamePlayerState owner)
+    {
+        if (GetAvailableHandSlots(owner) == 0) yield break;
+        if (HasPassive(owner, CharacterLibrary.PASSIVE_SU_1B))
+        {
+            var pool = CardLibrary.GetDefaultCards().FindAll(c => c.keyword.HasFlag(CardKeyword.Response));
+            if (pool.Count > 0)
+            {
+                int id = pool[new System.Random().Next(pool.Count)].cardId;
+                AddCardToHandIfRoom(state, owner, id);
+                yield return new EffectStepInfo
+                {
+                    effectType = "passive_su_1b_draw", sourcePlayerId = owner.playerId, targetPlayerId = owner.playerId,
+                    oldHandCount = owner.handCardIds.Count - 1, newHandCount = owner.handCardIds.Count,
+                    drawCount = 1, cardId = id
+                };
+            }
+        }
+
+        if (!HasPassive(owner, CharacterLibrary.PASSIVE_SU_2B) || state.currentSituation < (int)GameSituation.MidGame
+            || GetAvailableHandSlots(owner) == 0 || owner.discardPileCardIds.Count == 0) yield break;
+
+        // AI, legacy clients and timeouts take the first card.
+        state.recoveryIndex = 0;
+        if (owner.discardPileCardIds.Count > 1)
+        {
+            state.recoveryOwner = owner.playerId;
+            yield return new EffectStepInfo
+            {
+                effectType = "passive_su_2b_choose", sourcePlayerId = owner.playerId, targetPlayerId = owner.playerId
+            };
+            state.recoveryOwner = 0;
+        }
+        int index = state.recoveryIndex;
+        int picked = owner.discardPileCardIds[index];
+        owner.discardPileCardIds.RemoveAt(index);
+        AddCardToHandIfRoom(state, owner, picked);
+        yield return new EffectStepInfo
+        {
+            effectType = "passive_su_2b_recover", sourcePlayerId = owner.playerId, targetPlayerId = owner.playerId,
+            oldHandCount = owner.handCardIds.Count - 1, newHandCount = owner.handCardIds.Count, cardId = picked
+        };
+    }
+
     public static void ApplyEndTurnCleanup(GameState state, int playerId)
     {
         var endingPlayer = state.GetPlayer(playerId);
         var opponent = state.GetOpponent(playerId);
 
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_3C))
-        {
-            HealPlayer(endingPlayer, 1);
-        }
+        foreach (var step in TurnEndHealing(state)) { }
 
         if (endingPlayer != null)
             BuffSystem.ResolvePoisonPerTurnForPlayer(state, endingPlayer);
@@ -4123,33 +4257,7 @@ public static class GameLogic
             state.anyPlayerHpEverLow = true;
         }
 
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_1B))
-        {
-            var responseCards = new List<int>();
-            foreach (int cid in state.sharedDrawPileCardIds)
-            {
-                var c = CardLibrary.GetCardById(cid);
-                if (c != null && c.keyword.HasFlag(CardKeyword.Response)) responseCards.Add(cid);
-            }
-            if (responseCards.Count > 0)
-            {
-                var rng = new System.Random();
-                int picked = responseCards[rng.Next(responseCards.Count)];
-                state.sharedDrawPileCardIds.Remove(picked);
-                AddCardToHandIfRoom(state, endingPlayer, picked);
-            }
-        }
-
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_2B)
-            && state.currentSituation >= 2 && endingPlayer.discardPileCardIds != null && endingPlayer.discardPileCardIds.Count > 0)
-        {
-            var rng = new System.Random();
-            int picked = endingPlayer.discardPileCardIds[rng.Next(endingPlayer.discardPileCardIds.Count)];
-            endingPlayer.discardPileCardIds.Remove(picked);
-            AddCardToHandIfRoom(state, endingPlayer, picked);
-        }
+        foreach (var step in TurnEndCards(state, endingPlayer)) { }
     }
 
     public static void SwitchTurnAndStart(GameState state, int playerId)
@@ -4771,76 +4879,12 @@ public static class GameLogic
             }
         }
 
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_3C))
-        {
-            int kz3cOldHp = endingPlayer.hp;
-            HealPlayer(endingPlayer, 1);
-
-            yield return new EffectStepInfo
-            {
-                effectType = "passive_kz_3c_heal",
-                sourcePlayerId = endingPlayer.playerId,
-                targetPlayerId = endingPlayer.playerId,
-                oldHp = kz3cOldHp,
-                newHp = endingPlayer.hp,
-                heal = 1
-            };
-        }
+        foreach (var step in TurnEndHealing(state)) yield return step;
 
         if (state.playerA.hp <= 10 || state.playerB.hp <= 10)
             state.anyPlayerHpEverLow = true;
 
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_1B))
-        {
-            var responseCards = new List<int>();
-            foreach (int cid in state.sharedDrawPileCardIds)
-            {
-                var c = CardLibrary.GetCardById(cid);
-                if (c != null && c.keyword.HasFlag(CardKeyword.Response)) responseCards.Add(cid);
-            }
-            if (responseCards.Count > 0)
-            {
-                var rng = new System.Random();
-                int picked = responseCards[rng.Next(responseCards.Count)];
-                state.sharedDrawPileCardIds.Remove(picked);
-                int oldHcSu1b = endingPlayer.handCardIds?.Count ?? 0;
-                AddCardToHandIfRoom(state, endingPlayer, picked);
-
-                yield return new EffectStepInfo
-                {
-                    effectType = "passive_su_1b_draw",
-                    sourcePlayerId = endingPlayer.playerId,
-                    targetPlayerId = endingPlayer.playerId,
-                    oldHandCount = oldHcSu1b,
-                    newHandCount = endingPlayer.handCardIds?.Count ?? 0,
-                    drawCount = 1,
-                    cardId = picked
-                };
-            }
-        }
-
-        if (endingPlayer != null && endingPlayer.activePassiveIds != null
-            && endingPlayer.activePassiveIds.Contains(CharacterLibrary.PASSIVE_SU_2B)
-            && state.currentSituation >= 2 && endingPlayer.discardPileCardIds != null && endingPlayer.discardPileCardIds.Count > 0)
-        {
-            var rng = new System.Random();
-            int picked = endingPlayer.discardPileCardIds[rng.Next(endingPlayer.discardPileCardIds.Count)];
-            endingPlayer.discardPileCardIds.Remove(picked);
-            int oldHcSu2b = endingPlayer.handCardIds?.Count ?? 0;
-            AddCardToHandIfRoom(state, endingPlayer, picked);
-
-            yield return new EffectStepInfo
-            {
-                effectType = "passive_su_2b_recover",
-                sourcePlayerId = endingPlayer.playerId,
-                targetPlayerId = endingPlayer.playerId,
-                oldHandCount = oldHcSu2b,
-                newHandCount = endingPlayer.handCardIds?.Count ?? 0,
-                cardId = picked
-            };
-        }
+        foreach (var step in TurnEndCards(state, endingPlayer)) yield return step;
 
         LogHandState(state, $"EndTurn effects pid={playerId}");
     }
@@ -5212,245 +5256,8 @@ public static class GameLogic
             }
         }
 
-        if (player.activePassiveIds != null)
-        {
-            foreach (var passiveId in player.activePassiveIds)
-            {
-                switch (passiveId)
-                {
-                    case CharacterLibrary.PASSIVE_1B:
-                        if (player.passiveSituationFirstTurn)
-                        {
-                            player.passiveSituationFirstTurn = false;
-                            int oldHc1b = player.handCardIds?.Count ?? 0;
-                            AddCardToHandIfRoom(state, player, 1);
-
-                            yield return new EffectStepInfo
-                            {
-                                effectType = "passive_1b",
-                                sourcePlayerId = player.playerId,
-                                targetPlayerId = player.playerId,
-                                oldHandCount = oldHc1b,
-                                newHandCount = player.handCardIds?.Count ?? 0,
-                                cardId = 1
-                            };
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_2A:
-                        if (state.currentSituation == 1)
-                        {
-                            player.playCount++;
-
-                            yield return new EffectStepInfo
-                            {
-                                effectType = "passive_2a",
-                                sourcePlayerId = player.playerId,
-                                targetPlayerId = player.playerId
-                            };
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_2B:
-                        if (state.currentSituation == 2 && player.passivePhase3FirstOwnTurn)
-                        {
-                            BuffSystem.AddShieldToPlayer(player, 5);
-                            player.passivePhase3FirstOwnTurn = false;
-
-                            yield return new EffectStepInfo
-                            {
-                                effectType = "passive_2b",
-                                sourcePlayerId = player.playerId,
-                                targetPlayerId = player.playerId
-                            };
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_2C:
-                        {
-                            int p2cOldHp = player.hp;
-                            HealPlayer(player, 1);
-
-                            yield return new EffectStepInfo
-                            {
-                                effectType = "passive_2c",
-                                sourcePlayerId = player.playerId,
-                                targetPlayerId = player.playerId,
-                                oldHp = p2cOldHp,
-                                newHp = player.hp,
-                                heal = 1
-                            };
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_3A:
-                        if (state.currentSituation == 0 && player.passivePhase1FirstOwnTurn && !player.passivePhase1FirstTurnUsed)
-                        {
-                            if (player.selectedCardIds != null && player.selectedCardIds.Count > 0)
-                            {
-                                for (int i = state.sharedDrawPileCardIds.Count - 1; i >= 0; i--)
-                                {
-                                    if (player.selectedCardIds.Contains(state.sharedDrawPileCardIds[i]))
-                                    {
-                                        player.passivePhase1FirstOwnTurn = false;
-                                        player.passivePhase1FirstTurnUsed = true;
-                                        int cardId = state.sharedDrawPileCardIds[i];
-                                        state.sharedDrawPileCardIds.RemoveAt(i);
-                                        int oldHc3a = player.handCardIds?.Count ?? 0;
-                                        AddCardToHandIfRoom(state, player, cardId);
-                                        LogDrawPile("PASSIVE_3A-搜索选牌", state, $"found={cardId}");
-
-                                        yield return new EffectStepInfo
-                                        {
-                                            effectType = "passive_3a",
-                                            sourcePlayerId = player.playerId,
-                                            targetPlayerId = player.playerId,
-                                            oldHandCount = oldHc3a,
-                                            newHandCount = player.handCardIds?.Count ?? 0,
-                                            cardId = cardId
-                                        };
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_SU_1A:
-                        if (player.passiveSituationFirstTurn)
-                        {
-                            player.passiveSituationFirstTurn = false;
-                            int oldHcSu1a = player.handCardIds?.Count ?? 0;
-                            AddCardToHandIfRoom(state, player, 71);
-
-                            yield return new EffectStepInfo
-                            {
-                                effectType = "passive_su_1a",
-                                sourcePlayerId = player.playerId,
-                                targetPlayerId = player.playerId,
-                                oldHandCount = oldHcSu1a,
-                                newHandCount = player.handCardIds?.Count ?? 0,
-                                cardId = 71
-                            };
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_SU_1C:
-                        if (player.passiveSituationFirstTurn)
-                        {
-                            var revealCards = new List<int>();
-                            foreach (int cid in state.sharedDrawPileCardIds)
-                            {
-                                var c = CardLibrary.GetCardById(cid);
-                                if (c != null && c.effects != null)
-                                {
-                                    foreach (var e in c.effects)
-                                    {
-                                        if (e.key != null && e.key.Contains("reveal"))
-                                        {
-                                            revealCards.Add(cid);
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                            if (revealCards.Count > 0)
-                            {
-                                var rng = new System.Random();
-                                int picked = revealCards[rng.Next(revealCards.Count)];
-                                state.sharedDrawPileCardIds.Remove(picked);
-                                int oldHcSu1c = player.handCardIds?.Count ?? 0;
-                                AddCardToHandIfRoom(state, player, picked);
-
-                                yield return new EffectStepInfo
-                                {
-                                    effectType = "passive_su_1c",
-                                    sourcePlayerId = player.playerId,
-                                    targetPlayerId = player.playerId,
-                                    oldHandCount = oldHcSu1c,
-                                    newHandCount = player.handCardIds?.Count ?? 0,
-                                    cardId = picked
-                                };
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_SU_2C:
-                        {
-                            var opp = state.GetOpponent(player.playerId);
-                            if (opp != null && opp.handCardIds != null && opp.handCardIds.Count > 0)
-                            {
-                                var rng = new System.Random();
-                                int ri = rng.Next(opp.handCardIds.Count);
-                                if (!opp.revealedCardIds.Contains(ri))
-                                    opp.revealedCardIds.Add(ri);
-
-                                yield return new EffectStepInfo
-                                {
-                                    effectType = "passive_su_2c",
-                                    sourcePlayerId = player.playerId,
-                                    targetPlayerId = opp.playerId
-                                };
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_SU_3C:
-                        {
-                            var opp = state.GetOpponent(player.playerId);
-                            if (state.currentSituation == 3 && opp != null && opp.handCardIds != null)
-                            {
-                                for (int i = 0; i < opp.handCardIds.Count; i++)
-                                {
-                                    if (!opp.revealedCardIds.Contains(i))
-                                        opp.revealedCardIds.Add(i);
-                                }
-
-                                yield return new EffectStepInfo
-                                {
-                                    effectType = "passive_su_3c",
-                                    sourcePlayerId = player.playerId,
-                                    targetPlayerId = opp.playerId
-                                };
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_KZ_2A:
-                        if (player.selectedCardIds != null && player.selectedCardIds.Count > 0 && state.sharedDrawPileCardIds != null)
-                        {
-                            var foundIds = new List<int>();
-                            for (int si = 0; si < player.selectedCardIds.Count; si++)
-                            {
-                                int targetId = player.selectedCardIds[si];
-                                if (state.sharedDrawPileCardIds.Contains(targetId))
-                                    foundIds.Add(targetId);
-                            }
-                            if (foundIds.Count > 0)
-                            {
-                                var rng = new System.Random();
-                                int chosen = foundIds[rng.Next(foundIds.Count)];
-                                int idx = state.sharedDrawPileCardIds.IndexOf(chosen);
-                                state.sharedDrawPileCardIds.RemoveAt(idx);
-                                state.sharedDrawPileCardIds.Insert(0, chosen);
-                                LogDrawPile("PASSIVE_KZ_2A-移到牌堆顶", state, $"target={chosen}");
-
-                                yield return new EffectStepInfo
-                                {
-                                    effectType = "passive_kz_2a",
-                                    sourcePlayerId = player.playerId,
-                                    targetPlayerId = player.playerId,
-                                    cardId = chosen
-                                };
-                            }
-                        }
-                        break;
-
-                    case CharacterLibrary.PASSIVE_KZ_3B:
-                        break;
-                }
-            }
-        }
+        foreach (var step in TurnStartPassives(state, player))
+            yield return step;
 
         if (player.activePassiveIds != null
             && player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_3B)
@@ -5561,6 +5368,7 @@ public static class GameLogic
         if (state.firstPlayerTurnsCompleted == 8 && state.currentSituation == (int)GameSituation.MidGame)
         {
             state.currentSituation = (int)GameSituation.LateGame;
+            RefreshPermanentReveals(state);
             state.playerA.passiveSituationFirstTurn = true;
             state.playerB.passiveSituationFirstTurn = true;
             state.playerA.passivePhase3FirstOwnTurn = true;

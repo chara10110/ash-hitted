@@ -1161,7 +1161,7 @@ public class GameManager
             }
 
             SendEffectStep(state, step);
-            yield return WaitUntilWithTimeout(state, () => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, 15f, $"endturn-effect-{step.effectType}");
+            yield return WaitUntilWithTimeout(state, () => state.effectStepCompleteFromPlayerA && state.effectStepCompleteFromPlayerB, step.effectType == "passive_su_2b_choose" ? 30f : 15f, $"endturn-effect-{step.effectType}");
 
             if (!IsCurrent(state)) yield break;
             if (state.phase == GamePhase.Ended)
@@ -1560,39 +1560,7 @@ public class GameManager
 
         GameLogic.LogDrawPile("DivinationSelect-占卜选择完成", state, $"toTop=[{string.Join(",", toTop)}] toBottom=[{string.Join(",", toBottom)}]");
 
-        int capturedDivX = state.pendingDivinationX;
-
-        state.pendingDivination = false;
-        state.pendingDivinationPlayerId = 0;
-        state.pendingDivinationX = 0;
-
-        if (player != null)
-        {
-            player.totalDivinationsThisGame += capturedDivX;
-
-            if (player.activePassiveIds != null)
-            {
-                if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_1B) && capturedDivX > 0)
-                {
-                    var kzOpponent = state.GetOpponent(playerId);
-                    if (kzOpponent != null)
-                    {
-                        var kzStats = new GameStats();
-                        kzStats.SetMagicDamage(capturedDivX);
-                        BuffSystem.ApplyBuffEffects(kzStats, player, kzOpponent);
-                        BuffSystem.ApplyShieldBlock(kzStats, kzOpponent);
-                        int kzDmg = kzStats.TotalOffensiveValue();
-                        if (kzDmg > 0)
-                            kzOpponent.hp -= kzDmg;
-                    }
-                }
-
-                if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_2B))
-                {
-                    BuffSystem.AddShieldToPlayer(player, 1);
-                }
-            }
-        }
+        GameLogic.CompleteDivinationPassives(state, player);
 
         bool hasCard150InBottom = false;
         foreach (int cid in toBottom)
@@ -1827,6 +1795,7 @@ public class GameManager
 
     private string SerializeGameState(GameState state, int targetPlayerId)
     {
+        GameLogic.RefreshPermanentReveals(state);
         var data = new GameStateData
         {
             gameId = state.gameId,
@@ -3145,36 +3114,7 @@ public class GameManager
         for (int i = 0; i < toBottom.Count; i++)
             state.sharedDrawPileCardIds.Add(toBottom[i]);
 
-        int capturedDivX = state.pendingDivinationX;
-
-        state.pendingDivination = false;
-        state.pendingDivinationPlayerId = 0;
-        state.pendingDivinationX = 0;
-
-        player.totalDivinationsThisGame += capturedDivX;
-
-        if (player.activePassiveIds != null)
-        {
-            if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_1B) && capturedDivX > 0)
-            {
-                var kzOpponent = state.GetOpponent(playerId);
-                if (kzOpponent != null)
-                {
-                    var kzStats = new GameStats();
-                    kzStats.SetMagicDamage(capturedDivX);
-                    BuffSystem.ApplyBuffEffects(kzStats, player, kzOpponent);
-                    BuffSystem.ApplyShieldBlock(kzStats, kzOpponent);
-                    int kzDmg = kzStats.TotalOffensiveValue();
-                    if (kzDmg > 0)
-                        kzOpponent.hp -= kzDmg;
-                }
-            }
-
-            if (player.activePassiveIds.Contains(CharacterLibrary.PASSIVE_KZ_2B))
-            {
-                BuffSystem.AddShieldToPlayer(player, 1);
-            }
-        }
+        GameLogic.CompleteDivinationPassives(state, player);
 
         bool hasCard150InBottom = false;
         foreach (int cid in toBottom)
@@ -3336,6 +3276,17 @@ public class GameManager
         {
             SendAck(connection, message.seq);
             return;
+        }
+
+        if (!string.IsNullOrEmpty(message.data))
+        {
+            if (state.recoveryOwner != connection.PlayerId || !int.TryParse(message.data, out int index)
+                || index < 0 || index >= state.GetPlayer(connection.PlayerId).discardPileCardIds.Count)
+            {
+                SendAck(connection, message.seq);
+                return;
+            }
+            state.recoveryIndex = index;
         }
 
         if (connection.PlayerId == state.playerA.playerId)

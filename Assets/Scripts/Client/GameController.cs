@@ -1542,7 +1542,48 @@ public class GameController : MonoBehaviour
             catch { }
         }
         _playRequestPending = true;
+        if (_recoveryPanel != null) Destroy(_recoveryPanel);
+        var discard = _currentState?.GetMe(_myPlayerId)?.discardPileCardIds;
+        if (step.effectType == "passive_su_2b_choose" && step.targetPlayerId == _myPlayerId && discard?.Count > 1
+            && _cardSelectionPanelPrefab != null && _handCardPrefab != null)
+        {
+            ShowRecoveryChoices(discard);
+            return;
+        }
         StartCoroutine(PlayEffectStepAnimation(step));
+    }
+
+    private GameObject _recoveryPanel;
+
+    private void ShowRecoveryChoices(List<int> cards)
+    {
+        var canvas = _rootCanvas?.rootCanvas ?? _handCardContainer.GetComponentInParent<Canvas>().rootCanvas;
+        _recoveryPanel = Instantiate(_cardSelectionPanelPrefab, canvas.transform);
+        EnsurePanelCanvasTop(_recoveryPanel, 350);
+        var panel = _recoveryPanel.GetComponent<CardSelectionPanel>();
+        panel.SetConfirmActive(true);
+        panel.SetConfirmText("选择一张弃牌回收");
+        panel.SetConfirmInteractable(false);
+        for (int i = 0; i < cards.Count; i++)
+        {
+            int index = i;
+            var go = panel.AddCard(_handCardPrefab);
+            EnsureCardPreview(go, cards[i]);
+            go.GetComponent<Image>().sprite = GetCardSprite(cards[i]);
+            go.GetComponent<RectTransform>().sizeDelta = new Vector2(180, 252);
+            var layout = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+            layout.preferredWidth = 180;
+            layout.preferredHeight = 252;
+            var button = go.GetComponent<Button>() ?? go.AddComponent<Button>();
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() =>
+            {
+                if (_recoveryPanel != panel.gameObject) return;
+                Destroy(_recoveryPanel);
+                _recoveryPanel = null;
+                _client.SendEffectComplete(index);
+            });
+        }
     }
 
     private IEnumerator PlayEffectStepAnimation(EffectStepInfo step)
@@ -3770,6 +3811,7 @@ public class GameController : MonoBehaviour
         ClearDeckSelectCards();
         _deckSelectActive = false;
 
+        if (_recoveryPanel != null) Destroy(_recoveryPanel);
         ClearOpponentHandSelectCards();
         _opponentHandSelectActive = false;
 
