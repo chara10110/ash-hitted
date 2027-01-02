@@ -10,6 +10,15 @@ public class CardSelectionPanel : MonoBehaviour
     [SerializeField] private HorizontalLayoutGroup _layoutGroup;
     [SerializeField] private Button _panelConfirmButton;
 
+    [SerializeField] private TMP_Text _instructionText;
+
+    public void SetInstruction(string text)
+    {
+        if (_instructionText == null) return;
+        _instructionText.text = text;
+        _instructionText.gameObject.SetActive(!string.IsNullOrEmpty(text));
+    }
+
     private readonly List<GameObject> _cardObjects = new List<GameObject>();
 
     public RectTransform ContentRect

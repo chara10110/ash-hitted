@@ -6254,7 +6254,7 @@ public class GameController : MonoBehaviour
     private bool _divinationSelectActive;
     private List<GameObject> _divinationSelectCards = new List<GameObject>();
     private List<int> _divinationCardIds;
-    private HashSet<int> _divinationKeptIndices = new HashSet<int>();
+    private HashSet<int> _divinationBottomIndices = new HashSet<int>();
 
     private bool _deckSelectActive;
     private List<GameObject> _deckSelectCardObjects = new List<GameObject>();
@@ -6266,7 +6266,7 @@ public class GameController : MonoBehaviour
         ClearDivinationSelectCards();
         _divinationSelectActive = true;
         _divinationCardIds = cardIds;
-        _divinationKeptIndices.Clear();
+        _divinationBottomIndices.Clear();
 
         if (_choicePanel == null || _handCardPrefab == null) return;
         if (_cardSelectionPanelPrefab == null) return;
@@ -6277,7 +6277,7 @@ public class GameController : MonoBehaviour
         if (_resolveCardNameText != null)
             _resolveCardNameText.text = "占卜";
         if (_resolveDetailText != null)
-            _resolveDetailText.text = $"查看牌库顶{x}张牌，点击选择要保留的牌（放回牌库底）";
+            _resolveDetailText.text = $"查看牌堆顶的 {x} 张牌，点击选择要置底的牌。";
 
         CleanupRevealScrollView();
         if (_choiceOptionsContainer != null)
@@ -6336,7 +6336,8 @@ public class GameController : MonoBehaviour
             if (nameText != null && gc != null) nameText.text = gc.cardName;
         }
 
-        _activeCardSelectPanel.SetupConfirm("确定", OnDivinationConfirm, true);
+        _activeCardSelectPanel.SetInstruction("选中的牌放到牌堆底部，未选中的牌留在顶部。");
+        _activeCardSelectPanel.SetupConfirm("全部留在顶部", OnDivinationConfirm);
     }
 
     private void OnDivinationCardClicked(int index)
@@ -6344,10 +6345,13 @@ public class GameController : MonoBehaviour
         if (!_divinationSelectActive) return;
         if (index < 0 || index >= _divinationSelectCards.Count) return;
 
-        if (_divinationKeptIndices.Contains(index))
-            _divinationKeptIndices.Remove(index);
+        if (_divinationBottomIndices.Contains(index))
+            _divinationBottomIndices.Remove(index);
         else
-            _divinationKeptIndices.Add(index);
+            _divinationBottomIndices.Add(index);
+
+        int count = _divinationBottomIndices.Count;
+        _activeCardSelectPanel.SetConfirmText(count == 0 ? "全部留在顶部" : $"置底 {count} 张");
 
         for (int i = 0; i < _divinationSelectCards.Count; i++)
         {
@@ -6355,7 +6359,7 @@ public class GameController : MonoBehaviour
             if (cardGo == null) continue;
             var img = cardGo.GetComponent<Image>();
             if (img != null)
-                img.color = _divinationKeptIndices.Contains(i)
+                img.color = _divinationBottomIndices.Contains(i)
                     ? new Color(0.6f, 1f, 0.6f, 1f) : Color.white;
         }
     }
@@ -6373,7 +6377,7 @@ public class GameController : MonoBehaviour
 
         CleanupRevealScrollView();
 
-        var keptList = new List<int>(_divinationKeptIndices);
+        var keptList = new List<int>(_divinationBottomIndices);
         keptList.Sort();
         _client?.SendDivinationSelect(keptList);
         ClearDivinationSelectCards();
@@ -6384,7 +6388,7 @@ public class GameController : MonoBehaviour
         foreach (var go in _divinationSelectCards)
             if (go != null) Destroy(go);
         _divinationSelectCards.Clear();
-        _divinationKeptIndices.Clear();
+        _divinationBottomIndices.Clear();
         if (_activeCardSelectPanel != null)
             _activeCardSelectPanel.ResetTrackedCards();
     }
